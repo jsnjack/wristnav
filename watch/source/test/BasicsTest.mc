@@ -1,0 +1,117 @@
+import Toybox.Lang;
+import Toybox.Test;
+
+(:test)
+function projectionRoundTripsDegrees(logger as Logger) as Boolean {
+    var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    var local = grid.toLocal(52.3700d, 4.9100d);
+    var back = grid.toDegrees(local[0], local[1]);
+    logger.debug("local " + local);
+    // 0.0001 degrees of latitude is about 11 m; points are stored to the metre.
+    return Fixtures.near(back[0], 52.3700d, 0.00002d) && Fixtures.near(back[1], 4.9100d, 0.00002d)
+        && Fixtures.near(local[1], 266.9f, 1.0f) && Fixtures.near(local[0], 400.8f, 1.0f);
+}
+
+(:test)
+function projectionKnowsItsOrigin(logger as Logger) as Boolean {
+    var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    return grid.hasOrigin(Fixtures.LAT0, Fixtures.LON0) && !grid.hasOrigin(Fixtures.LAT0 + 0.01d, Fixtures.LON0);
+}
+
+(:test)
+function projectsOntoSegment(logger as Logger) as Boolean {
+    var middle = Geo.projectOnSegment(5.0f, 5.0f, 0.0f, 0.0f, 10.0f, 0.0f);
+    var beyond = Geo.projectOnSegment(14.0f, 3.0f, 0.0f, 0.0f, 10.0f, 0.0f);
+    var point = Geo.projectOnSegment(3.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    return Fixtures.near(middle[0], 5.0f, 0.01f) && Fixtures.near(middle[1], 0.5f, 0.01f)
+        && Fixtures.near(beyond[0], 5.0f, 0.01f) && Fixtures.near(beyond[1], 1.0f, 0.01f)
+        && Fixtures.near(point[0], 5.0f, 0.01f) && Geo.distance(0.0f, 0.0f, 3.0f, 4.0f) == 5.0f;
+}
+
+(:test)
+function decodesBase64AndSignedNumbers(logger as Logger) as Boolean {
+    var bytes = Codec.fromBase64("ASz/OA==");
+    return bytes.size() == 4 && Codec.int16(bytes, 0) == 300 && Codec.int16(bytes, 2) == -200;
+}
+
+(:test)
+function routeFromMessageMeasuresDistances(logger as Logger) as Boolean {
+    var route = Fixtures.route([[0, 0], [0, 100], [100, 100], [100, -50]],
+        [[1, TurnCode.RIGHT, "Lindenstraat"], [9, TurnCode.ARRIVE, ""]]);
+    Test.assertEqual(route.xs.size(), 4);
+    Test.assertEqual(route.ys[3], -50.0f);
+    Test.assertEqual(route.length, 350.0f);
+    Test.assertEqual(route.cum[2], 200.0f);
+    Test.assertEqual(route.turns[0].along, 100.0f);
+    Test.assertEqual(route.turns[0].name, "Lindenstraat");
+    // An index past the end is clamped to the last point.
+    Test.assertEqual(route.turns[1].index, 3);
+    Test.assertEqual(route.destination, "Cafe");
+    return true;
+}
+
+(:test)
+function streetsParseRecordsAndBounds(logger as Logger) as Boolean {
+    var bytes = Fixtures.street(StreetKind.MAIN, [[-10, 0], [40, 300]]);
+    bytes.addAll(Fixtures.street(StreetKind.PATH, [[0, 0], [5, -20], [9, 1]]));
+    // Chunks decode separately, so the cut can fall anywhere.
+    var streets = Streets.fromChunks(7, [
+        Fixtures.base64(bytes.slice(0, 11)), Fixtures.base64(bytes.slice(11, null))]);
+    Test.assertEqual(streets.id, 7);
+    Test.assertEqual(streets.size(), 2);
+    Test.assertEqual(streets.kinds[1], StreetKind.PATH);
+    Test.assertEqual(streets.counts[1], 3);
+    Test.assertEqual(streets.minX[0], -10);
+    Test.assertEqual(streets.maxY[0], 300);
+    Test.assertEqual(streets.minY[1], -20);
+    return true;
+}
+
+(:test)
+function streetsIgnoreATruncatedRecord(logger as Logger) as Boolean {
+    var bytes = Fixtures.street(StreetKind.MINOR, [[0, 0], [10, 10]]);
+    bytes.addAll([StreetKind.MINOR, 5, 0, 1]b);
+    return new Streets(1, bytes).size() == 1;
+}
+
+(:test)
+function trackSkipsSmallStepsAndThins(logger as Logger) as Boolean {
+    var track = new Track();
+    track.add(0.0f, 0.0f);
+    track.add(3.0f, 0.0f);
+    Test.assertEqual(track.xs.size(), 1);
+    for (var i = 1; i <= 400; i++) {
+        track.add(0.0f, i * 10.0f);
+    }
+    // 401 points thin to the newest and every other one before it.
+    Test.assertEqual(track.xs.size(), 201);
+    Test.assertEqual(track.ys[200], 4000.0f);
+    Test.assertEqual(track.ys[199], 3980.0f);
+    track.clear();
+    return track.xs.size() == 0;
+}
+
+(:test)
+function formatsDistances(logger as Logger) as Boolean {
+    Test.assertEqual(Format.distance(47.0f), "45 m");
+    Test.assertEqual(Format.distance(48.0f), "50 m");
+    Test.assertEqual(Format.distance(123.0f), "120 m");
+    Test.assertEqual(Format.distance(996.0f), "1.0 km");
+    Test.assertEqual(Format.distance(1234.0f), "1.2 km");
+    Test.assertEqual(Format.distance(-3.0f), "0 m");
+    Test.assertEqual(Format.difference(70.0f), "+70 m");
+    Test.assertEqual(Format.difference(-40.0f), "-40 m");
+    return true;
+}
+
+(:test)
+function formatsTimes(logger as Logger) as Boolean {
+    Test.assertEqual(Format.walkingTime(1000.0f), "12 min");
+    Test.assertEqual(Format.walkingTime(6000.0f), "1 h 12 min");
+    Test.assertEqual(Format.clock(216000), "3:36");
+    Test.assertEqual(Format.clock(3725000), "1:02:05");
+    Test.assertEqual(Format.pace(1.39f), "11:59");
+    Test.assertEqual(Format.pace(null), "--:--");
+    Test.assertEqual(Format.pace(0.1f), "--:--");
+    return true;
+}

@@ -1,0 +1,392 @@
+import Toybox.Application;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.Position;
+import Toybox.System;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+//! Owns the navigation state: the route, streets, track, guidance and
+//! recording. Position fixes and phone messages come in here; the view reads
+//! the state and the delegate calls the actions.
+class NavController {
+    //! At most one reroute request per this many seconds (docs/navigation.md).
+    const REROUTE_INTERVAL_SECONDS = 20;
+    const TOAST_SECONDS = 5;
+    //! How often the phone connection is checked when no GPS fix arrives.
+    const PHONE_CHECK_MS = 5000;
+    //! GPS heading is noisy at a standstill; below this speed the last one is kept.
+    const MIN_HEADING_SPEED = 0.8f;
+    //! Map scales in pixels per metre; DOWN moves left, UP moves right.
+    const ZOOMS = [0.35f, 0.5f, 0.75f, 1.1f, 1.6f] as Array<Float>;
+    const DEFAULT_ZOOM = 2;
+
+    const KEY_ROUTE = "route";
+    const KEY_STREETS = "streets";
+    const KEY_STREET_CHUNK = "streets.";
+    const KEY_ZOOM = "zoom";
+
+    public var guidance as Guidance = new Guidance();
+    public var track as Track = new Track();
+    public var recorder as Recorder = new Recorder();
+    public var projection as Geo.Projection? = null;
+    public var streets as Streets? = null;
+    public var hasFix as Boolean = false;
+    public var x as Float = 0.0f;
+    public var y as Float = 0.0f;
+    //! Direction of travel in radians clockwise from north.
+    public var heading as Float = 0.0f;
+    public var rerouting as Boolean = false;
+    public var autoReroute as Boolean = true;
+    public var zoomIndex as Number = DEFAULT_ZOOM;
+    public var toast as String? = null;
+    //! Set by the demo build, which has no phone.
+    public var phoneOverride as Boolean? = null;
+
+    private var _link as PhoneLink? = null;
+    private var _phoneTimer as Timer.Timer? = null;
+    private var _wasConnected as Boolean = false;
+    private var _toastUntil as Number = 0;
+    //! The time of the last fix, in the clock updatePosition was given.
+    private var _lastFixTime as Number = 0;
+    private var _lastRerouteAt as Number = -1000;
+    private var _arrivalDismissed as Boolean = false;
+    private var _chunkSetId as Number = -1;
+    private var _chunks as Array<String?> = [] as Array<String?>;
+
+    function initialize() {
+    }
+
+    //! Starts GPS and the phone link, and restores the last route.
+    function start() as Void {
+        var zoom = Application.Storage.getValue(KEY_ZOOM);
+        if (zoom instanceof Number && zoom >= 0 && zoom < ZOOMS.size()) {
+            zoomIndex = zoom;
+        }
+        restore();
+        _link = new PhoneLink(method(:onMessage));
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        checkPhone();
+        var timer = new Timer.Timer();
+        timer.start(method(:checkPhone), PHONE_CHECK_MS, true);
+        _phoneTimer = timer;
+        Demo.start(self);
+    }
+
+    //! Stops GPS and saves a walk that is still being recorded.
+    function stop() as Void {
+        Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+        var timer = _phoneTimer;
+        if (timer != null) {
+            timer.stop();
+        }
+        if (recorder.hasSession()) {
+            recorder.save();
+        }
+    }
+
+    //! The map scale in pixels per metre.
+    function scale() as Float {
+        return ZOOMS[zoomIndex];
+    }
+
+    //! Moves one zoom step closer (UP) or wider (DOWN). Returns false at the end of the range.
+    function zoom(closer as Boolean) as Boolean {
+        var next = zoomIndex + (closer ? 1 : -1);
+        if (next < 0 || next >= ZOOMS.size()) {
+            return false;
+        }
+        zoomIndex = next;
+        Application.Storage.setValue(KEY_ZOOM, zoomIndex);
+        return true;
+    }
+
+    function isPhoneConnected() as Boolean {
+        var forced = phoneOverride;
+        return forced != null ? forced : PhoneLink.isConnected();
+    }
+
+    //! The toast text while it should be shown, else null.
+    function currentToast() as String? {
+        return toast != null && now() < _toastUntil ? toast : null;
+    }
+
+    function showToast(text as String) as Void {
+        toast = text;
+        _toastUntil = now() + TOAST_SECONDS;
+    }
+
+    //! True while the arrival page shows: from arriving until BACK, or until
+    //! the next route.
+    function showsArrival() as Boolean {
+        return guidance.route != null && guidance.hasArrived && !_arrivalDismissed;
+    }
+
+    //! BACK on the arrival page: back to the map.
+    function dismissArrival() as Void {
+        _arrivalDismissed = true;
+    }
+
+    //! Saves the recorded walk, from the menu or the arrival page.
+    function saveWalk() as Void {
+        recorder.save();
+        showToast("Walk saved");
+    }
+
+    //! Says hello whenever the phone connects, so it can resend a route the
+    //! watch missed (docs/protocol.md), and redraws the phone icon.
+    function checkPhone() as Void {
+        var connected = PhoneLink.isConnected();
+        if (connected && !_wasConnected) {
+            sendHello();
+        }
+        if (connected != _wasConnected) {
+            WatchUi.requestUpdate();
+        }
+        _wasConnected = connected;
+    }
+
+    //! Starts, pauses or resumes recording, from the START button.
+    function toggleRecording() as Void {
+        showToast(recorder.toggle() ? "Recording" : "Paused");
+        Buzz.short();
+    }
+
+    //! Ends navigation on the watch, and on the phone too when asked.
+    function stopNavigation(tellPhone as Boolean) as Void {
+        guidance.clear();
+        streets = null;
+        rerouting = false;
+        _chunkSetId = -1;
+        Application.Storage.deleteValue(KEY_ROUTE);
+        var meta = Application.Storage.getValue(KEY_STREETS);
+        if (meta instanceof Array && meta.size() == 2) {
+            for (var i = 0; i < (meta[1] as Number); i++) {
+                Application.Storage.deleteValue(KEY_STREET_CHUNK + i);
+            }
+        }
+        Application.Storage.deleteValue(KEY_STREETS);
+        var link = _link;
+        if (tellPhone && link != null) {
+            link.send({"t" => "stop"});
+        }
+    }
+
+    //! Handles one GPS fix.
+    function onPosition(info as Position.Info) as Void {
+        var location = info.position;
+        if (location == null || info.accuracy < Position.QUALITY_POOR) {
+            return;
+        }
+        var degrees = location.toDegrees();
+        var speed = info.speed;
+        updatePosition(degrees[0].toDouble(), degrees[1].toDouble(), info.heading,
+            speed == null ? 0.0f : speed, now());
+    }
+
+    //! Moves the walker to a position given in degrees; the demo build calls this too.
+    function updatePosition(lat as Double, lon as Double, headingRadians as Float?, speed as Float, time as Number) as Void {
+        var grid = projection;
+        if (grid == null) {
+            WatchUi.requestUpdate();
+            return;
+        }
+        var local = grid.toLocal(lat, lon);
+        if (hasFix && headingRadians == null) {
+            var moved = Geo.distance(x, y, local[0], local[1]);
+            if (moved > 1.0f) {
+                headingRadians = Math.atan2(local[0] - x, local[1] - y).toFloat();
+            }
+        }
+        x = local[0];
+        y = local[1];
+        hasFix = true;
+        if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
+            heading = headingRadians;
+        }
+        _lastFixTime = time;
+        track.add(x, y);
+        handle(guidance.update(x, y, time), time);
+        requestRerouteIfDue(time);
+        WatchUi.requestUpdate();
+    }
+
+    //! Handles one message from the phone app.
+    function onMessage(message as Dictionary) as Void {
+        var type = message["t"];
+        if (!(type instanceof String)) {
+            System.println("phone: ignored a message without a type");
+            return;
+        }
+        if (type.equals("route")) {
+            applyRouteMessage(message, true);
+        } else if (type.equals("streets")) {
+            addStreetChunk(message);
+        } else if (type.equals("locate")) {
+            // "Reroute now" on the phone.
+            showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");
+        } else if (type.equals("stop")) {
+            stopNavigation(false);
+            showToast("Navigation ended");
+        } else {
+            System.println("phone: ignored message type " + type);
+        }
+        WatchUi.requestUpdate();
+    }
+
+    //! Uses a route from the phone; announce is false when restoring at start-up.
+    function applyRouteMessage(message as Dictionary, announce as Boolean) as Void {
+        var lat0 = message["lat0"] as Double;
+        var lon0 = message["lon0"] as Double;
+        var grid = projection;
+        if (grid == null || !grid.hasOrigin(lat0, lon0)) {
+            // A new walk: the old track and streets belong to another grid.
+            projection = new Geo.Projection(lat0, lon0);
+            track.clear();
+            streets = null;
+            hasFix = false;
+        }
+        var route = Route.fromMessage(message);
+        var config = message["cfg"];
+        if (config instanceof Array && config.size() >= 4) {
+            guidance.offRouteMetres = (config[0] as Number).toFloat();
+            guidance.offRouteSeconds = config[1] as Number;
+            guidance.alertMetres = (config[2] as Number).toFloat();
+            autoReroute = (config[3] as Number) != 0;
+        }
+        var wasOff = guidance.isOffRoute || rerouting;
+        var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
+        guidance.setRoute(route);
+        rerouting = false;
+        _arrivalDismissed = false;
+        if (hasFix) {
+            handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
+        }
+        // Phone messages hold only storable values (docs/protocol.md).
+        Application.Storage.setValue(KEY_ROUTE, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+        if (announce) {
+            showToast(wasOff ? "New route " + Format.difference(extra) : "Route received");
+            Buzz.short();
+        }
+    }
+
+    //! Collects the chunks of a street set and switches to it once complete.
+    function addStreetChunk(message as Dictionary) as Void {
+        var id = message["sid"] as Number;
+        var seq = message["seq"] as Number;
+        var total = message["of"] as Number;
+        if (id != _chunkSetId || _chunks.size() != total) {
+            _chunkSetId = id;
+            _chunks = new Array<String?>[total];
+        }
+        if (seq < 0 || seq >= total) {
+            return;
+        }
+        _chunks[seq] = message["data"] as String;
+        var complete = [] as Array<String>;
+        for (var i = 0; i < total; i++) {
+            var chunk = _chunks[i];
+            if (chunk == null) {
+                return;
+            }
+            complete.add(chunk);
+        }
+        streets = Streets.fromChunks(id, complete);
+        Application.Storage.setValue(KEY_STREETS, [id, total]);
+        for (var i = 0; i < total; i++) {
+            Application.Storage.setValue(KEY_STREET_CHUNK + i, complete[i]);
+        }
+        _chunkSetId = -1;
+    }
+
+    private function restore() as Void {
+        var message = Application.Storage.getValue(KEY_ROUTE);
+        if (!(message instanceof Dictionary)) {
+            return;
+        }
+        applyRouteMessage(message as Dictionary, false);
+        var meta = Application.Storage.getValue(KEY_STREETS);
+        if (!(meta instanceof Array) || meta.size() != 2) {
+            return;
+        }
+        var chunks = [] as Array<String>;
+        for (var i = 0; i < (meta[1] as Number); i++) {
+            var chunk = Application.Storage.getValue(KEY_STREET_CHUNK + i);
+            if (!(chunk instanceof String)) {
+                return;
+            }
+            chunks.add(chunk);
+        }
+        streets = Streets.fromChunks(meta[0] as Number, chunks);
+    }
+
+    private function handle(event as Number, time as Number) as Void {
+        if (event == GuidanceEvent.TURN_SOON) {
+            Buzz.turnSoon();
+        } else if (event == GuidanceEvent.TURN_NOW || event == GuidanceEvent.MISSED_TURN) {
+            Buzz.turnNow();
+        } else if (event == GuidanceEvent.OFF_ROUTE) {
+            Buzz.long();
+        } else if (event == GuidanceEvent.BACK_ON_ROUTE) {
+            rerouting = false;
+            Buzz.short();
+        } else if (event == GuidanceEvent.ARRIVED) {
+            Buzz.long();
+            var link = _link;
+            var route = guidance.route;
+            if (link != null && route != null) {
+                link.send({"t" => "arrived", "id" => route.id});
+            }
+        }
+    }
+
+    private function requestRerouteIfDue(time as Number) as Void {
+        if (!guidance.isOffRoute || guidance.hasArrived || !autoReroute || !isPhoneConnected()
+                || time - _lastRerouteAt < REROUTE_INTERVAL_SECONDS) {
+            return;
+        }
+        sendReroute(time);
+    }
+
+    //! Sends the position and heading to the phone, which answers with a new
+    //! route. Returns false without a route or a GPS fix.
+    private function sendReroute(time as Number) as Boolean {
+        var route = guidance.route;
+        var grid = projection;
+        var link = _link;
+        if (route == null || grid == null || link == null || !hasFix) {
+            return false;
+        }
+        _lastRerouteAt = time;
+        rerouting = true;
+        var degrees = grid.toDegrees(x, y);
+        var bearing = Math.toDegrees(heading).toNumber();
+        link.send({
+            "t" => "reroute",
+            "id" => route.id,
+            "lat" => degrees[0],
+            "lon" => degrees[1],
+            "hdg" => (bearing + 360) % 360
+        });
+        return true;
+    }
+
+    private function sendHello() as Void {
+        var link = _link;
+        if (link == null) {
+            return;
+        }
+        var route = guidance.route;
+        var set = streets;
+        link.send({
+            "t" => "hello",
+            "id" => route == null ? -1 : route.id,
+            "sid" => set == null ? -1 : set.id
+        });
+    }
+
+    //! Seconds since the watch started; only differences matter.
+    private function now() as Number {
+        return System.getTimer() / 1000;
+    }
+}

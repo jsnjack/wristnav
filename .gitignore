@@ -1,0 +1,20 @@
+bin/
+.monova*
+.DS_Store
+*.log
+.idea/
+.vscode/
+.fleet/
+# Android
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.keystore.pass
+# Connect IQ: the developer key signs every PRG and is private.
+developer_key
+developer_key.pem

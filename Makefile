@@ -1,0 +1,211 @@
+# Wristnav: street-view walking navigation on a Garmin Forerunner 255 (watch/)
+# with an Android companion app that plans the routes (android/).
+# `make check` is the validation gate: vet -> build -> test -> lint -> AGENTS.md size.
+
+SHELL       := /bin/bash
+.SHELLFLAGS := -eo pipefail -c
+
+APP      := wristnav
+VERSION  := 0.0.0
+MONOVA   := $(shell which monova 2> /dev/null)
+DEVICE   := fr255
+# The Connect IQ developer key that signs every PRG. It is private and lives
+# outside this repository; the watchface repository's key works.
+CIQ_KEY  ?= $(HOME)/workspace/watchface/developer_key
+SDK      ?= $(lastword $(sort $(wildcard $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-*)))
+MONKEYC  := $(SDK)/bin/monkeyc
+# -l 3: strict type checking; -w: print compiler warnings, which `make lint` turns into failures.
+MCFLAGS  := -d $(DEVICE) -y $(CIQ_KEY) -l 3 -w
+AGENTS_MAX_BYTES := 30000
+
+PRG      := bin/$(APP).prg
+DEMO_PRG := bin/$(APP)-demo.prg
+TEST_PRG := bin/$(APP)-test.prg
+APK      := bin/$(APP).apk
+SHOTS    := bin/shots
+WATCH_SRC = $(shell find watch -type f)
+# The simulator runs in rootless Podman, which needs the desktop's runtime directory.
+HEADLESS := HEADLESS_SHARE_RUNTIME=1 scripts/headless-gui.sh
+
+# Releases are signed with a dedicated app key (AGENTS.android.md, "Signing").
+# It does not exist yet: release-apk prints how to create it.
+KEYSTORE ?= $(HOME)/.android/$(APP).keystore
+KEY_ALIAS := $(APP)
+# SHA-256 of the app key's certificate; set it once the key exists, so a
+# release signed with any other key is refused.
+APP_CERT_SHA256 :=
+RELEASE_APK := android/app/build/outputs/apk/release/app-release-unsigned.apk
+GITHUB_REPO := jsnjack/$(APP)
+INSTALL_PAGE := jsnjack/android-apps
+
+.NOTPARALLEL:
+.PHONY: check vet build watch demo apk test test-watch test-android lint lint-android android-check \
+        screenshots install install-watch logs release-preflight release-apk release publish-apk \
+        agents-size standards clean version need-sdk need-key need-podman
+
+check: vet build test lint agents-size
+	@echo "==> make check: all green"
+
+version:
+ifdef MONOVA
+override VERSION = $(shell monova 2> /dev/null || echo 0.0.0)
+else
+	$(info Install monova with: grm install jsnjack/monova)
+endif
+
+# Strict type check of the watch app with its tests; the result is the PRG `make test-watch` runs.
+vet: $(TEST_PRG)
+
+build: watch demo apk
+
+watch: $(PRG)
+
+demo: $(DEMO_PRG)
+
+$(PRG): $(WATCH_SRC) | need-sdk need-key
+	@mkdir -p bin
+	$(MONKEYC) $(MCFLAGS) -f watch/monkey.jungle -o $@ 2>&1 | tee bin/$(APP).log
+
+$(DEMO_PRG): $(WATCH_SRC) | need-sdk need-key
+	@mkdir -p bin
+	$(MONKEYC) $(MCFLAGS) -f watch/demo.jungle -o $@ 2>&1 | tee bin/$(APP)-demo.log
+
+$(TEST_PRG): $(WATCH_SRC) | need-sdk need-key
+	@mkdir -p bin
+	$(MONKEYC) $(MCFLAGS) -t -f watch/monkey.jungle -o $@ 2>&1 | tee bin/$(APP)-test.log
+
+# Gradle runs the build on JDK 25 (android/gradle/gradle-daemon-jvm.properties),
+# downloading it when missing, and installs the pinned SDK platform and build
+# tools once the SDK licence is recorded.
+ANDROID_GRADLE = set -e; \
+	if [ -z "$$JAVA_HOME" ] && ! command -v java >/dev/null 2>&1; then \
+	  echo "Install a Java runtime to start Gradle with: sudo dnf install java-25-openjdk-headless"; exit 1; \
+	fi; \
+	SDK=$${ANDROID_HOME:-$$(sed -n 's/^sdk.dir=//p' android/local.properties 2>/dev/null)}; \
+	if [ ! -f "$$SDK/licenses/android-sdk-license" ]; then \
+	  echo 'Set up the Android SDK with: android --sdk="$$HOME/Android/Sdk" sdk install platform-tools (see README.md)'; exit 1; \
+	fi; \
+	cd android && ./gradlew --quiet -PappVersion=$(VERSION)
+
+apk: version
+	@$(ANDROID_GRADLE) :app:assembleDebug
+	@mkdir -p bin
+	cp android/app/build/outputs/apk/debug/app-debug.apk $(APK)
+
+test: test-watch test-android
+
+# Monkey C unit tests in the headless simulator container.
+test-watch: $(TEST_PRG) | need-podman
+	SIM_TEST=1 $(HEADLESS) scripts/sim/sim-shot.sh $(TEST_PRG) bin/test-run
+
+test-android:
+	@$(ANDROID_GRADLE) :app:testDebugUnitTest
+
+lint: lint-android $(PRG) $(DEMO_PRG) $(TEST_PRG)
+	@if grep -h '^WARNING' bin/*.log; then echo "lint: fix the compiler warnings above"; exit 1; fi
+
+lint-android:
+	@$(ANDROID_GRADLE) :app:lintDebug
+
+android-check: apk test-android lint-android
+	@echo "==> make android-check: all green"
+
+# Runs the demo build (a walk with a missed turn and a reroute) in the headless
+# simulator: 24 screenshots, 5 seconds apart, in bin/shots.
+screenshots: $(DEMO_PRG) | need-podman
+	rm -rf $(SHOTS)
+	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 24 5 >/dev/null
+	@echo "==> screenshots in $(SHOTS)"
+
+install: apk
+	adb install -r $(APK)
+
+install-watch: $(PRG)
+	scripts/install-watch.sh $(PRG)
+
+# Phone diagnostics: watch link status, failed sends and errors. Positions and keys are never logged.
+logs:
+	adb logcat -s Wristnav
+
+release-preflight:
+	@command -v grm >/dev/null 2>&1 || { echo "Install grm from https://github.com/jsnjack/grm"; exit 1; }
+	@command -v monova >/dev/null 2>&1 || { echo "Install monova with: grm install jsnjack/monova"; exit 1; }
+	@command -v gh >/dev/null 2>&1 || { echo "Install GitHub CLI with: sudo dnf install gh"; exit 1; }
+	@gh auth status --hostname github.com >/dev/null
+	@test -z "$$(git status --porcelain)" || { echo "Commit your changes and push master before make release."; exit 1; }
+	@test "$$(git branch --show-current)" = master || { echo "Switch to master before make release."; exit 1; }
+	@test "$$(git rev-parse HEAD)" = "$$(git ls-remote origin refs/heads/master | cut -f1)" || { echo "Push this commit to origin/master before make release."; exit 1; }
+
+# The optimized, non-debuggable APK that releases publish, signed with the app key.
+release-apk: version
+	@if [ ! -f "$(KEYSTORE)" ] || [ ! -f "$(KEYSTORE).pass" ]; then \
+	  echo "The app key is missing. Create it once, back it up in encrypted storage, and set APP_CERT_SHA256:"; \
+	  echo "  keytool -genkeypair -keystore $(KEYSTORE) -alias $(KEY_ALIAS) -keyalg RSA -keysize 4096 -validity 36500 -dname CN=Wristnav"; \
+	  echo "  (umask 077; read -rs -p 'keystore password: ' p; printf '%s' \"\$$p\" > $(KEYSTORE).pass)"; \
+	  exit 1; \
+	fi
+	@$(ANDROID_GRADLE) :app:assembleRelease
+	@mkdir -p bin/release
+	set -e; \
+	SDK=$${ANDROID_HOME:-$$(sed -n 's/^sdk.dir=//p' android/local.properties 2>/dev/null)}; \
+	SIGNER=$$SDK/build-tools/37.0.0/apksigner; \
+	"$$SIGNER" sign --ks $(KEYSTORE) --ks-pass file:$(KEYSTORE).pass --ks-key-alias $(KEY_ALIAS) \
+	  --out bin/release/$(APP).apk $(RELEASE_APK); \
+	"$$SIGNER" verify bin/release/$(APP).apk; \
+	CERT=$$("$$SIGNER" verify --print-certs bin/release/$(APP).apk 2>/dev/null | sed -n 's/.*certificate SHA-256 digest: //p' | head -1); \
+	if [ "$$CERT" != "$(APP_CERT_SHA256)" ]; then \
+	  rm -f bin/release/$(APP).apk bin/release/$(APP).apk.idsig; \
+	  echo "$(KEYSTORE) signs with certificate $$CERT, but APP_CERT_SHA256 in the Makefile is '$(APP_CERT_SHA256)'."; \
+	  echo "For the first release, set APP_CERT_SHA256 to $$CERT. Otherwise copy the keystore that signed earlier releases."; \
+	  exit 1; \
+	fi
+
+# Publishes the pushed master commit: both gates, then the GitHub release with
+# the signed APK and the watch PRG, then the APK on the install page.
+release: release-preflight check android-check release-apk
+	$(MAKE) release-preflight
+	cp $(PRG) bin/release/$(APP).prg
+	grm release $(GITHUB_REPO) -f bin/release/$(APP).apk -f bin/release/$(APP).prg -t "v`monova`"
+	$(MAKE) publish-apk
+
+# Replaces the app's APK on the shared install page (the "apps" release of
+# jsnjack/android-apps), labelled with the version. Run it again to retry.
+publish-apk: release-preflight release-apk
+	gh release upload apps "bin/release/$(APP).apk#$$(monova)" --clobber --repo $(INSTALL_PAGE)
+	@echo "==> on the install page: https://jsnjack.github.io/android-apps/"
+
+# Every agent session loads AGENTS.md whole, and Codex reads only its first
+# 32 KiB: keep it under the limit (AGENTS.universal.md, "AGENTS.md size").
+agents-size:
+	@size=$$(wc -c < AGENTS.md); \
+	if [ "$$size" -gt $(AGENTS_MAX_BYTES) ]; then \
+	  echo "AGENTS.md is $$size bytes, over the $(AGENTS_MAX_BYTES)-byte limit: move detail to docs/ (AGENTS.universal.md, \"AGENTS.md size\")"; \
+	  exit 1; \
+	fi
+
+standards:
+	curl -fsSL https://raw.githubusercontent.com/jsnjack/standards/master/AGENTS.universal.md -o AGENTS.universal.md
+	curl -fsSL https://raw.githubusercontent.com/jsnjack/standards/master/AGENTS.android.md -o AGENTS.android.md
+	curl -fsSL https://raw.githubusercontent.com/jsnjack/standards/master/headless-gui.sh -o scripts/headless-gui.sh
+
+clean:
+	rm -rf bin android/app/build android/build
+
+need-sdk:
+	@if [ ! -x "$(MONKEYC)" ]; then \
+	  echo "Connect IQ SDK not found under ~/.Garmin/ConnectIQ/Sdks. Install it with the SDK Manager:"; \
+	  echo "  https://developer.garmin.com/connect-iq/sdk/  (then download the fr255 device in the manager)"; \
+	  echo "or set SDK=/path/to/connectiq-sdk"; \
+	  exit 1; \
+	fi
+	@command -v java >/dev/null || { echo "monkeyc needs Java. Install it with: sudo dnf install java-21-openjdk"; exit 1; }
+
+need-key:
+	@if [ ! -f "$(CIQ_KEY)" ]; then \
+	  echo "$(CIQ_KEY) is missing. Point CIQ_KEY at your Connect IQ developer key, or create one with:"; \
+	  echo "  openssl genrsa -out developer_key.pem 4096 && openssl pkcs8 -topk8 -inform PEM -outform DER -in developer_key.pem -out developer_key -nocrypt"; \
+	  exit 1; \
+	fi
+
+need-podman:
+	@command -v podman >/dev/null || { echo "The simulator runs in Podman. Install it with: sudo dnf install podman"; exit 1; }

@@ -1,0 +1,248 @@
+import Toybox.Lang;
+
+//! What changed on a position update, for the controller to act on.
+module GuidanceEvent {
+    enum {
+        NONE = 0,
+        TURN_SOON = 1,
+        TURN_NOW = 2,
+        OFF_ROUTE = 3,
+        BACK_ON_ROUTE = 4,
+        ARRIVED = 5,
+        MISSED_TURN = 6
+    }
+}
+
+//! Follows the walker along a route: progress, turn alerts, leaving and
+//! rejoining the route, and arrival (docs/navigation.md).
+class Guidance {
+    //! At the turn: the second vibration fires this close to it.
+    const TURN_NOW_METRES = 12.0f;
+    //! The walk ends this close to the destination.
+    const ARRIVE_METRES = 20.0f;
+    //! A turn counts as passed once the walker is this far beyond it.
+    const PASSED_METRES = 2.0f;
+    //! Segments searched behind and ahead of the last match on each fix.
+    const LOOK_BACK = 3;
+    const LOOK_AHEAD = 40;
+
+    public var offRouteMetres as Float = 30.0f;
+    public var offRouteSeconds as Number = 10;
+    public var alertMetres as Float = 50.0f;
+
+    public var route as Route? = null;
+    //! Index of the route segment matched at the last fix.
+    public var segment as Number = 0;
+    //! Metres along the route at the last fix that was on the route.
+    public var along as Float = 0.0f;
+    //! Metres between the last fix and the route.
+    public var offset as Float = 0.0f;
+    //! The point on the route closest to the last fix.
+    public var nearestX as Float = 0.0f;
+    public var nearestY as Float = 0.0f;
+    public var isOffRoute as Boolean = false;
+    //! The walker went past the next turn and is moving away from the route,
+    //! but is not off route yet: the banner says "Turn back".
+    public var missedTurn as Boolean = false;
+    public var hasArrived as Boolean = false;
+    //! Index into route.turns of the next turn.
+    public var nextTurn as Number = 0;
+    //! Metres left on the route when the walker was confirmed off it.
+    public var remainingWhenLeft as Float = 0.0f;
+    //! Metres walked since the last fix that was on the route.
+    public var walkedOffRoute as Float = 0.0f;
+
+    private var _alerted as Array<Number> = [] as Array<Number>;
+    private var _offSince as Number = -1;
+    private var _hasLast as Boolean = false;
+    private var _lastX as Float = 0.0f;
+    private var _lastY as Float = 0.0f;
+    private var _bestIndex as Number = -1;
+    private var _bestDist as Float = 0.0f;
+    private var _bestT as Float = 0.0f;
+
+    function initialize() {
+    }
+
+    //! Starts following a new route from its first point.
+    function setRoute(newRoute as Route) as Void {
+        route = newRoute;
+        segment = 0;
+        along = 0.0f;
+        offset = 0.0f;
+        nearestX = newRoute.xs[0];
+        nearestY = newRoute.ys[0];
+        isOffRoute = false;
+        missedTurn = false;
+        hasArrived = false;
+        nextTurn = 0;
+        remainingWhenLeft = 0.0f;
+        walkedOffRoute = 0.0f;
+        _offSince = -1;
+        _alerted = new Array<Number>[newRoute.turns.size()];
+        for (var i = 0; i < _alerted.size(); i++) {
+            _alerted[i] = 0;
+        }
+    }
+
+    //! Stops following any route.
+    function clear() as Void {
+        route = null;
+    }
+
+    //! Metres left to the destination from the last match.
+    function remaining() as Float {
+        var current = route;
+        return current == null ? 0.0f : current.length - along;
+    }
+
+    //! The next turn, or null after the last one.
+    function upcomingTurn() as Turn? {
+        var current = route;
+        if (current == null || nextTurn >= current.turns.size()) {
+            return null;
+        }
+        return current.turns[nextTurn];
+    }
+
+    //! Metres from the last match to the next turn; 0 when it is behind.
+    function distanceToNextTurn() as Float {
+        var turn = upcomingTurn();
+        if (turn == null) {
+            return 0.0f;
+        }
+        var d = turn.along - along;
+        return d > 0.0f ? d : 0.0f;
+    }
+
+    //! Takes a new position on the grid at time now (seconds) and returns
+    //! the GuidanceEvent it causes.
+    function update(x as Float, y as Float, now as Number) as Number {
+        var current = route;
+        if (current == null) {
+            return GuidanceEvent.NONE;
+        }
+        var last = current.xs.size() - 2;
+        if (last < 0) {
+            return GuidanceEvent.NONE;
+        }
+        var from = segment - LOOK_BACK;
+        var to = segment + LOOK_AHEAD;
+        match(current, x, y, from < 0 ? 0 : from, to > last ? last : to);
+        if (_bestDist > offRouteMetres && to < last) {
+            // A shortcut can bring the walker back onto the route further on.
+            var nearIndex = _bestIndex;
+            var nearDist = _bestDist;
+            var nearT = _bestT;
+            match(current, x, y, to + 1, last);
+            if (_bestDist > offRouteMetres) {
+                _bestIndex = nearIndex;
+                _bestDist = nearDist;
+                _bestT = nearT;
+            }
+        }
+        offset = _bestDist;
+        if (_hasLast && offset > offRouteMetres) {
+            // Counts the step that left the route too.
+            walkedOffRoute += Geo.distance(_lastX, _lastY, x, y);
+        }
+        _hasLast = true;
+        _lastX = x;
+        _lastY = y;
+        var i = _bestIndex;
+        nearestX = current.xs[i] + _bestT * (current.xs[i + 1] - current.xs[i]);
+        nearestY = current.ys[i] + _bestT * (current.ys[i + 1] - current.ys[i]);
+
+        if (offset <= offRouteMetres) {
+            segment = i;
+            along = current.cum[i] + _bestT * (current.cum[i + 1] - current.cum[i]);
+            _offSince = -1;
+            walkedOffRoute = 0.0f;
+            var event = GuidanceEvent.NONE;
+            if (isOffRoute) {
+                isOffRoute = false;
+                event = GuidanceEvent.BACK_ON_ROUTE;
+            }
+            var turnEvent = checkTurns(current);
+            var missedEvent = checkMissed(current);
+            if (turnEvent != GuidanceEvent.NONE) {
+                return turnEvent;
+            }
+            return missedEvent != GuidanceEvent.NONE ? missedEvent : event;
+        }
+
+        if (_offSince < 0) {
+            _offSince = now;
+        }
+        if (!isOffRoute && !hasArrived && now - _offSince >= offRouteSeconds) {
+            isOffRoute = true;
+            missedTurn = false;
+            remainingWhenLeft = current.length - along;
+            return GuidanceEvent.OFF_ROUTE;
+        }
+        return checkMissed(current);
+    }
+
+    //! Sets missedTurn. Past a turn the closest route point stays on the turn
+    //! itself, so "at the turn and farther than half the off-route distance
+    //! from the route" means the walker went past it. Returns MISSED_TURN once
+    //! per turn.
+    private function checkMissed(current as Route) as Number {
+        var missed = false;
+        if (!isOffRoute && !hasArrived && nextTurn < current.turns.size()) {
+            var turn = current.turns[nextTurn];
+            missed = turn.code != TurnCode.ARRIVE && turn.along - along <= 1.0f && offset > offRouteMetres / 2;
+        }
+        missedTurn = missed;
+        if (missed && _alerted[nextTurn] < 3) {
+            _alerted[nextTurn] = 3;
+            return GuidanceEvent.MISSED_TURN;
+        }
+        return GuidanceEvent.NONE;
+    }
+
+    //! Finds the segment in [from, to] closest to (x, y).
+    private function match(current as Route, x as Float, y as Float, from as Number, to as Number) as Void {
+        _bestIndex = from;
+        _bestDist = 1.0e9f;
+        _bestT = 0.0f;
+        var xs = current.xs;
+        var ys = current.ys;
+        for (var i = from; i <= to; i++) {
+            var hit = Geo.projectOnSegment(x, y, xs[i], ys[i], xs[i + 1], ys[i + 1]);
+            if (hit[0] < _bestDist) {
+                _bestDist = hit[0];
+                _bestT = hit[1];
+                _bestIndex = i;
+            }
+        }
+    }
+
+    private function checkTurns(current as Route) as Number {
+        var turns = current.turns;
+        while (nextTurn < turns.size() && turns[nextTurn].along < along - PASSED_METRES) {
+            nextTurn++;
+        }
+        if (!hasArrived && current.length - along <= ARRIVE_METRES) {
+            hasArrived = true;
+            return GuidanceEvent.ARRIVED;
+        }
+        if (nextTurn >= turns.size()) {
+            return GuidanceEvent.NONE;
+        }
+        var turn = turns[nextTurn];
+        if (turn.code == TurnCode.ARRIVE) {
+            return GuidanceEvent.NONE;
+        }
+        var d = turn.along - along;
+        if (_alerted[nextTurn] < 2 && d <= TURN_NOW_METRES) {
+            _alerted[nextTurn] = 2;
+            return GuidanceEvent.TURN_NOW;
+        }
+        if (_alerted[nextTurn] < 1 && d <= alertMetres) {
+            _alerted[nextTurn] = 1;
+            return GuidanceEvent.TURN_SOON;
+        }
+        return GuidanceEvent.NONE;
+    }
+}

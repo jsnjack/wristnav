@@ -1,0 +1,3 @@
+project.manifest = manifest.xml
+# A build that walks a built-in route, for screenshots (Demo.mc).
+base.excludeAnnotations = live

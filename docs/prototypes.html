@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristnav for Forerunner 255: prototypes</title>
+<link rel="stylesheet" href="bunk-present://assets/bunk-doc.css">
+<script src="bunk-present://assets/bunk-doc.js" defer></script>
+<style>
+  .sim { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .watch-wrap { position: relative; display: inline-block; padding: 0 58px; --w: min(390px, 68vw); }
+  .bezel { width: var(--w); height: var(--w); border-radius: 50%; border: 14px solid var(--bunk-border);
+           outline: 2px solid var(--bunk-muted); overflow: hidden; }
+  canvas.watch { width: 100%; height: 100%; display: block; image-rendering: pixelated; border-radius: 50%; }
+  .hw { position: absolute; width: 52px; font-size: 11px; padding: 3px 0; border-radius: 6px; line-height: 1.2;
+        border: 1px solid var(--bunk-border); background: var(--bunk-code-bg); color: var(--bunk-fg); cursor: pointer; }
+  .hw:hover { border-color: var(--bunk-accent); }
+  .hw small { display: block; font-size: 9px; color: var(--bunk-muted); }
+  .hw.l { left: 0; } .hw.r { right: 0; }
+  .sim-side { flex: 1 1 260px; min-width: 240px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .chips button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 14px; cursor: pointer;
+                  border: 1px solid var(--bunk-border); background: var(--bunk-bg); color: var(--bunk-fg); }
+  .chips button.on { border-color: var(--bunk-accent); color: var(--bunk-accent); font-weight: 600; }
+  .caption { border-left: 3px solid var(--bunk-accent); padding: 6px 12px; background: var(--bunk-code-bg); border-radius: 4px; }
+  .caption h4 { margin: 0 0 4px; }
+  .caption p { margin: 4px 0; }
+  .small { font-size: 12px; color: var(--bunk-muted); }
+
+  .phones { display: flex; flex-wrap: wrap; gap: 18px; }
+  .phone-col { width: 236px; }
+  .phone { width: 220px; height: 440px; border: 8px solid var(--bunk-border); border-radius: 26px; overflow: hidden;
+           position: relative; background: var(--bunk-bg); color: var(--bunk-fg); font-size: 12px; line-height: 1.35; }
+  .phone .status { display: flex; justify-content: space-between; padding: 4px 12px; font-size: 10px; color: var(--bunk-muted); }
+  .phone .map { height: 150px; background: var(--bunk-code-bg); }
+  .phone .map.tall { height: 170px; }
+  .phone .map svg { width: 100%; height: 100%; display: block; }
+  .phone .st { fill: none; stroke: var(--bunk-border); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+  .phone .rt { fill: none; stroke: var(--bunk-accent); stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
+  .phone .me { fill: var(--bunk-accent); stroke: var(--bunk-bg); stroke-width: 10; }
+  .phone .pin { fill: var(--bunk-fg); }
+  .phone .pad { padding: 8px 12px; }
+  .phone .title { font-size: 15px; font-weight: 600; }
+  .phone .muted { color: var(--bunk-muted); }
+  .phone .row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0;
+                border-bottom: 1px solid var(--bunk-border); gap: 6px; }
+  .phone .acts { display: flex; gap: 6px; margin-top: 8px; }
+  .phone .acts span { border: 1px solid var(--bunk-border); border-radius: 12px; padding: 2px 8px; font-size: 11px; }
+  .phone .acts span.on { border-color: var(--bunk-accent); color: var(--bunk-accent); font-weight: 600; }
+  .phone .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px 16px; background: var(--bunk-code-bg);
+                  border-top: 1px solid var(--bunk-border); border-radius: 14px 14px 0 0; }
+  .phone .apps { display: flex; justify-content: space-between; margin-top: 8px; }
+  .phone .app { width: 46px; text-align: center; font-size: 10px; }
+  .phone .app i { display: block; width: 34px; height: 34px; margin: 0 auto 3px; border-radius: 50%;
+                  border: 1px solid var(--bunk-border); line-height: 34px; font-style: normal; font-weight: 700; }
+  .phone .app.hl i { background: var(--bunk-accent); color: var(--bunk-bg); border-color: var(--bunk-accent); }
+  .phone .app.hl { font-weight: 700; color: var(--bunk-accent); }
+  .phone .search { border: 1px solid var(--bunk-border); border-radius: 16px; padding: 4px 10px; margin: 4px 12px 6px; }
+  .phone .seg { display: flex; border: 1px solid var(--bunk-border); border-radius: 14px; overflow: hidden; margin: 6px 0; }
+  .phone .seg span { flex: 1; text-align: center; padding: 3px 0; }
+  .phone .seg span.on { background: var(--bunk-accent); color: var(--bunk-bg); font-weight: 600; }
+  .phone .cta { display: block; text-align: center; padding: 9px; border-radius: 18px; background: var(--bunk-accent);
+                color: var(--bunk-bg); font-weight: 700; margin-top: 8px; }
+  .phone .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bunk-accent); margin-right: 4px; }
+  .phone .big-ok { width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--bunk-accent); color: var(--bunk-accent);
+                   font-size: 34px; line-height: 60px; text-align: center; margin: 22px auto 8px; }
+  .phone .notif { border: 1px solid var(--bunk-border); border-radius: 12px; padding: 8px 10px; background: var(--bunk-code-bg); margin-top: 14px; }
+  .phone .notif .acts span { border: none; color: var(--bunk-accent); font-weight: 600; padding: 2px 4px; }
+  .phone .tog { width: 30px; height: 16px; border-radius: 8px; background: var(--bunk-border); position: relative; flex: none; }
+  .phone .tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bunk-bg); }
+  .phone .tog.on { background: var(--bunk-accent); }
+  .phone .tog.on::after { left: 16px; }
+  .phone-col .cap { font-size: 13px; margin-top: 6px; }
+  .decide button { margin: 4px 6px 4px 0; }
+</style>
+</head>
+<body>
+<article id="bunk-doc">
+
+<h1 id="top">Wristnav for Forerunner 255: prototypes</h1>
+
+<p class="small">Name: <b>Wristnav</b>. These are design prototypes to review before any code is written. The route and street names are made up.</p>
+
+<div class="bunk-callout important">
+<p class="bunk-callout-title">Short answers</p>
+<ul>
+<li><b>Walking only, for now:</b> walking routes, the streets and footpaths a pedestrian uses, pace instead of speed, and alerts and thresholds tuned for walking speed. Bike can come later.</li>
+<li><b>Watch screen:</b> one map page that shows the streets around your route, the route line, your trail and your position. UP zooms in and DOWN zooms out. A banner and vibrations announce each turn, and there are no other screens to learn. For anything more, you take out the phone.</li>
+<li><b>Automatic rerouting:</b> included in the first version. It needs the phone to be connected. Without the phone, the watch still guides you along the route and shows the way back to it.</li>
+<li><b>Google Routes API allowance:</b> 10,000 free route requests a month, then $5 per 1,000. Traffic-aware car routes are billed as Pro: 5,000 free, then $10 per 1,000. However, the streets on the watch come from OpenStreetMap, and Google's routes follow Google's own map data, so the route line could sit beside the drawn streets. Mapbox Directions uses OpenStreetMap data, has a walking profile and allows 100,000 free requests a month, then $2 per 1,000. Mapbox is the recommendation.</li>
+</ul>
+</div>
+
+<nav class="bunk-toc"></nav>
+
+<h2 id="requirements">Your requirements</h2>
+
+<table class="bunk-sort">
+<thead><tr><th>Requirement</th><th>How the prototype covers it</th><th>When</th></tr></thead>
+<tbody>
+<tr><td>Walking</td><td>Walking routes only. Footpaths, pedestrian streets, park paths and steps are used in routes and drawn on the watch.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Start navigation from the phone</td><td>Share a place from Google Maps to the app, or search for one in the app. The route reaches the watch within seconds.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Street view on the watch</td><td>The streets around the route, the route in magenta, your trail as blue dots and an arrow for you. The map turns so that your direction of travel points up. Main roads are thicker and footpaths are dashed.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Zoom in and out</td><td>UP zooms in and DOWN zooms out, in five steps: the widest shows about 750 m across the screen and the closest about 160 m. The watch remembers your zoom.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Turns</td><td>A banner shows the next turn's arrow, distance and street name. The watch vibrates 50 m before each turn and again at the turn. Zoom in to see exactly which street it means.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Automatic rerouting</td><td>The watch detects that you left the route, the phone calculates a new one, and the watch shows it. This takes about 15–20 seconds, roughly 25 m at walking pace. That is an estimate to measure in the first build.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Reliability</td><td>The route and streets are stored on the watch, so guidance continues if Bluetooth drops. Only rerouting needs the phone.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Records the activity</td><td>The walk is saved to Garmin Connect and Strava like a normal walk. BACK switches to the data page.</td><td><span class="bunk-badge good">v1</span></td></tr>
+<tr><td>Full map (parks, water, buildings, labels)</td><td>Not planned. The FR255 has no built-in maps, so the app draws streets as lines only.</td><td><span class="bunk-badge bad">no</span></td></tr>
+</tbody>
+</table>
+
+<h2 id="watch-prototype">Watch prototype</h2>
+
+<p class="small">Drawn at the FR255's real 260×260 pixels and limited to its 64 colours, then scaled up. The FR255 has no touchscreen, so press the buttons beside the watch: UP and DOWN zoom, and BACK opens the data page.</p>
+
+<div class="sim">
+  <div class="watch-wrap">
+    <div class="bezel"><canvas class="watch" id="watch" width="260" height="260"></canvas></div>
+    <button class="hw l" style="top:18%" data-k="light">LIGHT</button>
+    <button class="hw l" style="top:46%" data-k="up">UP<small>zoom in</small></button>
+    <button class="hw l" style="top:73%" data-k="down">DOWN<small>zoom out</small></button>
+    <button class="hw r" style="top:18%" data-k="start">START<small>pause</small></button>
+    <button class="hw r" style="top:73%" data-k="back">BACK<small>data</small></button>
+  </div>
+  <div class="sim-side">
+    <div class="small">Screen</div>
+    <div class="chips" id="states"></div>
+    <div class="chips">
+      <button id="play">▶ Play the walk</button>
+      <button id="theme">Light background</button>
+      <button id="streets" class="on">Streets</button>
+    </div>
+    <div class="caption" id="caption"></div>
+  </div>
+</div>
+
+<h2 id="phone-prototype">Phone prototype</h2>
+
+<p>The phone app has four screens. The usual path takes two taps: <b>Share</b> in Google Maps, then <b>Send to watch</b>.</p>
+
+<div class="phones">
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>14:28</span><span>82%</span></div>
+      <div class="map" data-map="pin"></div>
+      <div class="pad">
+        <div class="title">Café De Haven</div>
+        <div class="muted">Café · Havenkade 12</div>
+        <div class="acts"><span>Directions</span><span>Save</span><span class="on">Share</span></div>
+      </div>
+      <div class="sheet">
+        <div><b>Share</b></div>
+        <div class="apps">
+          <div class="app"><i>M</i>Messages</div>
+          <div class="app"><i>@</i>Mail</div>
+          <div class="app hl"><i>W</i>Wristnav</div>
+          <div class="app"><i>⧉</i>Copy</div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>1.</b> In Google Maps, tap <b>Share</b> on a place and choose Wristnav.</div>
+  </div>
+
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>14:28</span><span>82%</span></div>
+      <div class="search">⌕ Café De Haven</div>
+      <div class="map tall" data-map="route"></div>
+      <div class="pad">
+        <div class="title">1.3 km · 16 min walk · 3 turns</div>
+        <div class="muted">Route by Mapbox · streets from OpenStreetMap</div>
+        <div class="row"><span><span class="dot"></span>Forerunner 255</span><span class="muted">connected</span></div>
+        <span class="cta">Send to watch</span>
+      </div>
+    </div>
+    <div class="cap"><b>2.</b> The route is calculated right away. You can also type a destination in the search box.</div>
+  </div>
+
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>14:29</span><span>82%</span></div>
+      <div class="pad">
+        <div class="big-ok">✓</div>
+        <div class="title" style="text-align:center">Route is on your watch</div>
+        <p class="muted" style="text-align:center">Press START on the watch. Keep the phone with you for automatic rerouting.</p>
+        <div class="notif">
+          <div class="muted">Wristnav · now</div>
+          <div><b>Navigating to Café De Haven</b></div>
+          <div>Rerouted 1× · 630 m left</div>
+          <div class="acts"><span>STOP</span><span>REROUTE NOW</span></div>
+        </div>
+        <p class="small">This notification stays while you navigate. It keeps Android from stopping the app in the background.</p>
+      </div>
+    </div>
+    <div class="cap"><b>3.</b> Sent. The ongoing notification shows the status and has a manual reroute button.</div>
+  </div>
+
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>14:30</span><span>81%</span></div>
+      <div class="pad">
+        <div class="title">Settings</div>
+        <div class="row"><span>Routing</span><span class="muted">Mapbox ›</span></div>
+        <div class="row"><span>Fallback</span><span class="muted">OpenRouteService ›</span></div>
+        <div class="row"><span>Automatic reroute</span><span class="tog on"></span></div>
+        <div class="row"><span>Off route after</span><span class="muted">30 m for 10 s ›</span></div>
+        <div class="row"><span>Turn alerts</span><span class="muted">50 m + at turn ›</span></div>
+        <div class="row"><span>Streets around route</span><span class="muted">150 m ›</span></div>
+        <div class="row"><span>Mapbox requests this month</span><span class="muted">212 / 100,000</span></div>
+      </div>
+    </div>
+    <div class="cap"><b>4.</b> Settings, with the free allowance used this month.</div>
+  </div>
+</div>
+
+<h2 id="street-data">Street data</h2>
+<ul>
+<li><b>Source:</b> the phone downloads the streets and footpaths within 150 m of the route from OpenStreetMap, through the free Overpass API. For walking it keeps streets, footpaths, pedestrian streets, park paths and steps. It leaves out pavements that OpenStreetMap maps as separate lines beside a street, plus crossings, driveways and car-park lanes, because they would draw every street two or three times.</li>
+<li><b>Size:</b> the phone simplifies each street to a few points and packs the coordinates as whole metres. My estimate for a 5 km city walk is roughly 10–15 KB, which fits easily in the 512 KB the watch gives the app.</li>
+<li><b>Transfer:</b> the route goes first, so you can start right away. Streets follow, nearest first. For a long route the transfer could take tens of seconds; that is an estimate to measure.</li>
+<li><b>Rerouting:</b> a detour usually stays inside the 150 m band, so the watch already has its streets. When it doesn't, the phone sends the missing streets after the new route.</li>
+<li><b>If the street download fails:</b> the watch shows the route without streets, and navigation works as normal. The phone retries on a second Overpass server.</li>
+<li><b>Main risk:</b> drawing a few hundred street lines every second is the heaviest work for the FR255's processor. The watch app will draw only what is on screen, and the first simulator build will measure the speed before anything else is built on it.</li>
+</ul>
+
+<h2 id="rerouting">Automatic rerouting</h2>
+
+<pre class="mermaid">
+sequenceDiagram
+  participant W as Watch
+  participant P as Phone app
+  participant R as Routing API
+  W->>W: 30 m off the route for 10 s
+  W->>P: Off route (position, heading)
+  P->>R: Route from here to the destination
+  R-->>P: Route line and turns
+  P-->>W: The next 2 km of the route first
+  W->>W: Vibrate and show the new route
+  P-->>W: The rest of the route, and any missing streets
+  Note over W,P: Without the phone, the watch shows the way back to the route and reroutes when the phone reconnects
+</pre>
+
+<h3 id="reroute-rules">Rules</h3>
+<ul>
+<li><b>When you count as off route:</b> more than 30 m from the line for 10 seconds. On foot in a city, GPS is often 10–20 m off, and you walk on the pavement rather than down the middle of the street, so a smaller distance would cause false alarms. At walking pace, 10 seconds is about 14 m. You can change both numbers in the settings.</li>
+<li><b>Shortcuts are not errors:</b> before it asks for a new route, the watch checks whether you joined the route further ahead. If you did, it simply continues. That happens often on foot, for example when you cut across a square.</li>
+<li><b>The new route goes to the destination:</b> it does not send you back to the missed turn. Wahoo riders complain about that behaviour.</li>
+<li><b>No reroute storms:</b> the watch asks for at most one new route every 20 seconds, so a GPS glitch can't flood the routing service.</li>
+<li><b>No needless "turn around":</b> the phone sends your direction of travel with the request (Mapbox's <code>bearings</code> parameter), so the new route starts in the direction you are walking.</li>
+<li><b>Fast first:</b> the phone sends the next 2 km first, so guidance resumes before the whole route has transferred.</li>
+</ul>
+
+<h3 id="reroute-timing">Time budget (estimates to measure in the first build)</h3>
+<table>
+<thead><tr><th>Step</th><th>Time</th></tr></thead>
+<tbody>
+<tr><td>The watch confirms that you are off route</td><td>10 s (by design)</td></tr>
+<tr><td>Message from the watch to the phone</td><td>about 1 s</td></tr>
+<tr><td>Routing service answers</td><td>0.5–1.5 s</td></tr>
+<tr><td>The next 2 km of the route reach the watch</td><td>a few seconds</td></tr>
+<tr><td><b>From leaving the route to new guidance</b></td><td><b>about 15–20 s</b></td></tr>
+</tbody>
+</table>
+
+<h2 id="routing">Routing service and cost</h2>
+
+<table>
+<thead><tr><th></th><th>Mapbox Directions</th><th>Google Routes API</th><th>OpenRouteService</th></tr></thead>
+<tbody>
+<tr><td>Map data</td><td>OpenStreetMap, the same data as the streets on the watch</td><td>Google's own map data, so the route line can sit beside the drawn streets</td><td>OpenStreetMap</td></tr>
+<tr><td>Free allowance</td><td>100,000 requests a month</td><td>10,000 requests a month</td><td>2,000 requests a day, 40 a minute</td></tr>
+<tr><td>Above the allowance</td><td>$2 per 1,000</td><td>$5 per 1,000 (Pro, which covers traffic-aware car routes: $10)</td><td>Paid plan or self-hosting</td></tr>
+<tr><td>Walking routes</td><td>Walking profile</td><td>Walking mode</td><td>Walking and hiking profiles</td></tr>
+<tr><td>Your use (estimate)</td><td colspan="3">2 walks a day × (1 route + up to 5 reroutes) ≈ 360 requests a month, so $0 with any of them</td></tr>
+<tr><td>Reliability</td><td>Commercial service</td><td>Google's infrastructure</td><td>Free service run by HeiGIT, a non-profit. I found no uptime promise.</td></tr>
+<tr><td>Terms</td><td>Apps "related to vehicle usage" need a separate licence. A walking app has nothing to do with vehicles, so this should not apply. Ask Mapbox if you add bike routes later.</td><td>Google restricts using its results with non-Google maps. Whether a route line on a watch counts is unclear, because the terms page wouldn't load.</td><td>Open data, attribution required</td></tr>
+</tbody>
+</table>
+
+<div class="bunk-callout tip">
+<p class="bunk-callout-title">Recommendation</p>
+<p>Use Mapbox as the main routing service, and fall back to OpenRouteService automatically if a Mapbox request fails. Both use OpenStreetMap data, so the route always matches the streets on the watch, and both are free at your volume. If you add bike routes later and Mapbox says that its vehicle licence covers bikes, swap the order: OpenRouteService first, with no other change.</p>
+</div>
+
+<h2 id="limits">Limits of the FR255</h2>
+<ul>
+<li><b>Streets as lines only:</b> the FR255 has no built-in maps, and the SDK's FR255 device file has no Connect IQ map view. The app draws streets, route and trail itself. There are no street labels on the map; the banner names the next street.</li>
+<li><b>Buttons only:</b> there is no touchscreen. UP and DOWN zoom, BACK switches to the data page and back, START pauses, and holding UP opens the menu (stop navigation, settings).</li>
+<li><b>512 KB for the app</b> (API level 5.2): plenty for the route and 10–15 KB of streets.</li>
+<li><b>The app's own activity:</b> you navigate in this app, not in the watch's built-in Walk activity. The data page shows time, distance, pace and heart rate, and the walk is saved normally.</li>
+<li><b>Vibration, no voice:</b> turn alerts are vibration plus the banner.</li>
+</ul>
+
+<h2 id="decisions">Decisions</h2>
+<div class="decide">
+<p><b>Routing service</b><br>
+<button data-bunk-reply="Routing: Mapbox as main, OpenRouteService as automatic fallback.">Mapbox + OpenRouteService fallback (Recommended)</button>
+<button data-bunk-reply="Routing: OpenRouteService only, no Mapbox account.">OpenRouteService only</button>
+<button data-bunk-reply="Routing: Google Routes, even though the route may not line up with the OpenStreetMap streets.">Google Routes</button></p>
+<p><b>Automatic rerouting</b><br>
+<button data-bunk-reply="Rerouting: keep automatic rerouting in v1.">Keep it automatic (Recommended)</button>
+<button data-bunk-reply="Rerouting: drop it. When I'm off route I'll take the phone and send a new route myself.">Drop it: I reroute from the phone</button></p>
+<p><b>Next step</b><br>
+<button data-bunk-reply="Prototypes look right. Start with the watch app in the Connect IQ simulator, using a fake route and streets, and measure the drawing speed first.">Prototypes look right: build the watch app first (Recommended)</button>
+<button data-bunk-reply="I want changes to the prototypes:">Change the prototypes</button></p>
+</div>
+
+</article>
+
+<script>
+(function () {
+  const FONT = '"Roboto Condensed","Roboto","Noto Sans","DejaVu Sans",Arial,sans-serif';
+  const CX = 130, CY = 184;
+  const THEMES = {
+    dark:  { bg: '#000000', fg: '#FFFFFF', muted: '#AAAAAA', main: '#AAAAAA', minor: '#555555', route: '#FF00FF', dim: '#AAAAAA',
+             track: '#00AAFF', pos: '#FFFFFF', posEdge: '#000000', toastBg: '#FFFFFF', toastFg: '#000000' },
+    light: { bg: '#FFFFFF', fg: '#000000', muted: '#555555', main: '#555555', minor: '#AAAAAA', route: '#AA00AA', dim: '#AAAAAA',
+             track: '#0055FF', pos: '#000000', posEdge: '#FFFFFF', toastBg: '#000000', toastFg: '#FFFFFF' }
+  };
+  const BANNER = { guide: ['#00AA55', '#FFFFFF'], reroute: ['#AA0000', '#FFFFFF'], nophone: ['#FFAA00', '#000000'] };
+  const ZOOMS = [0.35, 0.5, 0.75, 1.1, 1.6];   // pixels per metre: about 750 m to 160 m across the screen
+
+  // World in metres: x east, y north. t: main road, minor street, or footpath.
+  const STREETS = [
+    { t: 'main',  p: [[0, -150], [0, 900]] },                            // Kanaalweg
+    { t: 'minor', p: [[-250, 200], [300, 200]] },                        // Dorpsstraat
+    { t: 'minor', p: [[0, 372], [110, 372]] },                           // Tuinpad
+    { t: 'main',  p: [[-200, 400], [700, 400]] },                        // Lindenstraat
+    { t: 'path',  p: [[300, 400], [300, 650]] },                         // Molenpad (footpath)
+    { t: 'main',  p: [[80, 560], [300, 650], [450, 750], [800, 750]] },  // Havenkade
+    { t: 'minor', p: [[450, 220], [450, 750]] },                         // Kerkstraat
+    { t: 'minor', p: [[620, 400], [620, 750]] },                         // Brugweg
+    { t: 'minor', p: [[200, 400], [200, 609]] },                         // Schoolstraat
+    { t: 'minor', p: [[-180, 200], [-180, 560]] },                       // Achterweg
+    { t: 'minor', p: [[-180, 560], [80, 560]] },                         // Parklaan
+    { t: 'path',  p: [[-180, 380], [-60, 470], [80, 560]] }              // park path
+  ];
+  const A = [[0, 0], [0, 400], [300, 400], [300, 650], [450, 750], [650, 750]];
+  const A_REST = A.slice(1);
+  const DEST = [650, 750];
+
+  const S = {
+    nav: { label: 'Map', title: 'Street view while walking', pos: [0, 300], hdg: 0,
+      track: [[0, 0], [0, 300]], ahead: [[0, 300], ...A_REST], marks: [[0, 400], [300, 400], [300, 650]],
+      banner: 'guide', turn: ['right', '100 m', 'Lindenstraat'], bottom: '1.0 km · 12 min', phone: true,
+      text: 'The streets and footpaths around the route, with main roads thicker and footpaths dashed. The magenta line is the route ahead, the blue dots are where you have been, and the arrow is you. The map turns so that the direction you walk points up. The banner shows the next turn. The bottom shows the distance and time left, and a phone icon that shows whether the phone is connected, which only rerouting needs. Press UP and DOWN to zoom.' },
+    turn: { label: 'Turn coming', title: 'Turn coming: the second street on the right', pos: [0, 350], hdg: 0,
+      track: [[0, 0], [0, 350]], ahead: [[0, 350], ...A_REST], marks: [[0, 400], [300, 400]], vib: true,
+      banner: 'guide', turn: ['right', '50 m', 'Lindenstraat'], bottom: '980 m · 12 min', phone: true,
+      text: 'The watch vibrates 50 m before the turn and again at the turn. The street view shows which street is meant: here a small street on the right comes first, and the route turns into the second one. Zoom in with UP for a closer look. The screen stays on the map, so the streets are always in view when you need them.' },
+    offroute: { label: 'Off route', title: 'Off route, rerouting', pos: [345, 400], hdg: 90, cy: 140,
+      track: [[0, 0], [0, 400], [345, 400]], dim: [[300, 400], [300, 650], [450, 750], [650, 750]],
+      banner: 'reroute', bottom: 'Asking phone…', phone: true,
+      text: 'You missed the left turn onto the footpath. After 30 m off the route for 10 seconds, the watch vibrates, dims the old route and asks the phone for a new one. While you are off route, the map centres on you, so you also see the streets behind you.' },
+    newroute: { label: 'New route', title: 'New route arrived', pos: [370, 400], hdg: 90,
+      track: [[0, 0], [0, 400], [370, 400]], ahead: [[370, 400], [450, 400], [450, 750], [650, 750]],
+      marks: [[450, 400], [450, 750]], banner: 'guide', turn: ['left', '80 m', 'Kerkstraat'],
+      toast: 'New route · +70 m', bottom: '630 m · 8 min', phone: true,
+      text: 'About 15–20 seconds after you left the route (an estimate to measure), the new route arrives. The watch vibrates and shows it. The new route goes on to the destination instead of back to the missed turn, so here it uses Kerkstraat and adds 70 m.' },
+    nophone: { label: 'Off route, no phone', title: 'Off route without the phone', pos: [345, 400], hdg: 90, cy: 140,
+      track: [[0, 0], [0, 400], [345, 400]], ahead: [[300, 400], [300, 650], [450, 750], [650, 750]],
+      marks: [[300, 400], [300, 650]], back: [300, 400], backDist: '45 m', banner: 'nophone', bottom: 'No phone link', phone: false,
+      text: 'If the phone is out of reach, the watch cannot reroute, because the FR255 has no maps to route on. The streets are already on the watch, so you can find your own way. A dashed line shows the way back to the route, and the watch reroutes as soon as the phone reconnects.' },
+    data: { label: 'Data (BACK)', title: 'Data page', page: 'data',
+      text: 'Press BACK to switch between the map and the data page. The strip at the top keeps the next turn in view, and the watch still vibrates for turns. The walk is recorded and saved to Garmin Connect like a normal walk.' },
+    arrived: { label: 'Arrived', title: 'Arrived', page: 'arrived',
+      text: 'At the destination the watch vibrates and offers to save the walk.' }
+  };
+  const ORDER = ['nav', 'turn', 'offroute', 'newroute', 'nophone', 'data', 'arrived'];
+  const STORY = ['nav', 'turn', 'offroute', 'newroute', 'arrived'];
+
+  const canvas = document.getElementById('watch');
+  const ctx = canvas.getContext('2d');
+  let cur = 'nav', lastMap = 'nav', theme = 'dark', showStreets = true, zi = 2, timer = null, flash = '';
+
+  function line(pts, color, w, dash) {
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.setLineDash(dash || []); ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+    ctx.stroke(); ctx.restore();
+  }
+  function text(str, x, y, size, color, opts) {
+    opts = opts || {};
+    ctx.font = (opts.bold ? 'bold ' : '') + size + 'px ' + FONT;
+    ctx.fillStyle = color; ctx.textAlign = opts.align || 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(str, x, y);
+  }
+  function width(str, size, bold) { ctx.font = (bold ? 'bold ' : '') + size + 'px ' + FONT; return ctx.measureText(str).width; }
+
+  function arrow(type, cx, cy, size, color) {
+    const s = size / 2, m = type.indexOf('left') >= 0 ? -1 : 1;
+    let pts;
+    if (type === 'straight') pts = [[0, 0.9], [0, -0.9]];
+    else if (type.indexOf('bear') === 0) pts = [[-0.25, 0.9], [-0.25, 0.15], [0.45, -0.55]];
+    else pts = [[-0.35, 0.9], [-0.35, -0.15], [0.75, -0.15]];
+    pts = pts.map(p => [cx + p[0] * m * s, cy + p[1] * s]);
+    const n = pts.length, tip = pts[n - 1], prev = pts[n - 2];
+    const dx = tip[0] - prev[0], dy = tip[1] - prev[1], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const L = size * 0.3, W = size * 0.26, base = [tip[0] - ux * L, tip[1] - uy * L];
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = Math.max(3, size * 0.15); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < n - 1; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.lineTo(base[0], base[1]); ctx.stroke();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(tip[0], tip[1]);
+    ctx.lineTo(base[0] - uy * W, base[1] + ux * W); ctx.lineTo(base[0] + uy * W, base[1] - ux * W); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  function flag(cx, cy, size, color) {
+    const T = THEMES[theme], x0 = cx - size * 0.35, top = cy - size * 0.5, cols = 4, rows = 3;
+    const w = size * 0.72, h = size * 0.46, cw = w / cols, ch = h / rows;
+    line([[x0, cy + size * 0.5], [x0, top]], color, Math.max(2, size * 0.08));
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      ctx.fillStyle = (r + c) % 2 ? T.bg : color; ctx.fillRect(x0 + c * cw, top + r * ch, cw, ch);
+    }
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.strokeRect(x0, top, w, h);
+  }
+  function phoneIcon(x, y, ok, T) {
+    ctx.strokeStyle = T.fg; ctx.lineWidth = 1.5; ctx.strokeRect(x - 4, y - 7, 8, 13);
+    ctx.fillStyle = T.fg; ctx.fillRect(x - 1, y + 3, 2, 2);
+    if (!ok) line([[x - 7, y - 9], [x + 7, y + 8]], '#FF0000', 2.5);
+    ctx.fillStyle = '#00FF00'; ctx.beginPath(); ctx.arc(x + 16, y, 3.5, 0, 7); ctx.fill(); // GPS fix
+  }
+  function vib(x, y, T) { line([[x, y], [x - 6, y + 10], [x + 6, y + 20], [x - 6, y + 30], [x + 6, y + 40], [x, y + 50]], T.fg, 3); }
+
+  function project(st, s) {
+    const h = st.hdg * Math.PI / 180, c = Math.cos(h), sn = Math.sin(h), cy = st.cy || CY;
+    return p => {
+      const dx = p[0] - st.pos[0], dy = p[1] - st.pos[1];
+      return [CX + (dx * c - dy * sn) * s, cy - (dx * sn + dy * c) * s];
+    };
+  }
+
+  function drawMap(st, T) {
+    const s = ZOOMS[zi], P = project(st, s), cy = st.cy || CY;
+    if (showStreets) {
+      STREETS.filter(r => r.t !== 'main').forEach(r => line(r.p.map(P), T.minor, Math.max(3, (r.t === 'path' ? 7 : 8) * s), r.t === 'path' ? [Math.max(4, 12 * s), Math.max(4, 10 * s)] : null));
+      STREETS.filter(r => r.t === 'main').forEach(r => line(r.p.map(P), T.main, Math.max(4, 13 * s)));
+    }
+    if (st.dim) line(st.dim.map(P), T.dim, 4, [6, 6]);
+    line(st.track.map(P), T.track, 3.5, [1, 6]);
+    if (st.ahead) line(st.ahead.map(P), T.route, Math.max(5, 10 * s));
+    (st.marks || []).forEach(m => { const q = P(m); ctx.fillStyle = T.bg; ctx.strokeStyle = T.fg; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(q[0], q[1], 4.5, 0, 7); ctx.fill(); ctx.stroke(); });
+    const d = P(DEST); flag(d[0], d[1] - 8, 18, T.fg);
+    if (st.back) {
+      const b = P(st.back), me = [CX, cy];
+      line([me, b], T.fg, 2, [4, 4]);
+      text(st.backDist, (me[0] + b[0]) / 2 + 9, (me[1] + b[1]) / 2 + 5, 14, T.fg, { bold: true, align: 'left' });
+    }
+    // position arrow
+    ctx.fillStyle = T.pos; ctx.strokeStyle = T.posEdge; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(CX, cy - 12); ctx.lineTo(CX + 9, cy + 9); ctx.lineTo(CX, cy + 4); ctx.lineTo(CX - 9, cy + 9); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // scale bar, bottom right
+    const meters = [20, 50, 100, 200, 500].find(m => m * s >= 40), px = meters * s, x1 = 234, y0 = 202;
+    ctx.fillStyle = T.bg; ctx.fillRect(x1 - px - 4, y0 - 20, px + 8, 24);
+    line([[x1 - px, y0 - 4], [x1 - px, y0], [x1, y0], [x1, y0 - 4]], T.fg, 2);
+    text(meters + ' m', x1, y0 - 7, 12, T.fg, { align: 'right' });
+    if (st.vib) { vib(22, 96, T); vib(238, 96, T); }
+    // banner
+    const [bg, fg] = BANNER[st.banner];
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 260, 74);
+    if (st.banner === 'guide') {
+      const [type, dist, street] = st.turn, dw = width(dist, 30, true), gw = 36 + 10 + dw, x = 130 - gw / 2;
+      arrow(type, x + 18, 40, 32, fg);
+      text(dist, x + 46, 51, 30, fg, { bold: true, align: 'left' });
+      text(street, 130, 68, 15, fg);
+    } else {
+      text('OFF ROUTE', 130, 42, 22, fg, { bold: true });
+      text(st.banner === 'reroute' ? 'Rerouting…' : 'Back to route: ' + st.backDist, 130, 64, 16, fg);
+    }
+    if (st.toast) {
+      const w = width(st.toast, 15, true) + 20;
+      ctx.fillStyle = T.toastBg; ctx.fillRect(130 - w / 2, 80, w, 24);
+      text(st.toast, 130, 97, 15, T.toastFg, { bold: true });
+    }
+    // bottom strip
+    ctx.fillStyle = T.bg; ctx.fillRect(0, 211, 260, 49);
+    line([[24, 211], [236, 211]], T.muted, 1);
+    text(st.bottom, 130, 231, 17, T.fg, { bold: true });
+    phoneIcon(122, 246, st.phone, T);
+  }
+
+  function drawData(T) {
+    const [bg, fg] = BANNER.guide;
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 260, 56);
+    const label = '100 m  Lindenstraat', w = 22 + 8 + width(label, 17, true), x = 130 - w / 2;
+    arrow('right', x + 11, 38, 22, fg);
+    text(label, x + 30, 45, 17, fg, { bold: true, align: 'left' });
+    line([[6, 150], [254, 150]], T.muted, 1.5); line([[130, 56], [130, 246]], T.muted, 1.5);
+    const f = [[80, 82, 124, 'TIMER', '3:36'], [180, 82, 124, 'DIST km', '0.30'], [80, 172, 214, 'PACE /km', '12:00'], [180, 172, 214, 'HEART RATE', '98']];
+    f.forEach(([x, ly, vy, l, v]) => { text(l, x, ly, 12, T.muted, { bold: true }); text(v, x, vy, 34, T.fg, { bold: true }); });
+  }
+  function drawArrived(T) {
+    flag(138, 80, 50, T.fg);
+    text('Arrived', 130, 144, 30, T.fg, { bold: true });
+    text('Café De Haven', 130, 170, 17, T.fg);
+    text('1.40 km · 16:47', 130, 194, 15, T.muted);
+    text('START: save activity', 130, 226, 14, T.fg, { bold: true });
+  }
+
+  function quantize() {
+    const img = ctx.getImageData(0, 0, 260, 260), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = Math.round(d[i] / 85) * 85; d[i + 1] = Math.round(d[i + 1] / 85) * 85; d[i + 2] = Math.round(d[i + 2] / 85) * 85; d[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function render() {
+    const st = S[cur], T = THEMES[theme];
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = T.bg; ctx.fillRect(0, 0, 260, 260);
+    if (st.page === 'data') drawData(T);
+    else if (st.page === 'arrived') drawArrived(T);
+    else drawMap(st, T);
+    quantize();
+    document.getElementById('caption').innerHTML =
+      '<h4>' + st.title + '</h4><p>' + st.text + '</p>' +
+      (flash ? '<p class="small"><b>' + flash + '</b></p>' : '') +
+      '<p class="small">Buttons: UP zoom in · DOWN zoom out · BACK data page and back · START pause · hold UP for the menu (stop navigation, settings)</p>';
+    document.querySelectorAll('#states button').forEach(b => b.classList.toggle('on', b.dataset.s === cur));
+  }
+
+  function go(id) { cur = id; flash = ''; if (!S[id].page) lastMap = id; render(); }
+  function stop() { if (timer) { clearInterval(timer); timer = null; document.getElementById('play').textContent = '▶ Play the walk'; } }
+
+  const box = document.getElementById('states');
+  ORDER.forEach(id => { const b = document.createElement('button'); b.textContent = S[id].label; b.dataset.s = id;
+    b.onclick = () => { stop(); go(id); }; box.appendChild(b); });
+
+  document.getElementById('play').onclick = () => {
+    if (timer) return stop();
+    let i = 0; go(STORY[0]);
+    document.getElementById('play').textContent = '■ Stop';
+    timer = setInterval(() => { i++; if (i >= STORY.length) return stop(); go(STORY[i]); }, 3200);
+  };
+  document.getElementById('theme').onclick = e => { theme = theme === 'dark' ? 'light' : 'dark';
+    e.target.classList.toggle('on', theme === 'light'); render(); };
+  document.getElementById('streets').onclick = e => { showStreets = !showStreets; e.target.classList.toggle('on', showStreets); render(); };
+  document.querySelectorAll('.hw').forEach(b => b.onclick = () => {
+    stop();
+    const k = b.dataset.k, onMap = !S[cur].page;
+    if (k === 'back') return go(cur === 'data' ? lastMap : 'data');
+    if ((k === 'up' || k === 'down') && onMap) {
+      const nz = Math.max(0, Math.min(ZOOMS.length - 1, zi + (k === 'up' ? 1 : -1)));
+      flash = nz === zi ? (k === 'up' ? 'Already at the closest zoom.' : 'Already at the widest zoom.') : '';
+      zi = nz; return render();
+    }
+    flash = { up: 'UP zooms on the map page.', down: 'DOWN zooms on the map page.',
+              start: 'START: activity paused (press again to resume).',
+              light: 'LIGHT: backlight on. Hold it for the controls menu.' }[k];
+    render();
+  });
+
+  // Phone maps (same streets and route as the watch)
+  function mapSvg(withRoute) {
+    const pl = (pts, cls) => '<polyline class="' + cls + '" points="' + pts.map(p => p.join(',')).join(' ') + '"/>';
+    return '<svg viewBox="-260 -880 1060 1060" preserveAspectRatio="xMidYMid slice"><g transform="scale(1,-1)">' +
+      STREETS.map(r => pl(r.p, 'st')).join('') + (withRoute ? pl(A, 'rt') + '<circle class="me" cx="0" cy="0" r="30"/>' : '') +
+      '<circle class="pin" cx="650" cy="750" r="38"/></g></svg>';
+  }
+  document.querySelectorAll('[data-map]').forEach(el => { el.innerHTML = mapSvg(el.dataset.map === 'route'); });
+
+  render();
+})();
+</script>
+</body>
+</html>

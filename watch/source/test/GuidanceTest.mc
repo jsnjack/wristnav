@@ -1,0 +1,116 @@
+import Toybox.Lang;
+import Toybox.Test;
+
+(:test)
+function guidanceAlertsBeforeAndAtTheTurn(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.lShapedRoute());
+    Test.assertEqual(g.update(0.0f, 100.0f, 0), GuidanceEvent.NONE);
+    Test.assertEqual(g.distanceToNextTurn(), 100.0f);
+    Test.assertEqual(g.update(2.0f, 155.0f, 1), GuidanceEvent.TURN_SOON);
+    // Each alert fires once.
+    Test.assertEqual(g.update(2.0f, 160.0f, 2), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(0.0f, 190.0f, 3), GuidanceEvent.TURN_NOW);
+    Test.assertEqual(g.update(100.0f, 200.0f, 4), GuidanceEvent.NONE);
+    var next = g.upcomingTurn() as Turn;
+    Test.assertEqual(next.code, TurnCode.ARRIVE);
+    Test.assertEqual(g.remaining(), 100.0f);
+    Test.assertEqual(g.update(185.0f, 201.0f, 5), GuidanceEvent.ARRIVED);
+    Test.assertEqual(g.update(195.0f, 201.0f, 6), GuidanceEvent.NONE);
+    return g.hasArrived;
+}
+
+(:test)
+function guidanceWaitsBeforeCallingOffRoute(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.lShapedRoute());
+    g.update(0.0f, 100.0f, 0);
+    // 25 m away is still on the route.
+    Test.assertEqual(g.update(25.0f, 100.0f, 1), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(60.0f, 100.0f, 2), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(60.0f, 110.0f, 8), GuidanceEvent.NONE);
+    Test.assertEqual(g.isOffRoute, false);
+    Test.assertEqual(g.update(60.0f, 120.0f, 12), GuidanceEvent.OFF_ROUTE);
+    Test.assertEqual(g.update(60.0f, 130.0f, 13), GuidanceEvent.NONE);
+    Test.assertEqual(g.remainingWhenLeft, 300.0f);
+    // 35 m to leave the route, then three steps of 10 m.
+    Test.assertEqual(g.walkedOffRoute, 65.0f);
+    // Progress stays where the walker left the route.
+    Test.assertEqual(g.along, 100.0f);
+    Test.assertEqual(g.update(5.0f, 130.0f, 14), GuidanceEvent.BACK_ON_ROUTE);
+    Test.assertEqual(g.walkedOffRoute, 0.0f);
+    return !g.isOffRoute;
+}
+
+(:test)
+function guidanceForgivesAShortExcursion(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.lShapedRoute());
+    g.update(0.0f, 50.0f, 0);
+    g.update(40.0f, 60.0f, 1);
+    g.update(40.0f, 70.0f, 9);
+    // Back within 10 s: no alert, and the timer starts again next time.
+    Test.assertEqual(g.update(0.0f, 80.0f, 10), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(40.0f, 90.0f, 11), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(40.0f, 95.0f, 20), GuidanceEvent.NONE);
+    return g.update(40.0f, 99.0f, 21) == GuidanceEvent.OFF_ROUTE;
+}
+
+(:test)
+function guidanceFindsTheRouteAgainFurtherOn(logger as Logger) as Boolean {
+    // 60 segments of 10 m: a fix 550 m on is past the 40-segment window.
+    var points = [] as Array<Array<Number>>;
+    for (var i = 0; i <= 60; i++) {
+        points.add([0, i * 10]);
+    }
+    var g = new Guidance();
+    g.setRoute(Fixtures.route(points, [[60, TurnCode.ARRIVE, ""]]));
+    g.update(0.0f, 0.0f, 0);
+    Test.assertEqual(g.update(3.0f, 555.0f, 1), GuidanceEvent.NONE);
+    Test.assertEqual(g.segment, 55);
+    return Fixtures.near(g.along, 555.0f, 0.01f) && !g.isOffRoute;
+}
+
+(:test)
+function guidanceIgnoresARouteWithOnePoint(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.route([[0, 0]], [] as Array<Array>));
+    return g.update(10.0f, 10.0f, 0) == GuidanceEvent.NONE;
+}
+
+(:test)
+function guidanceSaysTurnBackAfterAMissedTurn(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.lShapedRoute());
+    g.update(0.0f, 100.0f, 0);
+    g.update(0.0f, 190.0f, 1);
+    // Just past the turn is still taking it.
+    Test.assertEqual(g.update(0.0f, 205.0f, 2), GuidanceEvent.NONE);
+    Test.assert(!g.missedTurn);
+    // Half the off-route distance (15 m) beyond the turn: turn back, buzzed once.
+    Test.assertEqual(g.update(0.0f, 220.0f, 3), GuidanceEvent.MISSED_TURN);
+    Test.assert(g.missedTurn);
+    Test.assertEqual(g.offset, 20.0f);
+    Test.assertEqual(g.update(0.0f, 225.0f, 4), GuidanceEvent.NONE);
+    // Still "turn back" while the off-route wait runs, then off route.
+    Test.assertEqual(g.update(0.0f, 240.0f, 5), GuidanceEvent.NONE);
+    Test.assert(g.missedTurn);
+    Test.assertEqual(g.update(0.0f, 250.0f, 15), GuidanceEvent.OFF_ROUTE);
+    Test.assert(!g.missedTurn);
+    return true;
+}
+
+(:test)
+function guidanceForgetsTheMissedTurnOnceTaken(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.lShapedRoute());
+    g.update(0.0f, 190.0f, 0);
+    Test.assertEqual(g.update(0.0f, 220.0f, 1), GuidanceEvent.MISSED_TURN);
+    // Back at the corner and into the turn.
+    Test.assertEqual(g.update(0.0f, 202.0f, 2), GuidanceEvent.NONE);
+    Test.assert(!g.missedTurn);
+    g.update(30.0f, 200.0f, 3);
+    Test.assert(!g.missedTurn);
+    var next = g.upcomingTurn() as Turn;
+    return next.code == TurnCode.ARRIVE;
+}

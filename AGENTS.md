@@ -1,0 +1,159 @@
+# AGENTS.md
+
+> See [AGENTS.universal.md](./AGENTS.universal.md) and [AGENTS.android.md](./AGENTS.android.md) for shared conventions.
+> Refresh: `make standards`
+
+---
+
+## Overview
+
+Wristnav is walking navigation for a Garmin Forerunner 255. The Android app
+plans a walking route (Mapbox, with OpenRouteService as automatic fallback),
+downloads the streets around it from OpenStreetMap (Overpass), and sends both
+to the Connect IQ watch app. The watch draws a heading-up street view with the
+route, buzzes before each turn, notices when the walker leaves the route, and
+asks the phone for a new route. The usual start is two taps: Share on a place
+in Google Maps, then Send to watch.
+
+The watch guides on its own: it matches GPS fixes to the route, times the
+alerts and records the walk. The phone is needed only to deliver routes and to
+answer reroute requests. The approved design is
+[docs/prototypes.html](docs/prototypes.html); it is the spec for both screens.
+
+---
+
+## Layout
+
+```
+watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
+  manifest.xml             app id 04122e9a-…, which the phone's WatchLink.WATCH_APP_ID must match
+  monkey.jungle            live build; demo.jungle builds the demo walk instead
+  source/
+    WristnavApp.mc         entry; skips start-up under unit tests
+    NavController.mc       owns all state: GPS, phone messages, guidance, reroute requests, storage
+    Guidance.mc            route matching, turn alerts, off-route and arrival (pure logic)
+    Route.mc Streets.mc    decode the phone's messages; Codec.mc base64 and int16, Geo.mc the grid
+    Track.mc               the walked path, thinned to 400 points
+    MapView.mc Draw.mc     the map page, data page and waiting page; arrows, flag, icons
+    NavDelegate.mc         buttons and the menu
+    Recorder.mc Buzz.mc    activity recording and vibration patterns
+    PhoneLink.mc Format.mc phone transmit/receive; distance, time and pace text
+    Demo.mc                (:demo) walk with a missed turn and reroute; (:live) empty stub
+    test/                  (:test) unit tests and fixtures, run in the simulator
+android/                   companion app (Kotlin, Compose), its own Gradle build
+  app/src/main/java/io/github/jsnjack/wristnav/
+    geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
+    route/                 Router, MapboxRouter, OpenRouteServiceRouter, FallbackRouter
+    streets/               Overpass client and StreetEncoder (watch street records)
+    watch/Protocol.kt      every message to and from the watch
+    share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
+    nav/                   NavigationSession: plan, send, hello, reroute, street retries
+    net/                   Http interface and the HttpURLConnection implementation
+    ui/                    Compose screens and theme
+    Navigator.kt           wires session, watch link, location, search; one per process
+    WatchLink.kt           Connect IQ SDK: device status, send queue with retries
+    NavigationService.kt   connectedDevice foreground service and its notification
+scripts/                   headless-gui.sh (from standards), install-watch.sh, sim/ (simulator container)
+docs/                      protocol, navigation, routing, streets, sharing, simulator, prototypes.html
+```
+
+---
+
+## Commands
+
+```bash
+make check          # vet -> build -> test -> lint -> agents-size; run after every change
+make android-check  # debug APK + JVM tests + Android lint
+make build          # bin/wristnav.prg, bin/wristnav-demo.prg and bin/wristnav.apk
+make test           # watch unit tests in the headless simulator, then Android JVM tests
+make screenshots    # demo walk in the headless simulator -> bin/shots
+make install        # adb install -r bin/wristnav.apk
+make install-watch  # copy bin/wristnav.prg to a watch connected by USB
+make logs           # adb logcat -s Wristnav
+make release        # validate, GitHub release (APK + PRG), then the install page (not set up yet)
+make publish-apk    # put the signed APK on the install page again (retry)
+make standards      # refresh AGENTS.*.md and scripts/headless-gui.sh
+```
+
+`make vet` is the strict type check (`monkeyc -l 3`) of the watch app with its
+tests. `make lint` runs Android lint and fails on any monkeyc warning. There is
+no Monkey C formatter and no Kotlin formatter configured; match the
+surrounding style (4-space indent, `//!` doc comments on public Monkey C
+symbols, KDoc on public Kotlin symbols).
+
+Android builds use Gradle 9.8.1, AGP 9.4.1 with Kotlin 2.4.21, SDK 37 and build
+tools 37.0.0; minimum SDK 33, target 37. It must work on Android 16 (One UI
+8.5), so it uses no Android 17-only APIs. The APK version comes from `monova`
+through `-PappVersion`; the code is `major * 1,000,000 + minor * 1,000 + patch`,
+and 0.0.1 without it. The watch app signs with the Connect IQ developer key
+`CIQ_KEY` (default: the watchface repository's key).
+
+---
+
+## Rules that cross the two apps
+
+- **One grid formula.** Coordinates travel as int16 metres east and north of
+  the walk's origin: `x = (lon − lon0) × 111195.08 × cos(lat0)`,
+  `y = (lat − lat0) × 111195.08`. `Grid` (Kotlin) and `Geo.Projection` (Monkey C)
+  must stay identical, and the origin stays fixed across reroutes; the watch
+  resets its track and streets only when `lat0`/`lon0` change.
+- **One protocol.** Message keys, turn codes (`TurnCode`) and street kinds
+  (`StreetKind`) are defined twice, in `watch/Protocol.kt` and in the watch's
+  `Route.mc`, `Streets.mc` and `NavController.mc`. Change both sides and
+  [docs/protocol.md](docs/protocol.md) together.
+- **The hello resyncs everything.** Messages are best effort. The watch says
+  hello on start-up and whenever the phone reconnects, with the route and
+  street ids it holds, and the phone resends what differs. Do not add
+  acknowledgements or persistent queues instead.
+- **Ids are unique across walks** (`Settings.nextId`), so a watch that kept an
+  old route never mistakes it for the current one.
+- **The watch decides when to reroute.** Off-route detection, the 20-second
+  request limit and the alerts run on the watch with the `cfg` values from the
+  phone's settings. The phone only answers requests (and "Reroute now" asks the
+  watch for its position with `locate`).
+- **Build variants by annotation.** `monkey.jungle` excludes `(:demo)` code,
+  `demo.jungle` excludes `(:live)` code, and `(:test)` code exists only in
+  unit-test builds. `(:release)` and `(:debug)` are monkeyc's own; do not use them.
+- **No positions or keys in logs** on either side. The Mapbox token and the
+  OpenRouteService key live in app-private preferences, excluded from backup.
+
+---
+
+## Traps
+
+- The simulator stops at a modal "There is no data connection" dialog when the
+  app transmits with no phone. Unit tests therefore skip `controller.start()`
+  (`$ has :UnitTestRun`, defined only in test builds), and the demo build never
+  transmits (`Demo.SIMULATED_PHONE`).
+- `monkeydo -t` exits 1 even when every test passes; `sim-shot.sh` decides by
+  the `PASSED (... failed=0, errors=0)` line.
+- Under `scripts/headless-gui.sh` there is no systemd session bus, so Podman
+  needs `--cgroup-manager=cgroupfs` (inside `sim-shot.sh`) and the wrapper
+  needs `HEADLESS_SHARE_RUNTIME=1` (in the Makefile). Never run the simulator
+  on the desktop.
+- `Geo.Projection.hasOrigin` compares doubles exactly: always send the same
+  `lat0`/`lon0` values for one walk.
+- Busy Overpass servers answer HTTP 200 with an HTML error page, or JSON with a
+  `remark`. `Overpass.parse` rejects both; never treat a 200 as success.
+- Mapbox steps are joined end to end to form the route, so every maneuver sits
+  exactly on a route point. Do not switch to the overview geometry without
+  re-deriving the turn indices.
+- A street record holds at most 255 points (one count byte); `StreetEncoder`
+  splits longer streets.
+- Monkey C `as` casts are compile-time only. Values from phone messages are
+  checked with `instanceof` before use where a wrong type would crash.
+
+---
+
+## Where the details are
+
+| Read this | Before working on |
+|-----------|-------------------|
+| [docs/protocol.md](docs/protocol.md) | any message between phone and watch, ids, chunking, the grid |
+| [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session on the phone |
+| [docs/routing.md](docs/routing.md) | Mapbox and OpenRouteService, turn mapping, allowances, errors |
+| [docs/streets.md](docs/streets.md) | Overpass queries and servers, clipping, the street size budget |
+| [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, place search |
+| [docs/simulator.md](docs/simulator.md) | the headless simulator, watch unit tests, the demo walk, screenshots |
+| [docs/prototypes.html](docs/prototypes.html) | the approved screens and decisions |
+| [README.md](README.md) | setup, API keys, installing on the phone and watch, releases |

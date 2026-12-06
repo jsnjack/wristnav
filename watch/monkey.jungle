@@ -1,0 +1,3 @@
+project.manifest = manifest.xml
+# The demo module is built only by demo.jungle.
+base.excludeAnnotations = demo

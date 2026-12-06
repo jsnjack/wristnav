@@ -1,0 +1,278 @@
+package io.github.jsnjack.wristnav.nav
+
+import io.github.jsnjack.wristnav.geo.Geometry
+import io.github.jsnjack.wristnav.geo.Grid
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.geo.Point
+import io.github.jsnjack.wristnav.geo.Simplify
+import io.github.jsnjack.wristnav.route.RouteException
+import io.github.jsnjack.wristnav.route.Router
+import io.github.jsnjack.wristnav.route.WalkRoute
+import io.github.jsnjack.wristnav.streets.StreetEncoder
+import io.github.jsnjack.wristnav.streets.StreetSource
+import io.github.jsnjack.wristnav.streets.StreetsException
+import io.github.jsnjack.wristnav.watch.Protocol
+import io.github.jsnjack.wristnav.watch.TooFarException
+import io.github.jsnjack.wristnav.watch.WatchConfig
+import io.github.jsnjack.wristnav.watch.WatchMessage
+import io.github.jsnjack.wristnav.watch.WatchRoute
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** A destination. */
+data class Place(val name: String, val position: LatLon, val address: String? = null)
+
+enum class Phase { IDLE, PLANNING, PREVIEW, NAVIGATING, ARRIVED }
+
+enum class StreetsStatus { NONE, LOADING, READY, FAILED }
+
+/** What went wrong, for the UI to explain. */
+enum class Problem { NO_KEYS, NO_NETWORK, NO_ROUTE, KEY_REJECTED, LIMIT_REACHED, SERVICE_DOWN, TOO_FAR, REROUTE_FAILED }
+
+data class NavState(
+    val phase: Phase = Phase.IDLE,
+    val place: Place? = null,
+    /** The latest route; after a reroute it starts where the walker was. */
+    val route: WalkRoute? = null,
+    val streets: StreetsStatus = StreetsStatus.NONE,
+    val reroutes: Int = 0,
+    val problem: Problem? = null,
+)
+
+data class SessionConfig(val watch: WatchConfig = WatchConfig(), val streetRadius: Int = 150)
+
+/** Delivers messages to the watch app; delivery is best effort (docs/protocol.md). */
+interface WatchChannel {
+    fun send(message: Map<String, Any>)
+
+    /** Asks the watch to open the app; it shows a prompt when the app is closed. */
+    fun openApp()
+}
+
+/**
+ * One navigation from planning to arrival (docs/navigation.md). The watch
+ * guides on its own; this side plans routes, answers reroute requests and
+ * resends whatever the watch reports missing in its hello.
+ *
+ * Call everything from one thread (the main thread in the app).
+ */
+class NavigationSession(
+    private val router: Router,
+    private val streetSource: StreetSource,
+    private val watch: WatchChannel,
+    private val scope: CoroutineScope,
+    private val nextId: () -> Int,
+    private val config: () -> SessionConfig = { SessionConfig() },
+    private val retryDelay: suspend (attempt: Int) -> Unit = { delay(minOf(15_000L shl minOf(it, 5), 300_000L)) },
+) {
+    private val mutableState = MutableStateFlow(NavState())
+    val state: StateFlow<NavState> = mutableState
+
+    private var grid: Grid? = null
+    private var watchRoute: WatchRoute? = null
+    private var routeId = NONE
+    private var streetsId = NONE
+    private var streetsBytes: ByteArray? = null
+    private var streetsCover: List<Point> = emptyList()
+    private var rerouting = false
+    private var planCount = 0
+
+    /** The street download in progress or waiting to retry; tests join it. */
+    var streetsJob: Job? = null
+        private set
+
+    private val phase get() = mutableState.value.phase
+
+    /** Finds a route from [start] and shows it for the walker to send. */
+    suspend fun plan(start: LatLon, place: Place): Boolean {
+        reset()
+        val plan = ++planCount
+        mutableState.value = NavState(Phase.PLANNING, place)
+        val route = try {
+            router.route(start, place.position, null)
+        } catch (e: RouteException) {
+            if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e))
+            return false
+        }
+        if (plan != planCount) return false
+        val newGrid = Grid(route.points.first())
+        val encoded = try {
+            Protocol.watchRoute(route, newGrid)
+        } catch (e: TooFarException) {
+            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR)
+            return false
+        }
+        grid = newGrid
+        watchRoute = encoded
+        routeId = nextId()
+        mutableState.value = NavState(Phase.PREVIEW, place, route, StreetsStatus.LOADING)
+        loadStreets()
+        return true
+    }
+
+    /** Starts navigating: the route goes to the watch now, the streets when they are ready. */
+    fun send() {
+        if (phase != Phase.PREVIEW) return
+        mutableState.update { it.copy(phase = Phase.NAVIGATING, problem = null) }
+        sendRoute()
+        if (streetsBytes != null) sendStreets()
+        watch.openApp()
+    }
+
+    suspend fun onWatchMessage(message: WatchMessage) {
+        if (phase != Phase.NAVIGATING) return
+        when (message) {
+            is WatchMessage.Hello -> {
+                if (message.routeId != routeId) sendRoute()
+                if (streetsBytes != null && message.streetsId != streetsId) sendStreets()
+            }
+            is WatchMessage.Reroute -> if (!rerouting) reroute(message)
+            is WatchMessage.Arrived -> {
+                streetsJob?.cancel()
+                mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
+            }
+            WatchMessage.Stop -> finish()
+        }
+    }
+
+    /** Asks the watch for its position, which comes back as a reroute request. */
+    fun rerouteNow() {
+        if (phase == Phase.NAVIGATING) watch.send(Protocol.locate())
+    }
+
+    /** Ends navigation on the phone, and on the watch when it was navigating. */
+    fun stop() {
+        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
+        finish()
+    }
+
+    private suspend fun reroute(request: WatchMessage.Reroute) {
+        val place = mutableState.value.place ?: return
+        val currentGrid = grid ?: return
+        rerouting = true
+        try {
+            val route = router.route(request.position, place.position, request.heading)
+            if (phase != Phase.NAVIGATING) return
+            watchRoute = Protocol.watchRoute(route, currentGrid)
+            routeId = nextId()
+            mutableState.update { it.copy(route = route, reroutes = it.reroutes + 1, problem = null) }
+            sendRoute()
+            if (streetsJob?.isActive != true && !covers(route)) loadStreets()
+        } catch (e: RouteException) {
+            val problem = if (e.reason == RouteException.Reason.NETWORK) Problem.NO_NETWORK else Problem.REROUTE_FAILED
+            mutableState.update { it.copy(problem = problem) }
+        } catch (e: TooFarException) {
+            mutableState.update { it.copy(problem = Problem.TOO_FAR) }
+        } finally {
+            rerouting = false
+        }
+    }
+
+    /**
+     * Downloads the streets around the current route, retrying with growing
+     * pauses while the walk lasts. Overpass is often busy (docs/streets.md).
+     */
+    private fun loadStreets() {
+        streetsJob?.cancel()
+        streetsJob = scope.launch {
+            var attempt = 0
+            while (phase == Phase.PREVIEW || phase == Phase.NAVIGATING) {
+                val route = mutableState.value.route ?: return@launch
+                val currentGrid = grid ?: return@launch
+                mutableState.update { it.copy(streets = StreetsStatus.LOADING) }
+                val radius = config().streetRadius
+                val result = try {
+                    val ways = streetSource.fetch(route.points, radius)
+                    withContext(Dispatchers.Default) {
+                        val cover = route.points.map(currentGrid::toPoint)
+                        cover to StreetEncoder.encode(ways, currentGrid, cover, radius)
+                    }
+                } catch (e: StreetsException) {
+                    null
+                }
+                if (phase != Phase.PREVIEW && phase != Phase.NAVIGATING) return@launch
+                if (result == null) {
+                    mutableState.update { it.copy(streets = StreetsStatus.FAILED) }
+                    retryDelay(attempt++)
+                    continue
+                }
+                streetsCover = result.first
+                streetsBytes = result.second
+                streetsId = nextId()
+                mutableState.update { it.copy(streets = StreetsStatus.READY) }
+                if (phase == Phase.NAVIGATING) sendStreets()
+                // A reroute during the download may have left the corridor.
+                if (covers(mutableState.value.route ?: route)) return@launch
+                attempt = 0
+            }
+        }
+    }
+
+    /** True when the street set reaches every part of the route. */
+    private fun covers(route: WalkRoute): Boolean {
+        val currentGrid = grid ?: return false
+        if (streetsBytes == null || streetsCover.isEmpty()) return false
+        val cover = Simplify.indices(streetsCover, 10.0).map { streetsCover[it] }
+        val limit = config().streetRadius - COVER_MARGIN
+        return route.points.all { Geometry.distanceToLine(currentGrid.toPoint(it), cover) <= limit }
+    }
+
+    private fun sendRoute() {
+        val place = mutableState.value.place ?: return
+        val currentGrid = grid ?: return
+        val route = watchRoute ?: return
+        watch.send(Protocol.routeMessage(routeId, streetsId, currentGrid, route, place.name, config().watch))
+    }
+
+    private fun sendStreets() {
+        val bytes = streetsBytes ?: return
+        Protocol.streetMessages(streetsId, bytes).forEach(watch::send)
+    }
+
+    private fun finish() {
+        reset()
+        mutableState.value = NavState()
+    }
+
+    /** Leaves the current plan or navigation; a later [plan] starts over. */
+    fun cancel() {
+        if (phase == Phase.NAVIGATING) return
+        planCount++
+        finish()
+    }
+
+    private fun reset() {
+        streetsJob?.cancel()
+        streetsJob = null
+        grid = null
+        watchRoute = null
+        routeId = NONE
+        streetsId = NONE
+        streetsBytes = null
+        streetsCover = emptyList()
+        rerouting = false
+    }
+
+    private fun problemFor(e: RouteException): Problem = when (e.reason) {
+        RouteException.Reason.NO_KEY -> Problem.NO_KEYS
+        RouteException.Reason.NETWORK -> Problem.NO_NETWORK
+        RouteException.Reason.NO_ROUTE -> Problem.NO_ROUTE
+        RouteException.Reason.KEY_REJECTED -> Problem.KEY_REJECTED
+        RouteException.Reason.LIMIT_REACHED -> Problem.LIMIT_REACHED
+        RouteException.Reason.SERVICE_DOWN -> Problem.SERVICE_DOWN
+    }
+
+    private companion object {
+        const val NONE = -1
+
+        /** A new route counts as covered while it stays this far inside the street corridor. */
+        const val COVER_MARGIN = 40
+    }
+}

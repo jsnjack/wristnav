@@ -1,0 +1,285 @@
+package io.github.jsnjack.wristnav
+
+import io.github.jsnjack.wristnav.Fixtures.at
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.nav.NavState
+import io.github.jsnjack.wristnav.nav.NavigationSession
+import io.github.jsnjack.wristnav.nav.Phase
+import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.nav.Problem
+import io.github.jsnjack.wristnav.nav.StreetsStatus
+import io.github.jsnjack.wristnav.nav.WatchChannel
+import io.github.jsnjack.wristnav.route.RouteException
+import io.github.jsnjack.wristnav.route.Router
+import io.github.jsnjack.wristnav.route.WalkRoute
+import io.github.jsnjack.wristnav.streets.StreetKind
+import io.github.jsnjack.wristnav.streets.StreetSource
+import io.github.jsnjack.wristnav.streets.StreetsException
+import io.github.jsnjack.wristnav.streets.Way
+import io.github.jsnjack.wristnav.watch.WatchMessage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NavigationSessionTest {
+    private val start = at(0.0, 0.0)
+    private val place = Place("Café De Haven", at(200.0, 200.0))
+
+    private class RecordingWatch : WatchChannel {
+        val sent = ArrayList<Map<String, Any>>()
+        var opened = 0
+
+        override fun send(message: Map<String, Any>) {
+            sent.add(message)
+        }
+
+        override fun openApp() {
+            opened++
+        }
+
+        fun types() = sent.map { it["t"] }
+    }
+
+    /** Answers with the given routes or throws the given RouteExceptions, in order. */
+    private class FakeRouter(vararg answers: Any) : Router {
+        val results = ArrayDeque<Any>(answers.toList())
+        val calls = ArrayList<Triple<LatLon, LatLon, Int?>>()
+        var gate: CompletableDeferred<Unit>? = null
+
+        override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
+            calls.add(Triple(from, to, bearing))
+            gate?.await()
+            return when (val next = results.removeFirst()) {
+                is RouteException -> throw next
+                else -> next as WalkRoute
+            }
+        }
+    }
+
+    private class FakeStreets(var failures: Int = 0) : StreetSource {
+        var calls = 0
+
+        override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): List<Way> {
+            calls++
+            if (failures-- > 0) throw StreetsException("busy")
+            return listOf(Way(StreetKind.MINOR, listOf(at(-50.0, 100.0), at(50.0, 100.0))))
+        }
+    }
+
+    private inner class Harness(
+        val router: FakeRouter,
+        val streets: FakeStreets = FakeStreets(),
+        scope: CoroutineScope,
+    ) {
+        val watch = RecordingWatch()
+        val delays = ArrayList<Int>()
+        private var id = 100
+        val session = NavigationSession(router, streets, watch, scope, { id++ }, retryDelay = { delays.add(it) })
+        val state: NavState get() = session.state.value
+
+        suspend fun planned(): Harness {
+            assertTrue(session.plan(start, place))
+            session.streetsJob?.join()
+            return this
+        }
+
+        fun lastRouteId() = watch.sent.last { it["t"] == "route" }["id"]
+    }
+
+    private fun test(block: suspend CoroutineScope.(CoroutineScope) -> Unit) = runBlocking {
+        val scope = CoroutineScope(coroutineContext + Job())
+        try {
+            block(scope)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun planShowsThePreviewWithoutTouchingTheWatch() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        assertEquals(Phase.PREVIEW, h.state.phase)
+        assertEquals(StreetsStatus.READY, h.state.streets)
+        assertEquals(400.0, h.state.route!!.distanceMetres, 0.0)
+        assertEquals(listOf(Triple(start, place.position, null)), h.router.calls)
+        assertTrue(h.watch.sent.isEmpty())
+    }
+
+    @Test
+    fun sendDeliversTheRouteThenTheStreetsAndOpensTheApp() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        assertEquals(Phase.NAVIGATING, h.state.phase)
+        assertEquals(listOf("route", "streets"), h.watch.types())
+        assertEquals(1, h.watch.opened)
+        assertEquals(h.watch.sent[1]["sid"], h.watch.sent[0]["sid"])
+    }
+
+    @Test
+    fun streetsThatArriveLaterFollowTheRoute() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), FakeStreets(failures = 2), scope)
+        assertTrue(h.session.plan(start, place))
+        h.session.send()
+        assertEquals(listOf("route"), h.watch.types())
+        h.session.streetsJob?.join()
+        assertEquals(listOf("route", "streets"), h.watch.types())
+        assertEquals(listOf(0, 1), h.delays)
+        assertEquals(StreetsStatus.READY, h.state.streets)
+    }
+
+    @Test
+    fun helloGetsWhateverTheWatchIsMissing() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        val routeId = h.watch.sent[0]["id"] as Int
+        val streetsId = h.watch.sent[1]["sid"] as Int
+        h.watch.sent.clear()
+        h.session.onWatchMessage(WatchMessage.Hello(routeId, streetsId))
+        assertTrue(h.watch.sent.isEmpty())
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1))
+        assertEquals(listOf("route", "streets"), h.watch.types())
+        h.watch.sent.clear()
+        h.session.onWatchMessage(WatchMessage.Hello(routeId, -1))
+        assertEquals(listOf("streets"), h.watch.types())
+    }
+
+    @Test
+    fun rerouteSendsANewRouteFromTheWatchsPosition() = test { scope ->
+        // The detour stays inside the street corridor, so the streets stay.
+        val detour = Fixtures.lRoute(north = 180.0, east = 190.0)
+        val h = Harness(FakeRouter(Fixtures.lRoute(), detour), scope = scope).planned()
+        h.session.send()
+        val firstId = h.lastRouteId()
+        h.watch.sent.clear()
+        val here = at(30.0, 100.0)
+        h.session.onWatchMessage(WatchMessage.Reroute(firstId as Int, here, 85))
+        assertEquals(Triple(here, place.position, 85), h.router.calls.last())
+        assertEquals(listOf("route"), h.watch.types())
+        assertNotEquals(firstId, h.lastRouteId())
+        assertEquals(1, h.state.reroutes)
+        assertEquals(detour, h.state.route)
+        assertEquals(1, h.streets.calls)
+    }
+
+    @Test
+    fun aRerouteOutsideTheCorridorFetchesNewStreets() = test { scope ->
+        val elsewhere = WalkRoute(listOf(at(600.0, 0.0), at(600.0, 600.0)), emptyList(), 600.0, 400.0, Fixtures.lRoute().provider)
+        val h = Harness(FakeRouter(Fixtures.lRoute(), elsewhere), scope = scope).planned()
+        h.session.send()
+        val oldStreets = h.watch.sent[1]["sid"]
+        h.session.onWatchMessage(WatchMessage.Reroute(1, at(600.0, 0.0), null))
+        h.session.streetsJob?.join()
+        assertEquals(2, h.streets.calls)
+        assertEquals(listOf("route", "streets", "route", "streets"), h.watch.types())
+        assertNotEquals(oldStreets, h.watch.sent.last()["sid"])
+    }
+
+    @Test
+    fun aFailedRerouteIsReportedAndTheNextOneWorks() = test { scope ->
+        val h = Harness(
+            FakeRouter(Fixtures.lRoute(), RouteException(RouteException.Reason.SERVICE_DOWN, "down"), Fixtures.lRoute(north = 190.0)),
+            scope = scope,
+        ).planned()
+        h.session.send()
+        h.watch.sent.clear()
+        h.session.onWatchMessage(WatchMessage.Reroute(1, at(30.0, 100.0), 0))
+        assertEquals(Problem.REROUTE_FAILED, h.state.problem)
+        assertTrue(h.watch.sent.isEmpty())
+        h.session.onWatchMessage(WatchMessage.Reroute(1, at(30.0, 100.0), 0))
+        assertEquals(null, h.state.problem)
+        assertEquals(listOf("route"), h.watch.types())
+    }
+
+    @Test
+    fun aSecondRequestWaitsForTheRerouteInProgress() = test { scope ->
+        val router = FakeRouter(Fixtures.lRoute(), Fixtures.lRoute(north = 190.0))
+        val h = Harness(router, scope = scope).planned()
+        h.session.send()
+        val gate = CompletableDeferred<Unit>()
+        router.gate = gate
+        val first = async { h.session.onWatchMessage(WatchMessage.Reroute(1, at(30.0, 100.0), 0)) }
+        yield()
+        h.session.onWatchMessage(WatchMessage.Reroute(1, at(31.0, 100.0), 0))
+        gate.complete(Unit)
+        first.await()
+        assertEquals(2, router.calls.size)
+        assertEquals(1, h.state.reroutes)
+    }
+
+    @Test
+    fun arrivalAndStopEndTheWalk() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        h.session.onWatchMessage(WatchMessage.Arrived(1))
+        assertEquals(Phase.ARRIVED, h.state.phase)
+        h.session.cancel()
+        assertEquals(Phase.IDLE, h.state.phase)
+
+        h.planned()
+        h.session.send()
+        h.session.onWatchMessage(WatchMessage.Stop)
+        assertEquals(NavState(), h.state)
+        // The watch ended it, so nothing goes back.
+        assertTrue(h.watch.sent.none { it["t"] == "stop" })
+    }
+
+    @Test
+    fun stoppingOnThePhoneTellsTheWatch() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        h.session.stop()
+        assertEquals("stop", h.watch.sent.last()["t"])
+        assertEquals(Phase.IDLE, h.state.phase)
+    }
+
+    @Test
+    fun rerouteNowAsksTheWatchWhereItIs() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.rerouteNow()
+        assertTrue(h.watch.sent.isEmpty())
+        h.session.send()
+        h.session.rerouteNow()
+        assertEquals("locate", h.watch.sent.last()["t"])
+    }
+
+    @Test
+    fun watchMessagesBeforeSendingAreIgnored() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1))
+        h.session.onWatchMessage(WatchMessage.Reroute(1, at(0.0, 0.0), 0))
+        assertTrue(h.watch.sent.isEmpty())
+        assertEquals(1, h.router.calls.size)
+        assertEquals(Phase.PREVIEW, h.state.phase)
+    }
+
+    @Test
+    fun aPlanWithoutKeysSaysSo() = test { scope ->
+        val h = Harness(FakeRouter(RouteException(RouteException.Reason.NO_KEY, "none")), scope = scope)
+        assertTrue(!h.session.plan(start, place))
+        assertEquals(Phase.IDLE, h.state.phase)
+        assertEquals(Problem.NO_KEYS, h.state.problem)
+    }
+
+    @Test
+    fun cancellingWhilePlanningDropsTheLateRoute() = test { scope ->
+        val router = FakeRouter(Fixtures.lRoute())
+        val h = Harness(router, scope = scope)
+        val gate = CompletableDeferred<Unit>()
+        router.gate = gate
+        val plan = async { h.session.plan(start, place) }
+        yield()
+        assertEquals(Phase.PLANNING, h.state.phase)
+        h.session.cancel()
+        gate.complete(Unit)
+        assertTrue(!plan.await())
+        assertEquals(NavState(), h.state)
+    }
+}

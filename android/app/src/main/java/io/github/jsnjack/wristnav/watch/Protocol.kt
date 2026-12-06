@@ -1,0 +1,138 @@
+package io.github.jsnjack.wristnav.watch
+
+import io.github.jsnjack.wristnav.geo.Grid
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.geo.Simplify
+import io.github.jsnjack.wristnav.route.Turn
+import io.github.jsnjack.wristnav.route.WalkRoute
+import java.util.Base64
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Guidance settings the watch gets with every route, as "cfg". */
+data class WatchConfig(
+    val offRouteMetres: Int = 30,
+    val offRouteSeconds: Int = 10,
+    val alertMetres: Int = 50,
+    val autoReroute: Boolean = true,
+) {
+    fun toList(): List<Int> = listOf(offRouteMetres, offRouteSeconds, alertMetres, if (autoReroute) 1 else 0)
+}
+
+/** Messages from the watch app (docs/protocol.md). */
+sealed interface WatchMessage {
+    /** The watch app started or the phone reconnected; ids are -1 when it has none. */
+    data class Hello(val routeId: Int, val streetsId: Int) : WatchMessage
+
+    /** The walker is off route at [position], heading [heading] degrees. */
+    data class Reroute(val routeId: Int, val position: LatLon, val heading: Int?) : WatchMessage
+
+    data class Arrived(val routeId: Int) : WatchMessage
+
+    /** Navigation was stopped on the watch. */
+    data object Stop : WatchMessage
+}
+
+/** The route reaches farther from its start than the watch's int16 grid holds (about 32 km). */
+class TooFarException : Exception("route leaves the watch grid")
+
+/** A route on the watch grid, simplified, with the turns re-indexed to match. */
+data class WatchRoute(val points: List<Pair<Int, Int>>, val turns: List<Turn>)
+
+object Protocol {
+    /** The watch matches the walker against every segment, so fewer points keep it quick. */
+    const val MAX_ROUTE_POINTS = 800
+
+    /** Street bytes per message; base64 makes each message about 3.2 KB. */
+    const val CHUNK_BYTES = 2400
+
+    /** Street names longer than this are cut; the banner shows about 20 characters. */
+    const val MAX_NAME = 32
+
+    private const val GRID_LIMIT = 32_000.0
+    private val TOLERANCES = listOf(1.5, 3.0, 6.0, 12.0, 25.0)
+
+    fun watchRoute(route: WalkRoute, grid: Grid): WatchRoute {
+        val points = route.points.map(grid::toPoint)
+        if (points.any { abs(it.x) > GRID_LIMIT || abs(it.y) > GRID_LIMIT }) throw TooFarException()
+        val turnPoints = route.turns.map { it.index }.toSet()
+        var kept = points.indices.toList()
+        for (tolerance in TOLERANCES) {
+            kept = Simplify.indices(points, tolerance, turnPoints)
+            if (kept.size <= MAX_ROUTE_POINTS) break
+        }
+        val newIndex = kept.withIndex().associate { (position, original) -> original to position }
+        return WatchRoute(
+            points = kept.map { points[it].x.roundToInt() to points[it].y.roundToInt() },
+            turns = route.turns.map { it.copy(index = newIndex.getValue(it.index), name = it.name.take(MAX_NAME)) },
+        )
+    }
+
+    fun routeMessage(
+        id: Int,
+        streetsId: Int,
+        grid: Grid,
+        route: WatchRoute,
+        destination: String,
+        config: WatchConfig,
+    ): Map<String, Any> {
+        val bytes = ByteArray(route.points.size * 4)
+        route.points.forEachIndexed { i, (x, y) ->
+            putInt16(bytes, i * 4, x)
+            putInt16(bytes, i * 4 + 2, y)
+        }
+        return mapOf(
+            "t" to "route",
+            "id" to id,
+            "sid" to streetsId,
+            "lat0" to grid.origin.lat,
+            "lon0" to grid.origin.lon,
+            "pts" to Base64.getEncoder().encodeToString(bytes),
+            "turns" to route.turns.map { listOf(it.index, it.code.code, it.name) },
+            "dest" to destination.take(MAX_NAME),
+            "cfg" to config.toList(),
+        )
+    }
+
+    /** Splits a street set into messages the watch puts back together by "seq". */
+    fun streetMessages(id: Int, bytes: ByteArray): List<Map<String, Any>> {
+        val chunks = if (bytes.isEmpty()) listOf(bytes) else bytes.toList().chunked(CHUNK_BYTES).map { it.toByteArray() }
+        return chunks.mapIndexed { seq, chunk ->
+            mapOf(
+                "t" to "streets",
+                "sid" to id,
+                "seq" to seq,
+                "of" to chunks.size,
+                "data" to Base64.getEncoder().encodeToString(chunk),
+            )
+        }
+    }
+
+    fun stop(): Map<String, Any> = mapOf("t" to "stop")
+
+    /** Asks the watch to send a reroute request from where it is now. */
+    fun locate(): Map<String, Any> = mapOf("t" to "locate")
+
+    /** Reads one message from the watch; null when it is not one this app knows. */
+    fun parse(message: Any?): WatchMessage? {
+        val map = message as? Map<*, *> ?: return null
+        fun int(key: String) = (map[key] as? Number)?.toInt()
+        fun double(key: String) = (map[key] as? Number)?.toDouble()
+        return when (map["t"]) {
+            "hello" -> WatchMessage.Hello(int("id") ?: -1, int("sid") ?: -1)
+            "reroute" -> {
+                val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
+                if (!position.isValid) return null
+                WatchMessage.Reroute(int("id") ?: -1, position, int("hdg"))
+            }
+            "arrived" -> WatchMessage.Arrived(int("id") ?: -1)
+            "stop" -> WatchMessage.Stop
+            else -> null
+        }
+    }
+
+    private fun putInt16(bytes: ByteArray, offset: Int, value: Int) {
+        bytes[offset] = (value shr 8).toByte()
+        bytes[offset + 1] = value.toByte()
+    }
+}

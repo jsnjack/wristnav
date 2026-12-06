@@ -1,0 +1,81 @@
+# Phone–watch protocol
+
+The phone app and the watch app exchange Connect IQ messages through Garmin
+Connect. Every message is a dictionary with a type in `"t"`. The phone side is
+`android/.../watch/Protocol.kt` and `WatchLink.kt`; the watch side is
+`NavController.onMessage`, `Route.fromMessage`, `Streets` and `PhoneLink`.
+Change both sides and this file together.
+
+## The grid
+
+All coordinates are whole metres east (`x`) and north (`y`) of the walk's
+origin, which is the first point of the first route:
+
+```
+x = (lon − lon0) × 111195.08 × cos(lat0)
+y = (lat − lat0) × 111195.08
+```
+
+111195.08 m is one degree of latitude on a sphere of radius 6,371,008.8 m.
+Points are stored as big-endian signed 16-bit numbers, so a walk can reach
+about 32 km from its origin; the phone refuses longer routes (`TooFarException`).
+The origin stays fixed for the whole walk, across reroutes, so the track and
+the streets stay valid. The watch starts a new walk (and clears its track and
+streets) only when a route arrives with a different `lat0`/`lon0`; it compares
+the doubles exactly, so the phone always sends the same values.
+
+## Phone to watch
+
+| `t` | Keys | Meaning |
+|-----|------|---------|
+| `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg` | A route to follow from now on. |
+| `streets` | `sid`, `seq`, `of`, `data` | One chunk of a street set. |
+| `stop` | | Navigation ended on the phone. |
+| `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
+
+- `id`: the route id; `sid`: the street set it is drawn with (−1 when none yet).
+- `pts`: base64 of int16 pairs `x, y`, one per route point. The phone
+  simplifies the route to at most 800 points (Douglas–Peucker, from 1.5 m up),
+  always keeping the turn points.
+- `turns`: a list of `[point index, turn code, street name]`. The last entry is
+  always the arrival at the last point. Names are cut to 32 characters.
+- `dest`: the destination name, cut to 32 characters.
+- `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
+  reroute 1/0]` from the phone's settings.
+- `data`: base64 of up to 2,400 bytes of the street set. The watch keeps the
+  chunks of the newest `sid` and switches to the set once all `of` chunks are
+  in, in any order. Each chunk decodes on its own.
+
+Turn codes: 0 straight, 1 slight right, 2 right, 3 sharp right, 4 U-turn,
+5 sharp left, 6 left, 7 slight left, 8 arrive.
+
+A street set is a sequence of records: one byte kind (0 main street, 1 minor
+street, 2 path), one byte point count (at most 255), then that many int16
+`x, y` pairs. Records come paths first and main streets last, so the watch draws
+main streets on top.
+
+## Watch to phone
+
+| `t` | Keys | Meaning |
+|-----|------|---------|
+| `hello` | `id`, `sid` | The app started, or the phone connected again. Ids are −1 when the watch has none. |
+| `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
+| `arrived` | `id` | The walker is within 20 m of the end. |
+| `stop` | | Navigation was stopped from the watch menu. |
+
+## Delivery
+
+Messages are best effort. `WatchLink` sends one at a time, retries a failed
+message twice after 2 seconds, and then drops it. A newer route replaces any
+route still queued, and a newer street set replaces older chunks. The hello
+repairs anything lost: the phone resends the route when the watch's `id`
+differs from the current one, and the street set when `sid` differs. The watch
+sends hello when the app starts and when it sees the phone connect again (it
+checks every 5 seconds), so a walk survives the phone going out of range.
+
+Ids come from one counter on the phone (`Settings.nextId`) and never repeat
+across walks, so a route left on the watch from an earlier walk never matches.
+
+The watch stores the last route message and the street chunks in
+`Application.Storage` and restores them on start-up, so a restarted app shows
+the walk at once.
