@@ -34,6 +34,13 @@ if ! APPS=$(find_apps); then
     }
 fi
 
-cp "$PRG" "$APPS/"
+# gvfs's FUSE view of an MTP device cannot create files ("Operation not
+# supported"), so copy through gio with the device's mtp:// URI instead.
+MTP_PREFIX="/run/user/$UID/gvfs/mtp:host="
+case $APPS in
+    "$MTP_PREFIX"*) gio copy "$PRG" "mtp://${APPS#"$MTP_PREFIX"}/" ;;
+    *) cp "$PRG" "$APPS/" ;;
+esac
 sync
+cmp -s "$PRG" "$APPS/$(basename "$PRG")" || { echo "install: the copy on the watch differs from $PRG" >&2; exit 1; }
 echo "install: copied $(basename "$PRG") to $APPS"
