@@ -79,6 +79,18 @@ class SharedPlaceTest {
         val place = LinkResolver(http).resolve(PlaceInput.Link("https://maps.app.goo.gl/AbC", "Café"))
         assertEquals(PlaceInput.Coordinates(pin, "Café"), place)
         assertEquals(listOf("https://maps.app.goo.gl/AbC"), http.requests)
+        // An app's User-Agent gets intent:// and Play Store redirects instead.
+        assertEquals(LinkResolver.BROWSER_USER_AGENT, http.headers.single()["User-Agent"])
+    }
+
+    @Test
+    fun aShareIsItsFormattedTextAndItsSubject() {
+        // Google Maps sends a CharSequence that is not a String, which getStringExtra would drop.
+        val text: CharSequence = StringBuilder("Havenkade 12, Amsterdam\nhttps://maps.app.goo.gl/AbC")
+        assertEquals("Café De Haven\nHavenkade 12, Amsterdam\nhttps://maps.app.goo.gl/AbC", SharedText.fromShare(text, "Café De Haven"))
+        assertEquals("Café De Haven https://maps.app.goo.gl/AbC", SharedText.fromShare("Café De Haven https://maps.app.goo.gl/AbC", "Café De Haven"))
+        assertEquals("Café De Haven", SharedText.fromShare(" ", "Café De Haven"))
+        assertNull(SharedText.fromShare(null, null))
     }
 
     @Test

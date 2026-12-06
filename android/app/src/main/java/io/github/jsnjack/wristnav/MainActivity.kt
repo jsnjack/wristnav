@@ -7,8 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import io.github.jsnjack.wristnav.ui.WristnavTheme
+import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.ui.MainScreen
+import io.github.jsnjack.wristnav.ui.WristnavTheme
 
 /**
  * The only screen. Google Maps shares land here (SEND text/plain), and so do
@@ -57,7 +58,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         val text = when (intent?.action) {
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            // Google Maps shares formatted text, which getStringExtra drops.
+            Intent.ACTION_SEND -> SharedText.fromShare(
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
+                intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT),
+            )
             Intent.ACTION_VIEW -> intent.dataString
             else -> null
         }

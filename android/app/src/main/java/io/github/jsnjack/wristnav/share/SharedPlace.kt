@@ -19,7 +19,22 @@ sealed interface PlaceInput {
 
 object SharedText {
     private val URL = Regex("""https?://\S+""")
-    private val GENERIC_NAMES = setOf("dropped pin", "shared location", "my location")
+    private val GENERIC_NAMES = setOf("dropped pin", "shared location", "my location", "pinned location")
+
+    /**
+     * The text of a share intent. Google Maps sends formatted text (a
+     * CharSequence, which getStringExtra drops) and sometimes the place name
+     * only as the subject, so both are read and joined.
+     */
+    fun fromShare(text: CharSequence?, subject: CharSequence?): String? {
+        val body = text?.toString()?.takeIf { it.isNotBlank() }
+        val title = subject?.toString()?.takeIf { it.isNotBlank() }
+        return when {
+            body == null -> title
+            title == null || body.contains(title) -> body
+            else -> "$title\n$body"
+        }
+    }
 
     /**
      * Reads what Google Maps (or another app) shared: usually the place name,
@@ -149,7 +164,10 @@ class LinkResolver(private val http: Http) {
             MapsUrl.consentTarget(url)?.let { url = it }
             MapsUrl.coordinates(url)?.let { return PlaceInput.Coordinates(it, link.name) }
             val response = try {
-                http.get(url, followRedirects = false)
+                // Google answers an app's or a phone browser's User-Agent with
+                // intent:// and Play Store redirects, and a desktop browser's with
+                // plain 302s that carry the place (as wahoo-share found).
+                http.get(url, mapOf("User-Agent" to BROWSER_USER_AGENT), followRedirects = false)
             } catch (e: IOException) {
                 return null
             }
@@ -175,9 +193,11 @@ class LinkResolver(private val http: Http) {
         return null
     }
 
-    private companion object {
-        const val MAX_HOPS = 6
-        val STATIC_MAP = Regex("""center=(-?\d{1,3}\.\d+)(?:%2C|,)(-?\d{1,3}\.\d+)""")
+    companion object {
+        const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36"
+        private const val MAX_HOPS = 8
+        private val STATIC_MAP = Regex("""center=(-?\d{1,3}\.\d+)(?:%2C|,)(-?\d{1,3}\.\d+)""")
     }
 }
 
