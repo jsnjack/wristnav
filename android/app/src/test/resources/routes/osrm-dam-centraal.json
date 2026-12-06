@@ -1,0 +1,110 @@
+{
+ "code": "Ok",
+ "routes": [
+  {
+   "legs": [
+    {
+     "steps": [
+      {
+       "geometry": "uar{bBgnsiHaJcEy@q@GEGEo@k@mH_Ly@mAiIyOqQmWwIuLyQ{VmM_QkWs]q_@yh@mLwPuAoBuX{c@uVu]qDeF{McScKmO_@Wg@BoAhA",
+       "name": "Dam",
+       "distance": 586.4,
+       "maneuver": {
+        "type": "depart",
+        "modifier": "left"
+       }
+      },
+      {
+       "geometry": "mdz{bBgs}iHSc@MYaAcBM[]{@CMOa@Ws@GQUm@Oa@Qk@KWo@cAYc@KQYe@g@}@k@cAs@_AYS]_@",
+       "name": "",
+       "distance": 44.9,
+       "maneuver": {
+        "type": "turn",
+        "modifier": "right"
+       }
+      },
+      {
+       "geometry": "evz{bBap~iHyBkBiEgHEEsJoOkAkBo@aAqGaNuCcN",
+       "name": "",
+       "distance": 100.6,
+       "maneuver": {
+        "type": "fork",
+        "modifier": "slight right"
+       }
+      },
+      {
+       "geometry": "g}{{bB_q`jHqI_IeBcBuBoBuHiH",
+       "name": "",
+       "distance": 56,
+       "maneuver": {
+        "type": "turn",
+        "modifier": "slight left"
+       }
+      },
+      {
+       "geometry": "kx|{bB}jajHuGvVu@rC",
+       "name": "",
+       "distance": 36,
+       "maneuver": {
+        "type": "turn",
+        "modifier": "left"
+       }
+      },
+      {
+       "geometry": "wb}{bBqn`jHy@{@eAgAQSqBmBc@c@oDkDwBuBgDeDeDaDaA_A",
+       "name": "IJ-passage",
+       "distance": 64.5,
+       "maneuver": {
+        "type": "turn",
+        "modifier": "right"
+       }
+      },
+      {
+       "geometry": "wa~{bBemajHfDiM",
+       "name": "",
+       "distance": 18.2,
+       "maneuver": {
+        "type": "turn",
+        "modifier": "right"
+       }
+      },
+      {
+       "geometry": "o|}{bBo{ajH",
+       "name": "",
+       "distance": 0,
+       "maneuver": {
+        "type": "arrive"
+       }
+      }
+     ],
+     "weight": 75.54,
+     "summary": "Damrak, IJ-passage",
+     "duration": 725.3,
+     "distance": 906.6
+    }
+   ],
+   "weight_name": "routability",
+   "weight": 75.54,
+   "duration": 725.3,
+   "distance": 906.6
+  }
+ ],
+ "waypoints": [
+  {
+   "name": "Dam",
+   "distance": 22.7,
+   "location": [
+    4.892916,
+    52.373035
+   ]
+  },
+  {
+   "name": "",
+   "distance": 0.52,
+   "location": [
+    4.900296,
+    52.379096
+   ]
+  }
+ ]
+}

@@ -1,58 +1,76 @@
 # Routing
 
-The phone asks Mapbox for a walking route and, when that fails for any reason,
-OpenRouteService (`FallbackRouter` in `route/Route.kt`). Both route on
-OpenStreetMap data, the same data the watch's streets come from, so the route
-line sits on the drawn streets.
+The phone asks Valhalla for a walking route and, when that fails for any
+reason, OSRM (`FallbackRouter` in `route/Route.kt`). Both are public servers
+that FOSSGIS runs for the directions on openstreetmap.org: free, without an
+account or a key. Both route on OpenStreetMap data, the same data the watch's
+streets come from, so the route line sits on the drawn streets.
 
-| | Mapbox Directions | OpenRouteService |
+| | Valhalla | OSRM |
 |--|--|--|
-| Profile | `mapbox/walking` | `foot-walking` |
-| Request | GET, token in `access_token` | POST JSON, key in `Authorization` |
-| Free allowance (December 2026) | 100,000 requests a month, then $2 per 1,000 | 2,000 requests a day, 40 a minute |
-| Geometry | polyline6, joined from the steps | polyline5 |
-| Code | `route/Mapbox.kt` | `route/OpenRouteService.kt` |
+| Server | `valhalla1.openstreetmap.de` | `routing.openstreetmap.de/routed-foot` |
+| Profile | `costing: pedestrian` | the foot server (the profile in the path is ignored) |
+| Request | GET `/route?json={…}` | GET `/route/v1/foot/{lon},{lat};{lon},{lat}?steps=true…` |
+| Geometry | polyline6, one shape per leg; maneuvers index into it | polyline6 per step, joined end to end |
+| Longest walk | 100 km (error 154) | none: see "Snapping" below |
+| Code | `route/Valhalla.kt` | `route/Osrm.kt` |
 
-Two walks a day with five reroutes each come to about 360 requests a month, so
-both stay free. Settings shows how many Mapbox requests the phone has made
-this month (`Settings.countMapboxRequest`), counted when a request is sent.
-Without a Mapbox token the phone uses OpenRouteService alone, and the reverse.
+Both servers ask for light use and a User-Agent that says who is calling:
+the app sends `Wristnav/<version> (Android; +https://github.com/jsnjack/wristnav)`.
+Two walks a day with a few reroutes are a few dozen requests, far below what
+the policies allow. There is no allowance to count and nothing to configure.
 
-## Mapbox
+## Valhalla
 
 The request is
-`…/directions/v5/mapbox/walking/{lon},{lat};{lon},{lat}?alternatives=false&geometries=polyline6&overview=false&steps=true&language=en`.
-On a reroute it adds `bearings={heading},60;` so the route prefers to continue
-in the walker's direction (within ±60°) rather than turn back.
+`{"locations":[{"lat":…,"lon":…},{"lat":…,"lon":…}],"costing":"pedestrian","directions_options":{"units":"kilometers","language":"en-US"}}`,
+URL-encoded into `json=`. On a reroute the start also gets
+`"heading":{degrees},"heading_tolerance":60`, so the route prefers to
+continue in the walker's direction rather than turn back.
 
-The route line is the steps' geometries joined end to end, skipping a point
-that repeats the previous one. Each maneuver therefore sits exactly on a route
-point, and the turn's index is the index of its step's first point. Do not use
-the `overview` geometry: its points do not include the maneuver locations.
+The route line is the leg's decoded shape without repeated points. Each
+maneuver's `begin_shape_index` is its turn index, mapped past any dropped
+repeats, so every turn sits exactly on a route point. Maneuver types map to
+turn codes:
+
+| Valhalla type | Meaning | Turn code |
+|---------------|---------|-----------|
+| 9, 10, 11 | slight right, right, sharp right | SLIGHT_RIGHT, RIGHT, SHARP_RIGHT |
+| 14, 15, 16 | sharp left, left, slight left | SHARP_LEFT, LEFT, SLIGHT_LEFT |
+| 12, 13 | U-turn | U_TURN |
+| 18, 20, 23, 37 | ramp, exit, keep or merge right | SLIGHT_RIGHT |
+| 19, 21, 24, 38 | ramp, exit, keep or merge left | SLIGHT_LEFT |
+| 26 | roundabout | from the heading into it to the heading out of its exit (27) |
+| 4, 5, 6 | destination | ARRIVE |
+| others | start, continue, keep straight, lift, stairs, ferry | none |
+
+Valhalla gives `street_names` only for named ways; a footpath has none and the
+watch shows no name. Its errors arrive as HTTP 400 with an `error_code`: 154
+(too far) becomes TOO_FAR; 170, 171, 442 and 443 (no path, no road near a
+point) become NO_ROUTE.
+
+## OSRM
+
+The request is
+`…/route/v1/foot/{lon},{lat};{lon},{lat}?alternatives=false&geometries=polyline6&overview=false&steps=true`,
+plus `&bearings={heading},60;` on a reroute. The route line is the steps'
+geometries joined end to end, skipping a point that repeats the previous one,
+so each maneuver sits exactly on a route point and the turn's index is the
+index of its step's first point. Do not use the `overview` geometry: its points
+do not include the maneuver locations.
 
 A step becomes a turn on the watch unless it is the departure, a notification,
 straight on, or a slight bend on a `continue` or `new name` step (where the
 road just curves). The arrival is always the last turn. Modifiers map to turn
 codes with `TurnCode.fromModifier`.
 
-## OpenRouteService
+### Snapping
 
-`POST /v2/directions/foot-walking` with
-`{"coordinates": [[lon, lat], [lon, lat]], "instructions": true, "language": "en"}`
-and the key in the `Authorization` header. Each step's `way_points[0]` is its
-turn index into the route line. Step types map to turn codes:
-
-| ORS type | Meaning | Turn code |
-|----------|---------|-----------|
-| 0, 1 | left, right | LEFT, RIGHT |
-| 2, 3 | sharp left, sharp right | SHARP_LEFT, SHARP_RIGHT |
-| 4, 12 | slight left, keep left | SLIGHT_LEFT |
-| 5, 13 | slight right, keep right | SLIGHT_RIGHT |
-| 9 | U-turn | U_TURN |
-| 10 | arrive | ARRIVE |
-| 6, 7, 8, 11 | straight, roundabout, exit, depart | none |
-
-ORS writes `-` for a step without a street name; the app shows no name.
+OSRM never says a place is unreachable. It moves the start and the
+destination to the nearest path, however far away, and answers 200 with a
+route there: a destination in the Atlantic got a route to a road in Ireland,
+1,353 km from the point. `Osrm.parse` therefore reads each waypoint's
+`distance` and treats more than 1 km as NO_ROUTE.
 
 ## Errors
 
@@ -60,19 +78,24 @@ Each router throws a `RouteException` with one reason:
 
 | Reason | Cause | The app says |
 |--------|-------|--------------|
-| NO_KEY | no token or key in Settings | "Add a Mapbox token or an OpenRouteService key in Settings to find routes." |
 | NETWORK | no connection, timeout | "No internet connection." |
-| NO_ROUTE | Mapbox `NoRoute`, `NoSegment`, `InvalidInput`; other ORS 4xx answers; a line with fewer than 2 points | "There is no walking route to that place." |
-| KEY_REJECTED | HTTP 401 or 403 | "The routing service refused the token. Check it in Settings." |
-| LIMIT_REACHED | HTTP 429 | "The free allowance of the routing services is used up." |
-| SERVICE_DOWN | HTTP 5xx, other Mapbox codes, an answer that does not parse | "The routing services are not answering. Try again in a minute." |
+| NO_ROUTE | Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "There is no walking route to that place." |
+| TOO_FAR | Valhalla 154 (more than 100 km) | "That place is too far for a walk on the watch (more than 30 km)." |
+| LIMIT_REACHED | HTTP 429 | "The routing servers are busy. Try again in a minute." |
+| SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse | "The routing servers are not answering. Try again in a minute." |
 
 A failed reroute shows "The last reroute failed; the watch asks again in 20
 seconds." and keeps the walk going.
 
-When both routers fail, `FallbackRouter` reports the more useful error: the
-other router's error when one of them has no key; Mapbox's when Mapbox found
-no route; otherwise OpenRouteService's.
+When both routers fail, `FallbackRouter` reports Valhalla's NO_ROUTE or
+TOO_FAR, because those are about the walk rather than the server; otherwise
+it reports OSRM's error.
 
 The route must stay within about 32 km of the walk's origin (the int16 grid
-limit); a longer one fails with `TooFarException` before anything is sent.
+limit); a longer one fails with `TooFarException` before anything is sent,
+with the same TOO_FAR message.
+
+The fixtures in `src/test/resources/routes` are real answers from both
+servers for a walk from Dam Square to Amsterdam Centraal, trimmed to the
+fields the app reads. When a server changes its format, capture a new answer
+for the same walk and compare.

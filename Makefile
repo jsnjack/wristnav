@@ -23,6 +23,7 @@ DEMO_PRG := bin/$(APP)-demo.prg
 TEST_PRG := bin/$(APP)-test.prg
 APK      := bin/$(APP).apk
 SHOTS    := bin/shots
+PHONE_SHOTS := $(CURDIR)/bin/phone-shots
 WATCH_SRC = $(shell find watch -type f)
 # The simulator runs in rootless Podman, which needs the desktop's runtime directory.
 HEADLESS := HEADLESS_SHARE_RUNTIME=1 scripts/headless-gui.sh
@@ -40,7 +41,7 @@ INSTALL_PAGE := jsnjack/android-apps
 
 .NOTPARALLEL:
 .PHONY: check vet build watch demo apk test test-watch test-android lint lint-android android-check \
-        screenshots install install-watch logs release-preflight release-apk release publish-apk \
+        screenshots phone-screenshots install install-watch logs release-preflight release-apk release publish-apk \
         agents-size standards clean version need-sdk need-key need-podman
 
 check: vet build test lint agents-size
@@ -109,6 +110,14 @@ lint-android:
 
 android-check: apk test-android lint-android
 	@echo "==> make android-check: all green"
+
+# The phone screens rendered on the JVM with made-up state (Robolectric and
+# Roborazzi) into bin/phone-shots. The map there is a drawn stand-in, because
+# MapLibre's renderer needs a device. Not part of make check.
+phone-screenshots: version
+	@rm -rf $(PHONE_SHOTS) && mkdir -p $(PHONE_SHOTS)
+	@$(ANDROID_GRADLE) :app:testDebugUnitTest -Pscreenshots=$(PHONE_SHOTS)
+	@echo "==> phone screenshots in $(PHONE_SHOTS)"
 
 # Runs the demo build (a walk with a missed turn and a reroute) in the headless
 # simulator: 24 screenshots, 5 seconds apart, in bin/shots.

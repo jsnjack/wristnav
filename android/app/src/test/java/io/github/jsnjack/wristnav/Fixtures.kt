@@ -19,7 +19,7 @@ object Fixtures {
     fun at(x: Double, y: Double): LatLon = GRID.toLatLon(Point(x, y))
 
     /** North [north] m, then east [east] m, with a right turn at the corner. */
-    fun lRoute(north: Double = 200.0, east: Double = 200.0, provider: Provider = Provider.MAPBOX): WalkRoute {
+    fun lRoute(north: Double = 200.0, east: Double = 200.0, provider: Provider = Provider.VALHALLA): WalkRoute {
         val points = listOf(at(0.0, 0.0), at(0.0, north), at(east, north))
         return WalkRoute(
             points,
@@ -30,13 +30,13 @@ object Fixtures {
         )
     }
 
-    fun mapboxStep(type: String, modifier: String?, name: String, points: List<LatLon>): String {
+    fun osrmStep(type: String, modifier: String?, name: String, points: List<LatLon>): String {
         val mod = if (modifier != null) ""","modifier":"$modifier"""" else ""
         val geometry = Polyline.encode(points, 6).replace("\\", "\\\\")
         return """{"geometry":"$geometry","name":"$name","maneuver":{"type":"$type"$mod}}"""
     }
 
-    fun mapboxResponse(steps: List<String>, distance: Double = 500.0, duration: Double = 360.0): String =
+    fun osrmResponse(steps: List<String>, distance: Double = 500.0, duration: Double = 360.0): String =
         """{"code":"Ok","routes":[{"distance":$distance,"duration":$duration,"legs":[{"steps":[${steps.joinToString(",")}]}]}]}"""
 }
 

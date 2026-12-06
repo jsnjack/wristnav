@@ -67,7 +67,7 @@ object Geometry {
     fun length(line: List<Point>): Double = line.zipWithNext { a, b -> distance(a, b) }.sum()
 }
 
-/** Google's encoded polyline format, used by Mapbox (precision 6) and OpenRouteService (5). */
+/** Google's encoded polyline format, used by Valhalla and OSRM with precision 6. */
 object Polyline {
     fun decode(encoded: String, precision: Int): List<LatLon> {
         val factor = Math.pow(10.0, precision.toDouble())

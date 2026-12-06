@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing is backed up or moved to a new phone: the settings hold the
-     Mapbox token and the OpenRouteService key. -->
+<!-- Nothing is backed up or moved to a new phone: the settings are quick to
+     set again, and a restored id counter could repeat ids the watch holds. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="." />

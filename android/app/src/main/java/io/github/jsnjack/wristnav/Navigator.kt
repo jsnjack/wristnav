@@ -8,48 +8,58 @@ import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.net.UrlConnectionHttp
 import io.github.jsnjack.wristnav.route.FallbackRouter
-import io.github.jsnjack.wristnav.route.MapboxRouter
-import io.github.jsnjack.wristnav.route.OpenRouteServiceRouter
+import io.github.jsnjack.wristnav.route.OsrmRouter
+import io.github.jsnjack.wristnav.route.ValhallaRouter
+import io.github.jsnjack.wristnav.search.PhotonSearch
 import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.streets.OverpassStreets
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Locale
 
 /** Problems finding the destination or the start, before a route exists. */
-enum class SearchProblem { NOT_FOUND, NO_LOCATION, NO_GEOCODER, LINK_FAILED }
+enum class SearchProblem { NOT_FOUND, NO_LOCATION, SEARCH_FAILED, LINK_FAILED }
 
+/**
+ * The search box: places that match what is typed, and the work of turning a
+ * share or a typed link into a destination ([busy]).
+ */
 data class SearchState(
     val busy: Boolean = false,
-    val results: List<Place> = emptyList(),
+    val suggesting: Boolean = false,
+    val suggestions: List<Place> = emptyList(),
     val problem: SearchProblem? = null,
 )
 
 /**
  * Connects the screens, the watch link and the navigation session; one per
- * process ([WristnavApplication]).
+ * process ([WristnavApplication]). Every service it uses is free and needs
+ * no key (docs/routing.md, docs/sharing.md).
  */
 class Navigator(private val context: Context) {
     val settings = Settings(context)
     val watch = WatchLink(context)
     private val scope = MainScope()
-    // Overpass often takes 30 s or more to answer (docs/streets.md).
-    private val http = UrlConnectionHttp("Wristnav/${BuildConfig.VERSION_NAME} (Android)", readTimeoutMs = 60_000)
-    private val location = PhoneLocation(context)
-    private val places = PlaceSearch(context)
-    private val resolver = LinkResolver(http)
-    private val router = FallbackRouter(
-        MapboxRouter(http, { settings.values.value.mapboxToken }, settings::countMapboxRequest),
-        OpenRouteServiceRouter(http) { settings.values.value.orsKey },
+    // Overpass often takes 30 s or more to answer (docs/streets.md). The public
+    // services ask for a User-Agent that says who calls them.
+    private val http = UrlConnectionHttp(
+        "Wristnav/${BuildConfig.VERSION_NAME} (Android; +https://github.com/jsnjack/wristnav)",
+        readTimeoutMs = 60_000,
     )
+    private val location = PhoneLocation(context)
+    private val photon = PhotonSearch(http)
+    private val geocoder = PlaceSearch(context)
+    private val resolver = LinkResolver(http)
     private val session = NavigationSession(
-        router = router,
+        router = FallbackRouter(ValhallaRouter(http), OsrmRouter(http)),
         streetSource = OverpassStreets(http),
         watch = watch,
         scope = scope,
@@ -57,10 +67,15 @@ class Navigator(private val context: Context) {
         config = { settings.values.value.session() },
     )
     private val mutableSearch = MutableStateFlow(SearchState())
+    private val mutableHere = MutableStateFlow<LatLon?>(null)
     private var job: Job? = null
+    private var suggestJob: Job? = null
 
     val state: StateFlow<NavState> = session.state
     val search: StateFlow<SearchState> = mutableSearch
+
+    /** The phone's last known position: the map's centre and the distances to places. */
+    val here: StateFlow<LatLon?> = mutableHere
 
     init {
         watch.onMessage = { message -> scope.launch { session.onWatchMessage(message) } }
@@ -69,12 +84,43 @@ class Navigator(private val context: Context) {
 
     fun hasLocationPermission() = location.hasPermission()
 
+    /** Takes the last known position without waiting for a new fix. */
+    fun refreshHere() {
+        location.lastKnown()?.let { mutableHere.value = it }
+    }
+
+    /**
+     * Suggests places for the text typed so far, once typing pauses. Links and
+     * coordinates get no suggestions: they are a destination by themselves.
+     */
+    fun suggest(text: String) {
+        suggestJob?.cancel()
+        val query = text.trim()
+        if (query.length < MIN_QUERY || SharedText.parse(query) !is PlaceInput.Query) {
+            mutableSearch.update { it.copy(suggesting = false, suggestions = emptyList(), problem = null) }
+            return
+        }
+        suggestJob = scope.launch {
+            delay(TYPING_PAUSE_MS)
+            mutableSearch.update { it.copy(suggesting = true) }
+            try {
+                val places = photon.search(query, here.value)
+                mutableSearch.update {
+                    it.copy(suggesting = false, suggestions = places, problem = if (places.isEmpty()) SearchProblem.NOT_FOUND else null)
+                }
+            } catch (e: IOException) {
+                mutableSearch.update { it.copy(suggesting = false, problem = SearchProblem.SEARCH_FAILED) }
+            }
+        }
+    }
+
     /**
      * Finds the destination in typed or shared text: a maps link, coordinates
-     * or a name. Shared text goes straight to the first match ([pickFirst]).
+     * or a name. Shared text goes straight to the best match ([pickFirst]).
      */
     fun find(text: String, pickFirst: Boolean) {
         job?.cancel()
+        suggestJob?.cancel()
         session.cancel()
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true)
@@ -90,25 +136,47 @@ class Navigator(private val context: Context) {
                 is PlaceInput.Coordinates -> plan(Place(input.name ?: describe(input.position), input.position))
                 is PlaceInput.Query -> {
                     val results = try {
-                        places.search(input.text, location.current())
+                        searchPlaces(input.text, broaden = pickFirst)
                     } catch (e: IOException) {
-                        mutableSearch.value = SearchState(problem = SearchProblem.NO_GEOCODER)
+                        mutableSearch.value = SearchState(problem = SearchProblem.SEARCH_FAILED)
                         return@launch
                     }
                     when {
                         results.isEmpty() -> mutableSearch.value = SearchState(problem = SearchProblem.NOT_FOUND)
                         pickFirst -> plan(results.first().let { if (input.name != null) it.copy(name = input.name) else it })
-                        else -> mutableSearch.value = SearchState(results = results)
+                        else -> mutableSearch.value = SearchState(suggestions = results)
                     }
                 }
-                else -> mutableSearch.value = SearchState()
+                null -> mutableSearch.value = SearchState()
+                is PlaceInput.Link -> mutableSearch.value = SearchState(problem = SearchProblem.LINK_FAILED)
             }
         }
     }
 
-    /** Plans a walk from here to a search result. */
+    /**
+     * Photon first, Android's geocoder when Photon cannot be reached. A Google
+     * share's first line is the place name, which OpenStreetMap may spell
+     * differently, so a share also tries the address without it, then the name.
+     */
+    private suspend fun searchPlaces(text: String, broaden: Boolean): List<Place> {
+        val parts = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val variants = if (broaden && parts.size > 1) {
+            listOf(text, parts.drop(1).joinToString(", "), parts.first())
+        } else {
+            listOf(text)
+        }
+        val near = location.lastKnown() ?: here.value
+        return try {
+            variants.firstNotNullOfOrNull { photon.search(it, near).ifEmpty { null } }.orEmpty()
+        } catch (e: IOException) {
+            geocoder.search(text, near)
+        }
+    }
+
+    /** Plans a walk from here to a place the walker picked. */
     fun choose(place: Place) {
         job?.cancel()
+        suggestJob?.cancel()
         job = scope.launch { plan(place) }
     }
 
@@ -119,6 +187,7 @@ class Navigator(private val context: Context) {
             mutableSearch.value = SearchState(problem = SearchProblem.NO_LOCATION)
             return
         }
+        mutableHere.value = start
         mutableSearch.value = SearchState()
         session.plan(start, place)
     }
@@ -133,12 +202,18 @@ class Navigator(private val context: Context) {
 
     fun stop() = session.stop()
 
-    /** Drops the search, the plan or a finished walk, back to the search screen. */
+    /** Drops the search, the plan or a finished walk, back to the empty map. */
     fun cancel() {
         job?.cancel()
+        suggestJob?.cancel()
         session.cancel()
         mutableSearch.value = SearchState()
     }
 
     private fun describe(p: LatLon) = String.format(Locale.ROOT, "%.5f, %.5f", p.lat, p.lon)
+
+    private companion object {
+        const val MIN_QUERY = 2
+        const val TYPING_PAUSE_MS = 250L
+    }
 }

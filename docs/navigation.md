@@ -78,7 +78,7 @@ page (`NavController.showsArrival`).
   still downloading. `openApplication` asks the watch to open the app; the
   watch shows a prompt when it is closed.
 - **Reroute:** the phone routes from the watch's position, with its heading so
-  Mapbox prefers to continue ahead. One reroute runs at a time; requests that
+  the route prefers to continue ahead. One reroute runs at a time; requests that
   arrive meanwhile are dropped, and the watch asks again after 20 s. When the
   new route leaves the street corridor (any point more than radius − 40 m from
   the old route), new streets are downloaded and sent with a new `sid`.
@@ -93,3 +93,29 @@ the app with the screen off, and its notification shows "Rerouted N× · X left"
 with Stop and Reroute now. It needs no background location: positions come
 from the watch. If Android still kills the app, the watch keeps guiding on its
 last route and reroute requests go unanswered until the app is opened again.
+
+## The phone screen (`ui/MainScreen.kt`)
+
+The phone shows one screen: a full-screen map (`RouteMap`, MapLibre with
+OpenFreeMap's Liberty style, or its dark style when the phone is in dark
+mode), a search bar floating at the top, and a panel at the bottom whose
+content follows the phase:
+
+| Phase | The panel shows |
+|-------|-----------------|
+| IDLE | "Where are you walking to?", the Google Maps share tip, a problem if the last plan failed, and the watch's status |
+| PLANNING | the place and "Finding a walking route…" with a spinner |
+| PREVIEW | the place; distance, walking time and turns; whether the streets are ready; the watch's status; **Send to watch** |
+| NAVIGATING | "On your watch", the route's distance and walking time (the new route's after a reroute), a failed reroute, the watch's status, **Reroute now** and **Stop** |
+| ARRIVED | "You have arrived" and **Done** |
+
+The map shows the walker (blue dot), the route (magenta, as on the watch) and
+the destination pin, and fits the route between the search bar and the panel.
+Typing in the search bar lists suggestions under it (`Navigator.suggest`,
+[sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
+then cancels a preview. The gear in the search bar opens Settings.
+
+`make phone-screenshots` renders every state into `bin/phone-shots` with
+Robolectric and Roborazzi (`screenshots/ScreenshotTest.kt`). MapLibre's
+renderer is a native library that does not load on the JVM, so those images
+draw a stand-in map; only a device shows the real one.

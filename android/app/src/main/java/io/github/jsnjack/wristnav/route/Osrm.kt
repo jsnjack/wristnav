@@ -14,51 +14,50 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * Mapbox Directions, walking profile: 100,000 free requests a month
- * (docs/routing.md). [onRequest] counts requests for the settings screen.
+ * Walking routes from the public OSRM foot server that FOSSGIS runs for
+ * openstreetmap.org (docs/routing.md): the fallback when Valhalla fails.
+ * Free and without a key, for light use with an identifying User-Agent.
  */
-class MapboxRouter(
-    private val http: Http,
-    private val token: () -> String,
-    private val onRequest: () -> Unit = {},
-) : Router {
+class OsrmRouter(private val http: Http) : Router {
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
-        val key = token().trim()
-        if (key.isEmpty()) throw RouteException(RouteException.Reason.NO_KEY, "no Mapbox token")
-        onRequest()
         val response = try {
-            http.get(MapboxDirections.url(from, to, bearing, key))
+            http.get(Osrm.url(from, to, bearing))
         } catch (e: IOException) {
-            throw RouteException(RouteException.Reason.NETWORK, "Mapbox unreachable", e)
+            throw RouteException(RouteException.Reason.NETWORK, "OSRM unreachable", e)
         }
-        failureFor(response.code, "Mapbox")?.let { throw it }
-        return MapboxDirections.parse(response.body)
+        failureFor(response.code, "OSRM")?.let { throw it }
+        return Osrm.parse(response.body)
     }
 }
 
-object MapboxDirections {
-    private const val BASE = "https://api.mapbox.com/directions/v5/mapbox/walking/"
+object Osrm {
+    // The server routes on foot whatever profile the path names.
+    private const val BASE = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/"
 
-    /** Only bearings within this many degrees of the walker's heading count. */
+    /** Only roads within this many degrees of the walker's heading count for the start. */
     private const val BEARING_RANGE = 60
 
-    fun url(from: LatLon, to: LatLon, bearing: Int?, token: String): String {
-        val coordinates = "%.6f,%.6f;%.6f,%.6f".format(Locale.ROOT, from.lon, from.lat, to.lon, to.lat)
+    /**
+     * OSRM moves a start or destination to the nearest path however far away
+     * it is, even across the sea; farther than this, there is no route.
+     */
+    const val MAX_SNAP_METRES = 1_000.0
+
+    fun url(from: LatLon, to: LatLon, bearing: Int?): String {
+        val coordinates = String.format(Locale.ROOT, "%.6f,%.6f;%.6f,%.6f", from.lon, from.lat, to.lon, to.lat)
         val bearings = if (bearing != null) "&bearings=${Math.floorMod(bearing, 360)},$BEARING_RANGE;" else ""
-        return BASE + coordinates +
-            "?alternatives=false&geometries=polyline6&overview=false&steps=true&language=en" +
-            bearings + "&access_token=" + token
+        return "$BASE$coordinates?alternatives=false&geometries=polyline6&overview=false&steps=true$bearings"
     }
 
     /**
-     * Parses a Directions response. The route's points are the steps'
-     * geometries joined end to end, so every maneuver falls exactly on a point.
+     * Parses a route response. The route's points are the steps' geometries
+     * joined end to end, so every maneuver falls exactly on a point.
      */
     fun parse(body: String): WalkRoute {
         val root = try {
             Json.parseToJsonElement(body).jsonObject
         } catch (e: IllegalArgumentException) {
-            throw RouteException(RouteException.Reason.SERVICE_DOWN, "Mapbox sent no JSON", e)
+            throw RouteException(RouteException.Reason.SERVICE_DOWN, "OSRM sent no JSON", e)
         }
         val code = root["code"]?.jsonPrimitive?.contentOrNull
         if (code != "Ok") {
@@ -67,9 +66,13 @@ object MapboxDirections {
             } else {
                 RouteException.Reason.SERVICE_DOWN
             }
-            throw RouteException(reason, "Mapbox answered $code")
+            throw RouteException(reason, "OSRM answered $code")
         }
         try {
+            val snapped = root["waypoints"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["distance"]?.jsonPrimitive?.doubleOrNull }
+            if (snapped.any { it > MAX_SNAP_METRES }) {
+                throw RouteException(RouteException.Reason.NO_ROUTE, "OSRM found no path near a point")
+            }
             val route = root["routes"]!!.jsonArray.first().jsonObject
             val points = ArrayList<LatLon>()
             val turns = ArrayList<Turn>()
@@ -85,16 +88,16 @@ object MapboxDirections {
                     turnFor(step)?.let { turns.add(Turn(index, it, step.name())) }
                 }
             }
-            if (points.size < 2) throw RouteException(RouteException.Reason.NO_ROUTE, "Mapbox route has no line")
+            if (points.size < 2) throw RouteException(RouteException.Reason.NO_ROUTE, "OSRM route has no line")
             return WalkRoute(
                 points = points,
                 turns = WalkRoute.withArrival(points, turns),
                 distanceMetres = route["distance"]!!.jsonPrimitive.doubleOrNull ?: 0.0,
                 durationSeconds = route["duration"]!!.jsonPrimitive.doubleOrNull ?: 0.0,
-                provider = Provider.MAPBOX,
+                provider = Provider.OSRM,
             )
         } catch (e: RuntimeException) {
-            throw RouteException(RouteException.Reason.SERVICE_DOWN, "unexpected Mapbox response", e)
+            throw RouteException(RouteException.Reason.SERVICE_DOWN, "unexpected OSRM response", e)
         }
     }
 

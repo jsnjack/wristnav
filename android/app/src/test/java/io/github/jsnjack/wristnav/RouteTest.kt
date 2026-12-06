@@ -1,143 +1,169 @@
 package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.Fixtures.at
-import io.github.jsnjack.wristnav.Fixtures.mapboxStep
+import io.github.jsnjack.wristnav.Fixtures.osrmStep
 import io.github.jsnjack.wristnav.geo.LatLon
-import io.github.jsnjack.wristnav.geo.Polyline
 import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.route.FallbackRouter
-import io.github.jsnjack.wristnav.route.MapboxDirections
-import io.github.jsnjack.wristnav.route.MapboxRouter
-import io.github.jsnjack.wristnav.route.OpenRouteService
-import io.github.jsnjack.wristnav.route.OpenRouteServiceRouter
+import io.github.jsnjack.wristnav.route.Osrm
+import io.github.jsnjack.wristnav.route.OsrmRouter
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
+import io.github.jsnjack.wristnav.route.Valhalla
+import io.github.jsnjack.wristnav.route.ValhallaRouter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import java.net.URLDecoder
 
+/**
+ * The routing services. The *-dam-centraal.json fixtures are real answers
+ * for a walk from Dam Square to Amsterdam Centraal (2026-12-06), trimmed to
+ * the fields the app reads.
+ */
 class RouteTest {
-    private val from = LatLon(52.3676, 4.9041)
-    private val to = LatLon(52.37, 4.91)
+    private val from = LatLon(52.3731, 4.8926)
+    private val to = LatLon(52.3791, 4.9003)
 
-    private fun mapboxRoute() = Fixtures.mapboxResponse(
-        listOf(
-            mapboxStep("depart", null, "Kade", listOf(at(0.0, 0.0), at(0.0, 50.0), at(0.0, 100.0))),
-            // A bend where the street changes name is not a turn to announce.
-            mapboxStep("new name", "slight left", "Brug", listOf(at(0.0, 100.0), at(-5.0, 150.0))),
-            mapboxStep("turn", "right", "Lindenstraat", listOf(at(-5.0, 150.0), at(100.0, 150.0))),
-            mapboxStep("continue", "straight", "Lindenstraat", listOf(at(100.0, 150.0), at(200.0, 150.0))),
-            mapboxStep("fork", "slight left", "Molenpad", listOf(at(200.0, 150.0), at(250.0, 200.0))),
-            mapboxStep("arrive", null, "", listOf(at(250.0, 200.0), at(250.0, 200.0))),
-        ),
-    )
+    private fun resource(name: String) = javaClass.getResource("/routes/$name")!!.readText()
 
     @Test
-    fun mapboxStepsJoinIntoOneLineWithTurnsOnItsPoints() {
-        val route = MapboxDirections.parse(mapboxRoute())
-        assertEquals(7, route.points.size)
+    fun valhallaManeuversBecomeTurnsOnTheShape() {
+        val route = Valhalla.parse(resource("valhalla-dam-centraal.json"))
         assertEquals(
             listOf(
-                Turn(3, TurnCode.RIGHT, "Lindenstraat"),
-                Turn(5, TurnCode.SLIGHT_LEFT, "Molenpad"),
-                Turn(6, TurnCode.ARRIVE, ""),
+                TurnCode.SHARP_LEFT to "Dam",
+                TurnCode.LEFT to "",
+                TurnCode.RIGHT to "",
+                // "Keep left" at a fork.
+                TurnCode.SLIGHT_LEFT to "",
+                TurnCode.LEFT to "",
+                TurnCode.RIGHT to "IJ-passage",
+                // "Keep straight" and the lift are not turns.
+                TurnCode.RIGHT to "",
+                TurnCode.ARRIVE to "",
             ),
-            route.turns,
+            route.turns.map { it.code to it.name },
         )
-        assertEquals(2, route.turnCount)
-        assertEquals(Provider.MAPBOX, route.provider)
-        assertEquals(500.0, route.distanceMetres, 0.0)
+        assertEquals(route.turns.map { it.index }.sorted(), route.turns.map { it.index })
+        assertEquals(route.points.size - 1, route.turns.last().index)
+        assertEquals(Provider.VALHALLA, route.provider)
+        assertEquals(969.0, route.distanceMetres, 0.5)
+        assertEquals(696.6, route.durationSeconds, 0.1)
     }
 
     @Test
-    fun mapboxUrlSendsTheHeadingForTheStartOnly() {
-        val url = MapboxDirections.url(from, to, -90, "pk.test")
-        assertTrue(url, url.startsWith("https://api.mapbox.com/directions/v5/mapbox/walking/4.904100,52.367600;4.910000,52.370000?"))
-        assertTrue(url, url.contains("&bearings=270,60;&"))
-        assertTrue(url, url.endsWith("&access_token=pk.test"))
-        assertTrue(!MapboxDirections.url(from, to, null, "t").contains("bearings"))
+    fun valhallaAsksForAWalkAndTheHeadingAtTheStart() {
+        val json = URLDecoder.decode(Valhalla.url(from, to, -90).substringAfter("json="), "UTF-8")
+        assertTrue(json, json.contains(""""costing":"pedestrian""""))
+        assertTrue(json, json.contains("""{"lat":52.373100,"lon":4.892600,"heading":270,"heading_tolerance":60}"""))
+        assertTrue(json, json.contains("""{"lat":52.379100,"lon":4.900300}]"""))
+        assertTrue(!Valhalla.url(from, to, null).contains("heading"))
     }
 
     @Test
-    fun mapboxFailuresMapToReasons() {
-        assertReason(RouteException.Reason.NO_KEY) { MapboxRouter(FakeHttp(), { " " }).route(from, to, null) }
-        assertReason(RouteException.Reason.KEY_REJECTED) {
-            MapboxRouter(FakeHttp(HttpResponse(401, """{"message":"Not Authorized"}""")), { "t" }).route(from, to, null)
-        }
-        assertReason(RouteException.Reason.LIMIT_REACHED) {
-            MapboxRouter(FakeHttp(HttpResponse(429, "")), { "t" }).route(from, to, null)
+    fun valhallaFailuresMapToReasons() {
+        fun valhalla(code: Int, body: String) = ValhallaRouter(FakeHttp(HttpResponse(code, body)))
+        assertReason(RouteException.Reason.TOO_FAR) {
+            valhalla(400, """{"error_code":154,"error":"Path distance exceeds the max distance limit: 100000 meters"}""").route(from, to, null)
         }
         assertReason(RouteException.Reason.NO_ROUTE) {
-            MapboxRouter(FakeHttp(HttpResponse(200, """{"code":"NoRoute","routes":[]}""")), { "t" }).route(from, to, null)
+            valhalla(400, """{"error_code":442,"error":"No path could be found for input"}""").route(from, to, null)
         }
-        assertReason(RouteException.Reason.SERVICE_DOWN) {
-            MapboxRouter(FakeHttp(HttpResponse(200, "<html>busy</html>")), { "t" }).route(from, to, null)
-        }
+        assertReason(RouteException.Reason.LIMIT_REACHED) { valhalla(429, "").route(from, to, null) }
+        assertReason(RouteException.Reason.SERVICE_DOWN) { valhalla(503, "").route(from, to, null) }
+        assertReason(RouteException.Reason.SERVICE_DOWN) { valhalla(200, "<html>busy</html>").route(from, to, null) }
         val offline = FakeHttp().apply { failWith = IOException("offline") }
-        assertReason(RouteException.Reason.NETWORK) { MapboxRouter(offline, { "t" }).route(from, to, null) }
+        assertReason(RouteException.Reason.NETWORK) { ValhallaRouter(offline).route(from, to, null) }
     }
 
     @Test
-    fun mapboxCountsEachRequest() = runBlocking {
-        var count = 0
-        MapboxRouter(FakeHttp(HttpResponse(200, mapboxRoute())), { "t" }) { count++ }.route(from, to, 10)
-        assertEquals(1, count)
-    }
-
-    @Test
-    fun openRouteServiceStepsBecomeTurns() = runBlocking {
-        val points = listOf(at(0.0, 0.0), at(0.0, 100.0), at(80.0, 100.0), at(80.0, 180.0))
-        val body = """{"routes":[{"summary":{"distance":260.0,"duration":187.2},"geometry":"${Polyline.encode(points, 5).replace("\\", "\\\\")}",
-            "segments":[{"steps":[
-              {"type":11,"name":"Kade","way_points":[0,1]},
-              {"type":1,"name":"Lindenstraat","way_points":[1,2]},
-              {"type":12,"name":"-","way_points":[2,3]},
-              {"type":10,"name":"-","way_points":[3,3]}]}]}]}"""
-        val http = FakeHttp(HttpResponse(200, body))
-        val route = OpenRouteServiceRouter(http) { "key" }.route(from, to, 45)
+    fun osrmStepsJoinIntoOneLineWithTurnsOnItsPoints() = runBlocking {
+        val http = FakeHttp(HttpResponse(200, resource("osrm-dam-centraal.json")))
+        val route = OsrmRouter(http).route(from, to, 45)
         assertEquals(
-            listOf(Turn(1, TurnCode.RIGHT, "Lindenstraat"), Turn(2, TurnCode.SLIGHT_LEFT, ""), Turn(3, TurnCode.ARRIVE, "")),
-            route.turns,
+            listOf(
+                TurnCode.RIGHT to "",
+                TurnCode.SLIGHT_RIGHT to "",
+                TurnCode.SLIGHT_LEFT to "",
+                TurnCode.LEFT to "",
+                TurnCode.RIGHT to "IJ-passage",
+                TurnCode.RIGHT to "",
+                TurnCode.ARRIVE to "",
+            ),
+            route.turns.map { it.code to it.name },
         )
-        assertEquals(Provider.OPENROUTESERVICE, route.provider)
-        assertEquals(OpenRouteService.URL, http.requests.single())
-        assertEquals("key", http.headers.single()["Authorization"])
-        assertTrue(http.bodies.single().contains("[[4.904100,52.367600],[4.910000,52.370000]]"))
+        assertEquals(route.points.size - 1, route.turns.last().index)
+        assertEquals(Provider.OSRM, route.provider)
+        assertEquals(906.6, route.distanceMetres, 0.1)
+        val url = http.requests.single()
+        assertTrue(url, url.startsWith("https://routing.openstreetmap.de/routed-foot/route/v1/foot/4.892600,52.373100;4.900300,52.379100?"))
+        assertTrue(url, url.endsWith("&bearings=45,60;"))
     }
 
     @Test
-    fun openRouteServiceWithoutARouteSaysSo() {
+    fun osrmIgnoresBendsWhereOnlyTheNameChanges() {
+        val body = Fixtures.osrmResponse(
+            listOf(
+                osrmStep("depart", null, "Kade", listOf(at(0.0, 0.0), at(0.0, 50.0), at(0.0, 100.0))),
+                osrmStep("new name", "slight left", "Brug", listOf(at(0.0, 100.0), at(-5.0, 150.0))),
+                osrmStep("turn", "right", "Lindenstraat", listOf(at(-5.0, 150.0), at(100.0, 150.0))),
+                osrmStep("continue", "straight", "Lindenstraat", listOf(at(100.0, 150.0), at(200.0, 150.0))),
+                osrmStep("arrive", null, "", listOf(at(200.0, 150.0), at(200.0, 150.0))),
+            ),
+        )
+        val route = Osrm.parse(body)
+        assertEquals(listOf(Turn(3, TurnCode.RIGHT, "Lindenstraat"), Turn(5, TurnCode.ARRIVE, "")), route.turns)
+    }
+
+    @Test
+    fun osrmWithoutAPathNearThePlaceHasNoRoute() {
+        // OSRM moves an unreachable destination to the nearest path, here
+        // 1,353 km away in Ireland, and answers 200 with a route to it.
+        val faraway = resource("osrm-dam-centraal.json").replace("\"distance\": 0.52", "\"distance\": 1353308.54")
+        assertReason(RouteException.Reason.NO_ROUTE) { OsrmRouter(FakeHttp(HttpResponse(200, faraway))).route(from, to, null) }
         assertReason(RouteException.Reason.NO_ROUTE) {
-            OpenRouteServiceRouter(FakeHttp(HttpResponse(404, """{"error":{"code":2010}}"""))) { "key" }.route(from, to, null)
+            OsrmRouter(FakeHttp(HttpResponse(200, """{"code":"NoRoute","routes":[]}"""))).route(from, to, null)
         }
+        assertReason(RouteException.Reason.LIMIT_REACHED) { OsrmRouter(FakeHttp(HttpResponse(429, ""))).route(from, to, null) }
+    }
+
+    @Test
+    fun turnsFromAChangeOfHeading() {
+        assertNull(TurnCode.fromAngle(10.0))
+        assertNull(TurnCode.fromAngle(350.0))
+        assertEquals(TurnCode.SLIGHT_RIGHT, TurnCode.fromAngle(45.0))
+        assertEquals(TurnCode.RIGHT, TurnCode.fromAngle(90.0))
+        assertEquals(TurnCode.LEFT, TurnCode.fromAngle(270.0))
+        assertEquals(TurnCode.LEFT, TurnCode.fromAngle(-90.0))
+        assertEquals(TurnCode.SHARP_RIGHT, TurnCode.fromAngle(150.0))
+        assertEquals(TurnCode.U_TURN, TurnCode.fromAngle(180.0))
     }
 
     @Test
     fun fallbackRouterUsesTheSecondServiceWhenTheFirstFails() = runBlocking {
-        val good = Fixtures.lRoute(provider = Provider.OPENROUTESERVICE)
+        val good = Fixtures.lRoute(provider = Provider.OSRM)
         val router = FallbackRouter(failing(RouteException.Reason.SERVICE_DOWN), Router { _, _, _ -> good })
         assertEquals(good, router.route(from, to, null))
     }
 
     @Test
-    fun fallbackRouterReportsTheMoreUsefulError() {
-        assertReason(RouteException.Reason.KEY_REJECTED) {
-            FallbackRouter(failing(RouteException.Reason.KEY_REJECTED), failing(RouteException.Reason.NO_KEY)).route(from, to, null)
-        }
-        assertReason(RouteException.Reason.NETWORK) {
-            FallbackRouter(failing(RouteException.Reason.NO_KEY), failing(RouteException.Reason.NETWORK)).route(from, to, null)
-        }
+    fun fallbackRouterReportsTheWalkBeforeTheService() {
         assertReason(RouteException.Reason.NO_ROUTE) {
             FallbackRouter(failing(RouteException.Reason.NO_ROUTE), failing(RouteException.Reason.SERVICE_DOWN)).route(from, to, null)
         }
-        assertReason(RouteException.Reason.NO_KEY) {
-            FallbackRouter(failing(RouteException.Reason.NO_KEY), failing(RouteException.Reason.NO_KEY)).route(from, to, null)
+        assertReason(RouteException.Reason.TOO_FAR) {
+            FallbackRouter(failing(RouteException.Reason.TOO_FAR), failing(RouteException.Reason.NO_ROUTE)).route(from, to, null)
+        }
+        assertReason(RouteException.Reason.NETWORK) {
+            FallbackRouter(failing(RouteException.Reason.SERVICE_DOWN), failing(RouteException.Reason.NETWORK)).route(from, to, null)
         }
     }
 

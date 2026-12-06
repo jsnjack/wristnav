@@ -5,9 +5,9 @@ to the Wristnav app on your phone, tap **Send to watch**, and the watch
 shows a heading-up street map with the route, buzzes before each turn, and
 finds a new route when you leave it.
 
-The phone plans: it gets the walking route from Mapbox (or OpenRouteService
-when Mapbox fails) and the streets around it from OpenStreetMap. The watch
-guides: it follows the route with its own GPS and keeps working when the
+The phone plans: it finds the place, gets a walking route and the streets
+around it, all from free OpenStreetMap services that need no account or key.
+The watch guides: it follows the route with its own GPS and keeps working when the
 phone is out of range. The approved design is
 [docs/prototypes.html](docs/prototypes.html).
 
@@ -21,14 +21,17 @@ from the same release.
 
 - A Garmin **Forerunner 255** (the 260 × 260 model). Other watches, including
   the Forerunner 255S, are not supported.
-- An Android phone with **Android 13 or later** and the **Garmin Connect** app,
+- An Android phone (64-bit ARM, as almost every phone since 2019) with
+  **Android 13 or later** and the **Garmin Connect** app,
   logged in and paired with the watch. All messages between Wristnav on the
   phone and the watch pass through Garmin Connect. Wristnav is built for a
   Galaxy A56 on One UI 9 (Android 17) and also supports One UI 8.5
   (Android 16).
 - A computer and the watch's USB cable, to copy the watch app once per
   release. Garmin Connect can't install apps from outside the Connect IQ store.
-- A free Mapbox token or OpenRouteService key ([Routing keys](#routing-keys)).
+
+No accounts and no API keys: the phone app uses free public services
+([Services](#services)).
 
 ### On the watch
 
@@ -58,37 +61,38 @@ To remove it, delete `wristnav.prg` from `GARMIN/Apps`.
 2. Open the downloaded file. Android asks you to allow installs from your
    browser ("Install unknown apps"): allow it, go back, and tap **Install**.
    If Play Protect warns about an unknown app, choose to install anyway.
-3. Open Wristnav, tap **Settings**, and paste your Mapbox token,
-   OpenRouteService key, or both.
-4. Allow location when Wristnav asks (it is used to start the route where you
+3. Allow location when Wristnav asks (it is used to start the route where you
    are, only while the app is open), and allow notifications when you first
    tap Send to watch (they show the navigation and its Stop button). The app
    needs no Bluetooth permission, because it talks to Garmin Connect.
-5. Recommended on Samsung phones: Settings → Apps → Wristnav → Battery →
+4. Recommended on Samsung phones: Settings → Apps → Wristnav → Battery →
    **Unrestricted**, so One UI doesn't stop the app during a long walk.
 
-The top of the Wristnav screen says whether it can see the watch. If it says
+The panel at the bottom of the Wristnav screen says whether it can see the
+watch. If it says
 Garmin Connect is missing or the watch isn't connected, open Garmin Connect
 and check that the watch is paired.
 
 ### Updating
 
 Install both files from the new release the same way. The new APK installs
-over the old one and keeps your keys and settings. Copy the new
+over the old one and keeps your settings. Copy the new
 `wristnav.prg` over the old file on the watch; sideloaded watch apps don't
 update by themselves.
 
 Not tested on a real phone and watch yet: messaging through Garmin Connect,
-opening the watch app from the phone for a sideloaded app, and the formats of
-Google Maps share links. Everything else is covered by the tests and the
+opening the watch app from the phone for a sideloaded app, the formats of
+Google Maps share links, and the map on the phone (MapLibre draws it only on
+a device, so the screenshot tests show a stand-in). Everything else is covered by the tests and the
 simulator ([docs/simulator.md](docs/simulator.md)).
 
 ## Using it
 
 1. In Google Maps, open a place and tap **Share → Wristnav**. You can also
-   type a name or an address in the app, or open a `geo:` link with it.
-2. The app finds a walking route from where you are and shows its length,
-   time and turns. Tap **Send to watch**.
+   type in the search bar at the top of the app, which suggests places near
+   you as you type, or open a `geo:` link with it.
+2. The app finds a walking route from where you are, draws it on the map and
+   shows its length, time and turns. Tap **Send to watch**.
 3. The watch asks to open Wristnav (or opens it, if it is already running).
    The route appears at once; the streets follow within a minute.
 4. Walk. Two buzzes 50 m before a turn, three at the turn. If you walk past
@@ -104,31 +108,32 @@ page, START records the walk as an activity, and holding UP opens the menu
 BACK exits the app. While navigating, the phone
 shows a notification with **Stop** and **Reroute now**.
 
-Settings on the phone hold the routing keys (next section), automatic
+Settings on the phone (the gear in the search bar) hold automatic
 rerouting (on), when you count as off route (30 m for 10 s), the first turn
 alert (50 m) and how far around the route streets are drawn (150 m).
 
-## Routing keys
+## Services
 
-The app needs at least one of these; both is best. Paste them in Settings.
-They stay in the app's private storage and are left out of backups.
+Everything the phone asks for comes from free public services built on
+OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 
-- **Mapbox access token** (main): create an account at
-  https://account.mapbox.com and copy the **Default public token**
-  (`pk.…`). The free allowance is 100,000 route requests a month; Settings
-  shows how many this phone has used this month.
-- **OpenRouteService key** (fallback): sign up at
-  https://openrouteservice.org/dev/#/signup and create a token in the
-  dashboard (Standard, free). The free allowance is 2,000 requests a day.
+| What | Service |
+|------|---------|
+| Walking routes | Valhalla, run by FOSSGIS for openstreetmap.org; OSRM from the same servers when Valhalla fails |
+| Search and suggestions | Photon by komoot; Android's geocoder when Photon cannot be reached |
+| The map on the phone | OpenFreeMap |
+| Streets for the watch | the public Overpass API |
 
-Two walks a day with a few reroutes come to a few hundred requests a month,
-well inside both. The streets come from the public Overpass API and need no
-key. [docs/routing.md](docs/routing.md) and [docs/streets.md](docs/streets.md)
-describe both services and their failures.
+They ask for fair use, which two walks a day with a few reroutes are by a
+wide margin. [docs/routing.md](docs/routing.md),
+[docs/sharing.md](docs/sharing.md) and [docs/streets.md](docs/streets.md)
+describe them and their failures.
 
 Privacy: the start, the destination and the walker's position at a reroute go
-to Mapbox or OpenRouteService; the route line goes to the Overpass server.
-Nothing else leaves the phone, and neither app logs positions or keys.
+to the routing servers; what you type in the search bar goes to Photon with
+your position rounded to about 1 km; the map tiles you look at come from
+OpenFreeMap; the route line goes to the Overpass server. Nothing else leaves
+the phone, and neither app logs positions.
 
 ## Building
 
@@ -138,6 +143,7 @@ make build          # bin/wristnav.prg, bin/wristnav-demo.prg, bin/wristnav.apk
 make install        # build the APK and install it over adb (adb install -r)
 make install-watch  # copy bin/wristnav.prg to the watch connected by USB
 make screenshots    # the demo walk in the headless simulator -> bin/shots
+make phone-screenshots  # the phone screens, rendered on the JVM -> bin/phone-shots
 make logs           # the phone app's log (tag Wristnav)
 ```
 
@@ -168,7 +174,9 @@ After `make install-watch`, unplug the watch, press START on the watch face
 and pick Wristnav from the list.
 
 The Android build uses Gradle 9.8.1, AGP 9.4.1 with Kotlin 2.4.21, compile and
-target SDK 37, minimum SDK 33. The phone app is `io.github.jsnjack.wristnav`;
+target SDK 37, minimum SDK 33. The map is MapLibre Native, whose renderer is
+a native library; the APK carries it for arm64 phones only, which is why the
+APK is about 17 MB. The phone app is `io.github.jsnjack.wristnav`;
 the watch app id is `04122e9a-6619-459b-aa75-bd48b4c9b5ff`, which the phone app
 uses to find it. Neither may change once installed: a new id is a new app.
 
@@ -208,10 +216,11 @@ commit.
 | [AGENTS.md](AGENTS.md) | the layout, commands and rules for working on the code |
 | [docs/protocol.md](docs/protocol.md) | the messages between phone and watch |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens, the session on the phone |
-| [docs/routing.md](docs/routing.md) | Mapbox, OpenRouteService, errors and fallback |
+| [docs/routing.md](docs/routing.md) | Valhalla, OSRM, errors and fallback |
 | [docs/streets.md](docs/streets.md) | Overpass, the street encoding and its size limit |
-| [docs/sharing.md](docs/sharing.md) | Google Maps shares, map links, place search |
+| [docs/sharing.md](docs/sharing.md) | Google Maps shares, map links, search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch tests, the demo walk |
 
 Map data © OpenStreetMap contributors, under the Open Database Licence.
-Routes by Mapbox or openrouteservice.org.
+Routes by Valhalla and OSRM on the FOSSGIS servers, search by Photon
+(komoot), map tiles by OpenFreeMap.

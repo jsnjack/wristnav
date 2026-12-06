@@ -3,103 +3,156 @@ package io.github.jsnjack.wristnav.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jsnjack.wristnav.R
-import io.github.jsnjack.wristnav.Settings
-import java.text.NumberFormat
+import io.github.jsnjack.wristnav.SettingsValues
 
+/** The watch's guidance settings, and the free services the app uses. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(settings: Settings, onBack: () -> Unit) {
-    val values by settings.values.collectAsStateWithLifecycle()
-    val requests by settings.mapboxRequests.collectAsStateWithLifecycle()
+fun SettingsScreen(
+    values: SettingsValues,
+    version: String,
+    onChange: ((SettingsValues) -> SettingsValues) -> Unit,
+    onBack: () -> Unit,
+) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(R.string.section_routing), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = values.mapboxToken,
-                onValueChange = { token -> settings.update { it.copy(mapboxToken = token) } },
-                label = { Text(stringResource(R.string.mapbox_token)) },
-                supportingText = { Text(stringResource(R.string.mapbox_token_help)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Section(stringResource(R.string.section_watch)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.auto_reroute), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.auto_reroute_help),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.padding(start = 12.dp))
+                    Switch(checked = values.autoReroute, onCheckedChange = { on -> onChange { it.copy(autoReroute = on) } })
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Choice(stringResource(R.string.off_route_distance), listOf(20, 30, 50), values.offRouteMetres, "m") { v ->
+                    onChange { it.copy(offRouteMetres = v) }
+                }
+                Choice(stringResource(R.string.off_route_time), listOf(5, 10, 20), values.offRouteSeconds, "s") { v ->
+                    onChange { it.copy(offRouteSeconds = v) }
+                }
+                Choice(stringResource(R.string.turn_alert), listOf(30, 50, 100), values.alertMetres, "m") { v ->
+                    onChange { it.copy(alertMetres = v) }
+                }
+                Choice(stringResource(R.string.street_radius), listOf(100, 150, 250), values.streetRadius, "m") { v ->
+                    onChange { it.copy(streetRadius = v) }
+                }
+                Text(
+                    stringResource(R.string.settings_apply),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Section(stringResource(R.string.section_services)) {
+                Service(stringResource(R.string.service_routes), stringResource(R.string.service_routes_text))
+                Service(stringResource(R.string.service_search), stringResource(R.string.service_search_text))
+                Service(stringResource(R.string.service_map), stringResource(R.string.service_map_text))
+                Service(stringResource(R.string.service_streets), stringResource(R.string.service_streets_text))
+                Text(
+                    stringResource(R.string.services_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
-                stringResource(R.string.mapbox_requests, NumberFormat.getIntegerInstance().format(requests)),
-                style = MaterialTheme.typography.bodyMedium,
+                stringResource(R.string.version, version),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
-            OutlinedTextField(
-                value = values.orsKey,
-                onValueChange = { key -> settings.update { it.copy(orsKey = key) } },
-                label = { Text(stringResource(R.string.ors_key)) },
-                supportingText = { Text(stringResource(R.string.ors_key_help)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            HorizontalDivider()
-            Text(stringResource(R.string.section_watch), style = MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.auto_reroute), Modifier.weight(1f))
-                Switch(checked = values.autoReroute, onCheckedChange = { on -> settings.update { it.copy(autoReroute = on) } })
-            }
-            Choice(stringResource(R.string.off_route_distance), listOf(20, 30, 50), values.offRouteMetres, "m") { v ->
-                settings.update { it.copy(offRouteMetres = v) }
-            }
-            Choice(stringResource(R.string.off_route_time), listOf(5, 10, 20), values.offRouteSeconds, "s") { v ->
-                settings.update { it.copy(offRouteSeconds = v) }
-            }
-            Choice(stringResource(R.string.turn_alert), listOf(30, 50, 100), values.alertMetres, "m") { v ->
-                settings.update { it.copy(alertMetres = v) }
-            }
-            Choice(stringResource(R.string.street_radius), listOf(100, 150, 250), values.streetRadius, "m") { v ->
-                settings.update { it.copy(streetRadius = v) }
-            }
-            Text(stringResource(R.string.settings_apply), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content() }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun Choice(title: String, options: List<Int>, selected: Int, unit: String, onSelect: (Int) -> Unit) {
-    Column {
-        Text(title)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (option in options) {
-                FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text("$option $unit") })
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                ) { Text("$option $unit") }
             }
         }
+    }
+}
+
+@Composable
+private fun Service(title: String, text: String) {
+    Column {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

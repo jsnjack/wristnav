@@ -1,8 +1,10 @@
-# Sharing a place
+# Sharing a place and searching
 
 The usual way to start a walk is Share on a place in Google Maps, then pick
-Wristnav. The app also opens `geo:` links and takes a typed name. All of it
-is parsed in `share/SharedPlace.kt` and run by `Navigator.find`.
+Wristnav. The app also opens `geo:` links, and its search bar suggests places
+as you type. Shares and links are parsed in `share/SharedPlace.kt` and run by
+`Navigator.find`; suggestions come from `search/Photon.kt` through
+`Navigator.suggest`.
 
 ## What arrives
 
@@ -10,14 +12,22 @@ is parsed in `share/SharedPlace.kt` and run by `Navigator.find`.
 
 | Intent | Example | Parsed by |
 |--------|---------|-----------|
-| `SEND` with `text/plain` | `Café Restaurant Amsterdam\nhttps://maps.app.goo.gl/AbC123` | `SharedText.parse` |
+| `SEND` with `text/plain` | `Café Restaurant Amsterdam\nhttps://maps.app.goo.gl/AbC123` | `SharedText.fromShare`, then `SharedText.parse` |
 | `VIEW` with a `geo:` URI | `geo:52.37,4.90?q=52.37,4.90(Station)` | `Geo.parse` |
 | typed in the search box | `Rijksmuseum` or `52.36, 4.885` | `SharedText.parse` |
 
 Google Maps shares the place name on the first line (an address on the next
 lines for some places) and a short `maps.app.goo.gl` link. The first line
-becomes the place name, unless it is "Dropped pin", "Shared location" or
-"My location".
+becomes the place name, unless it is "Dropped pin", "Shared location",
+"My location" or "Pinned location".
+
+Read the share with `getCharSequenceExtra`, never `getStringExtra`: Google
+Maps sends formatted text, which is a `CharSequence` but not a `String`, and
+`getStringExtra` then returns null. Until version 0.2 that made every share
+from Google Maps do nothing. Some apps put the place name only in
+`EXTRA_SUBJECT`, so `SharedText.fromShare` puts the subject on the first line
+when the text does not contain it already. wahoo-share, which has worked with
+Google Maps shares for months, reads them the same way.
 
 `SharedText.parse` returns one of three things:
 
@@ -45,7 +55,10 @@ Without a position, `MapsUrl.queryText` takes the text of `q`, `query`,
 ## Short links
 
 `LinkResolver` follows the redirects of `maps.app.goo.gl`, `goo.gl` and `g.co`
-links itself, at most 6 hops, and checks every URL on the way for a position.
+links itself, at most 8 hops, and checks every URL on the way for a position.
+It sends a desktop browser's User-Agent (`LinkResolver.BROWSER_USER_AGENT`):
+Google answers an app's or a phone browser's User-Agent with `intent://` and
+Play Store redirects instead of the plain 302s that carry the place.
 In the EU, Google may redirect to `consent.google.com`; the resolver skips the
 consent page by taking its `continue=` URL. When the last page has no position
 in its URL, the resolver tries the query text, then the `center=` of the
@@ -58,10 +71,24 @@ before changing the patterns.
 
 ## Searching by name
 
-`PlaceSearch` uses Android's `Geocoder` (Google's, through Play services; no
-key needed) with the asynchronous API of Android 13 and later. It first
-searches within about 0.3° (some 30 km) of the phone and only then
-everywhere, and returns up to 6 places. A share picks the first result; a
-typed search shows the list to choose from. On a phone without a geocoder
-backend, search fails with "Place search is not available"; shared links with
-a position still work.
+`PhotonSearch` asks Photon (`photon.komoot.io`), komoot's public search over
+OpenStreetMap, which is made for search as you type: free, without a key, for
+fair use. The search bar asks it 250 ms after typing pauses, from 2
+characters, for up to 8 places, and shows each with its street, town and
+distance. Links and coordinates typed into the bar get no suggestions; Enter
+opens them.
+
+The request carries the walker's last known position rounded to two decimals
+(about 1 km), so the exact position stays on the phone, with
+`zoom=14&location_bias_scale=0.1`. Without that stronger bias Photon ranks
+famous places first: "haven" near Dam Square found canals in Monnickendam and
+Hillegom before any street in Amsterdam, and "albert heijn" found a
+distribution centre in Zaandam before the shops around the corner.
+
+A share whose text is a name or address picks the first match. Google's place
+name may be spelled differently in OpenStreetMap, so `Navigator.searchPlaces`
+tries the whole text, then the text without its first line (usually the
+address alone), then the first line alone. When Photon cannot be reached, it
+falls back to Android's `Geocoder` (`PlaceSearch`, Google's through Play
+services), which searches within about 30 km of the phone first. If that
+fails too, the app says "Place search is not answering."

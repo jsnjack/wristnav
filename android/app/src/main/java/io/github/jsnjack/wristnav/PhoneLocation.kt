@@ -38,6 +38,15 @@ class PhoneLocation(private val context: Context) {
         return (fix ?: manager.getLastKnownLocation(provider))?.toLatLon()
     }
 
+    /** The newest position any provider kept, however old; null without permission. */
+    @SuppressLint("MissingPermission")
+    fun lastKnown(): LatLon? {
+        if (!hasPermission()) return null
+        val manager = context.getSystemService(LocationManager::class.java) ?: return null
+        return PROVIDERS.mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.elapsedRealtimeNanos }?.toLatLon()
+    }
+
     private fun isFresh(location: Location): Boolean =
         SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos < MAX_AGE_NANOS &&
             location.accuracy <= MAX_ACCURACY_METRES

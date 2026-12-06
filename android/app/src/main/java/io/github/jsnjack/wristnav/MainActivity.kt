@@ -2,13 +2,26 @@ package io.github.jsnjack.wristnav
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.share.SharedText
+import io.github.jsnjack.wristnav.ui.MainActions
 import io.github.jsnjack.wristnav.ui.MainScreen
+import io.github.jsnjack.wristnav.ui.MainUi
+import io.github.jsnjack.wristnav.ui.RouteMap
+import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
 
 /**
@@ -20,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private var afterLocationPermission: (() -> Unit)? = null
 
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        navigator.refreshHere()
         val action = afterLocationPermission
         afterLocationPermission = null
         // Without permission the navigator reports that it has no start position.
@@ -30,18 +44,51 @@ class MainActivity : ComponentActivity() {
         navigator.sendToWatch()
     }
 
+    private val actions = object : MainActions {
+        override fun query(text: String) = navigator.suggest(text)
+
+        override fun search(text: String) = withLocation { navigator.find(text, pickFirst = false) }
+
+        override fun choose(place: Place) = withLocation { navigator.choose(place) }
+
+        override fun send() = this@MainActivity.send()
+
+        override fun cancel() = navigator.cancel()
+
+        override fun reroute() = navigator.rerouteNow()
+
+        override fun stop() = navigator.stop()
+
+        override fun settings() {
+            showSettings.value = true
+        }
+    }
+
+    private val showSettings = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) handle(intent)
+        if (savedInstanceState == null && !handle(intent)) {
+            // The map starts where the walker is, so ask for the position up front.
+            withLocation { }
+        }
         setContent {
             WristnavTheme {
-                MainScreen(
-                    navigator = navigator,
-                    onFind = { text -> withLocation { navigator.find(text, pickFirst = false) } },
-                    onChoose = { place -> withLocation { navigator.choose(place) } },
-                    onSend = ::send,
-                )
+                var settingsOpen by showSettings
+                if (settingsOpen) {
+                    val values by navigator.settings.values.collectAsStateWithLifecycle()
+                    BackHandler { settingsOpen = false }
+                    SettingsScreen(values, BuildConfig.VERSION_NAME, navigator.settings::update) { settingsOpen = false }
+                } else {
+                    val nav by navigator.state.collectAsStateWithLifecycle()
+                    val search by navigator.search.collectAsStateWithLifecycle()
+                    val watch by navigator.watch.state.collectAsStateWithLifecycle()
+                    val here by navigator.here.collectAsStateWithLifecycle()
+                    MainScreen(MainUi(nav, search, watch, here), actions) { model, padding ->
+                        RouteMap(model, padding, Modifier.fillMaxSize())
+                    }
+                }
             }
         }
     }
@@ -54,11 +101,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         navigator.watch.refresh()
+        navigator.refreshHere()
     }
 
-    private fun handle(intent: Intent?) {
+    /** Starts on a shared place or a geo: link; false when the intent has none. */
+    private fun handle(intent: Intent?): Boolean {
         val text = when (intent?.action) {
-            // Google Maps shares formatted text, which getStringExtra drops.
             Intent.ACTION_SEND -> SharedText.fromShare(
                 intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
                 intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT),
@@ -66,8 +114,10 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> intent.dataString
             else -> null
         }
-        if (text.isNullOrBlank()) return
+        if (text.isNullOrBlank()) return false
+        showSettings.value = false
         withLocation { navigator.find(text, pickFirst = true) }
+        return true
     }
 
     private fun withLocation(action: () -> Unit) {
@@ -81,7 +131,7 @@ class MainActivity : ComponentActivity() {
 
     /** The ongoing notification needs permission; navigation works without it. */
     private fun send() {
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             navigator.sendToWatch()
         } else {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)

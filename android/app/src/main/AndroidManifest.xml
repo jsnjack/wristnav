@@ -12,7 +12,7 @@
          permissions; this one is granted at install and used for nothing else. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
-    <!-- Backup is off so the Mapbox token and OpenRouteService key stay on the phone. -->
+    <!-- Backup is off: nothing in the app is worth restoring on another phone. -->
     <application
         android:name=".WristnavApplication"
         android:allowBackup="false"

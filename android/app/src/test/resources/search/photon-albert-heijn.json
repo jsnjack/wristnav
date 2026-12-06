@@ -1,0 +1,221 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 963498491,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "17",
+                "name": "Albert Heijn",
+                "street": "Utrechtsestraat",
+                "locality": "Grachtengordel",
+                "district": "Centrum",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1017 VH",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.8978876,
+                    52.365416
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 34044767,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "18",
+                "name": "Albert Heijn",
+                "street": "Nieuwmarkt",
+                "locality": "Chinatown",
+                "district": "Centrum",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1012 CR",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.8997302,
+                    52.3726884
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 1611202691,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "21",
+                "name": "Albert Heijn",
+                "street": "Jodenbreestraat",
+                "locality": "Uilenburg",
+                "district": "Centrum",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1011 NH",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.9036621,
+                    52.3688459
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 4396190563,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "81",
+                "name": "Albert Heijn",
+                "street": "Frederik Hendrikstraat",
+                "locality": "Frederik Hendrikbuurt",
+                "district": "West",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1052 HM",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.8736025,
+                    52.3755253
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 2507164270,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "101",
+                "name": "Albert Heijn",
+                "street": "Stadhouderskade",
+                "locality": "Oude Pijp",
+                "district": "Zuid",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1073 AW",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.8970931,
+                    52.3573335
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 2505907140,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "53",
+                "name": "Albert Heijn",
+                "street": "Eerste Jan Steenstraat",
+                "locality": "Oude Pijp",
+                "district": "Zuid",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1072 NB",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.8899042,
+                    52.3540448
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 2190003045,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "44",
+                "name": "Albert Heijn",
+                "street": "Van Limburg Stirumstraat",
+                "locality": "Staatsliedenbuurt",
+                "district": "West",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1051 BC",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.8760256,
+                    52.3836237
+                ]
+            }
+        },
+        {
+            "type": "Feature",
+            "properties": {
+                "osm_type": "N",
+                "osm_id": 1854316172,
+                "osm_key": "shop",
+                "osm_value": "supermarket",
+                "type": "house",
+                "housenumber": "141k",
+                "name": "Albert Heijn",
+                "street": "Sarphatistraat",
+                "locality": "Weesperbuurt",
+                "district": "Centrum",
+                "city": "Amsterdam",
+                "state": "Noord-Holland",
+                "country": "Nederland",
+                "postcode": "1018 GD",
+                "countrycode": "NL"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    4.9122853,
+                    52.3622526
+                ]
+            }
+        }
+    ]
+}

@@ -1,0 +1,243 @@
+package io.github.jsnjack.wristnav.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.createBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.jsnjack.wristnav.geo.LatLon
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+
+/** What the map shows: the route, the destination and the walker. */
+data class MapModel(
+    val route: List<LatLon>? = null,
+    val destination: LatLon? = null,
+    val here: LatLon? = null,
+)
+
+/**
+ * The OpenStreetMap street map from OpenFreeMap (free, no key) through
+ * MapLibre, with the route on it. [padding] is the part of the map that the
+ * search bar and the sheet cover, so the route is fitted into the rest.
+ */
+@Composable
+fun RouteMap(model: MapModel, padding: PaddingValues, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val density = LocalDensity.current
+    val mapView = remember {
+        // MapLibre needs its one instance before the first map view; later calls return it.
+        MapLibre.getInstance(context.applicationContext)
+        MapView(context).apply { onCreate(null) }
+    }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var style by remember { mutableStateOf<Style?>(null) }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, mapView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onPause()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) mapView.onStop()
+            mapView.onDestroy()
+        }
+    }
+
+    LaunchedEffect(mapView, dark) {
+        mapView.getMapAsync { m ->
+            map = m
+            m.uiSettings.isCompassEnabled = false
+            m.uiSettings.isRotateGesturesEnabled = false
+            m.uiSettings.isTiltGesturesEnabled = false
+            m.uiSettings.isLogoEnabled = false
+            m.cameraPosition = CameraPosition.Builder().target(LatLng(30.0, 10.0)).zoom(1.5).build()
+            m.setStyle(Style.Builder().fromUri(if (dark) STYLE_DARK else STYLE_LIGHT)) { loaded ->
+                addLayers(loaded)
+                style = loaded
+            }
+        }
+    }
+
+    val insets = with(density) {
+        intArrayOf(
+            padding.calculateLeftPadding(LayoutDirection.Ltr).roundToPx(),
+            padding.calculateTopPadding().roundToPx(),
+            padding.calculateRightPadding(LayoutDirection.Ltr).roundToPx(),
+            padding.calculateBottomPadding().roundToPx(),
+        )
+    }
+    val margin = with(density) { MARGIN_DP.dp().roundToPx() }
+    // The pin stands above its point, so the top needs room for it.
+    val pin = with(density) { PIN_DP.dp().roundToPx() }
+
+    LaunchedEffect(style, model) {
+        val loaded = style ?: return@LaunchedEffect
+        val line = model.route?.takeIf { it.size >= 2 }?.let { Feature.fromGeometry(LineString.fromLngLats(it.map(::point))) }
+        loaded.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(line)))
+        loaded.getSourceAs<GeoJsonSource>(DESTINATION)?.setGeoJson(model.destination.toFeatures())
+        loaded.getSourceAs<GeoJsonSource>(HERE)?.setGeoJson(model.here.toFeatures())
+    }
+
+    // Moves the camera only when what it should show changes, not on every redraw.
+    val cameraKey = Triple(model.route?.size to model.route?.firstOrNull(), model.destination, model.here?.takeIf { model.route == null && model.destination == null })
+    LaunchedEffect(map, cameraKey, insets.toList()) {
+        val m = map ?: return@LaunchedEffect
+        m.uiSettings.setAttributionMargins(insets[0] + margin, 0, 0, insets[3] + margin)
+        val focus = (model.route.orEmpty() + listOfNotNull(model.destination, model.here.takeIf { model.route != null }))
+        when {
+            focus.size >= 2 -> {
+                val bounds = LatLngBounds.Builder().apply { focus.forEach { include(LatLng(it.lat, it.lon)) } }.build()
+                m.animateCamera(
+                    CameraUpdateFactory.newLatLngBounds(
+                        bounds, insets[0] + margin, insets[1] + margin + pin, insets[2] + margin, insets[3] + margin,
+                    ),
+                    CAMERA_MS,
+                )
+            }
+            model.destination != null || model.here != null -> {
+                val target = model.destination ?: model.here!!
+                m.setPadding(insets[0], insets[1], insets[2], insets[3])
+                m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(target.lat, target.lon), PLACE_ZOOM), CAMERA_MS)
+            }
+        }
+    }
+
+    AndroidView(factory = { mapView }, modifier = modifier)
+}
+
+private fun addLayers(style: Style) {
+    style.addSource(GeoJsonSource(ROUTE))
+    style.addSource(GeoJsonSource(DESTINATION))
+    style.addSource(GeoJsonSource(HERE))
+    style.addImage(PIN, pinBitmap())
+    // The route goes under the street names, so they stay readable.
+    val labels = style.layers.firstOrNull { it is SymbolLayer }?.id
+    val casing = LineLayer("$ROUTE-casing", ROUTE).withProperties(
+        PropertyFactory.lineColor(Color.White.toArgb()),
+        PropertyFactory.lineWidth(10f),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+    )
+    val line = LineLayer(ROUTE, ROUTE).withProperties(
+        PropertyFactory.lineColor(RouteColor.toArgb()),
+        PropertyFactory.lineWidth(6f),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+    )
+    if (labels != null) {
+        style.addLayerBelow(casing, labels)
+        style.addLayerBelow(line, labels)
+    } else {
+        style.addLayer(casing)
+        style.addLayer(line)
+    }
+    style.addLayer(
+        CircleLayer(HERE, HERE).withProperties(
+            PropertyFactory.circleRadius(8f),
+            PropertyFactory.circleColor(HereColor.toArgb()),
+            PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+            PropertyFactory.circleStrokeWidth(3f),
+        ),
+    )
+    style.addLayer(
+        SymbolLayer(DESTINATION, DESTINATION).withProperties(
+            PropertyFactory.iconImage(PIN),
+            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        ),
+    )
+}
+
+/** A map pin in the route's magenta with a white dot, drawn once. */
+private fun pinBitmap(): Bitmap {
+    val width = 64
+    val height = 84
+    val bitmap = createBitmap(width, height)
+    val canvas = Canvas(bitmap)
+    val r = width / 2f - 4f
+    val cx = width / 2f
+    val cy = r + 4f
+    val pin = Path().apply {
+        addCircle(cx, cy, r, Path.Direction.CW)
+        moveTo(cx - r * 0.62f, cy + r * 0.78f)
+        lineTo(cx, height - 2f)
+        lineTo(cx + r * 0.62f, cy + r * 0.78f)
+        close()
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = android.graphics.Color.WHITE
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 6f
+    canvas.drawPath(pin, paint)
+    paint.style = Paint.Style.FILL
+    paint.color = RouteColor.toArgb()
+    canvas.drawPath(pin, paint)
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(cx, cy, r * 0.38f, paint)
+    return bitmap
+}
+
+private fun point(p: LatLon): Point = Point.fromLngLat(p.lon, p.lat)
+
+private fun LatLon?.toFeatures(): FeatureCollection =
+    FeatureCollection.fromFeatures(listOfNotNull(this?.let { Feature.fromGeometry(point(it)) }))
+
+private fun Int.dp() = androidx.compose.ui.unit.Dp(toFloat())
+
+private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty"
+private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
+private const val ROUTE = "route"
+private const val DESTINATION = "destination"
+private const val HERE = "here"
+private const val PIN = "pin"
+private const val MARGIN_DP = 24
+private const val PIN_DP = 36
+private const val PLACE_ZOOM = 15.0
+private const val CAMERA_MS = 600

@@ -34,7 +34,7 @@ enum class Phase { IDLE, PLANNING, PREVIEW, NAVIGATING, ARRIVED }
 enum class StreetsStatus { NONE, LOADING, READY, FAILED }
 
 /** What went wrong, for the UI to explain. */
-enum class Problem { NO_KEYS, NO_NETWORK, NO_ROUTE, KEY_REJECTED, LIMIT_REACHED, SERVICE_DOWN, TOO_FAR, REROUTE_FAILED }
+enum class Problem { NO_NETWORK, NO_ROUTE, LIMIT_REACHED, SERVICE_DOWN, TOO_FAR, REROUTE_FAILED }
 
 data class NavState(
     val phase: Phase = Phase.IDLE,
@@ -261,10 +261,9 @@ class NavigationSession(
     }
 
     private fun problemFor(e: RouteException): Problem = when (e.reason) {
-        RouteException.Reason.NO_KEY -> Problem.NO_KEYS
         RouteException.Reason.NETWORK -> Problem.NO_NETWORK
         RouteException.Reason.NO_ROUTE -> Problem.NO_ROUTE
-        RouteException.Reason.KEY_REJECTED -> Problem.KEY_REJECTED
+        RouteException.Reason.TOO_FAR -> Problem.TOO_FAR
         RouteException.Reason.LIMIT_REACHED -> Problem.LIMIT_REACHED
         RouteException.Reason.SERVICE_DOWN -> Problem.SERVICE_DOWN
     }

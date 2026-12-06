@@ -261,11 +261,11 @@ class NavigationSessionTest {
     }
 
     @Test
-    fun aPlanWithoutKeysSaysSo() = test { scope ->
-        val h = Harness(FakeRouter(RouteException(RouteException.Reason.NO_KEY, "none")), scope = scope)
+    fun aPlaceTooFarToWalkSaysSo() = test { scope ->
+        val h = Harness(FakeRouter(RouteException(RouteException.Reason.TOO_FAR, "too far")), scope = scope)
         assertTrue(!h.session.plan(start, place))
         assertEquals(Phase.IDLE, h.state.phase)
-        assertEquals(Problem.NO_KEYS, h.state.problem)
+        assertEquals(Problem.TOO_FAR, h.state.problem)
     }
 
     @Test

@@ -23,7 +23,7 @@ class ProtocolTest {
     /** North 200 m and east 200 m, with a point every metre. */
     private fun denseRoute(): WalkRoute {
         val points = (0..200).map { at(0.0, it.toDouble()) } + (1..200).map { at(it.toDouble(), 200.0) }
-        return WalkRoute(points, listOf(Turn(200, TurnCode.RIGHT, "Lindenstraat"), Turn(400, TurnCode.ARRIVE, "")), 400.0, 290.0, Provider.MAPBOX)
+        return WalkRoute(points, listOf(Turn(200, TurnCode.RIGHT, "Lindenstraat"), Turn(400, TurnCode.ARRIVE, "")), 400.0, 290.0, Provider.VALHALLA)
     }
 
     @Test
@@ -36,7 +36,7 @@ class ProtocolTest {
     @Test
     fun aWigglyRouteIsThinnedToWhatTheWatchHandles() {
         val points = (0 until 5000).map { at(if (it % 2 == 0) 0.0 else 4.0, it * 2.0) }
-        val route = WalkRoute(points, listOf(Turn(4999, TurnCode.ARRIVE, "")), 10_000.0, 7000.0, Provider.MAPBOX)
+        val route = WalkRoute(points, listOf(Turn(4999, TurnCode.ARRIVE, "")), 10_000.0, 7000.0, Provider.VALHALLA)
         val watchRoute = Protocol.watchRoute(route, GRID)
         assertTrue("${watchRoute.points.size}", watchRoute.points.size <= Protocol.MAX_ROUTE_POINTS)
         assertEquals(watchRoute.points.size - 1, watchRoute.turns.single().index)
@@ -44,7 +44,7 @@ class ProtocolTest {
 
     @Test
     fun aRouteBeyondTheWatchGridIsRefused() {
-        val route = WalkRoute(listOf(at(0.0, 0.0), at(0.0, 40_000.0)), emptyList(), 40_000.0, 1.0, Provider.MAPBOX)
+        val route = WalkRoute(listOf(at(0.0, 0.0), at(0.0, 40_000.0)), emptyList(), 40_000.0, 1.0, Provider.VALHALLA)
         assertThrows(TooFarException::class.java) { Protocol.watchRoute(route, GRID) }
     }
 

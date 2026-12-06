@@ -8,12 +8,14 @@
 ## Overview
 
 Wristnav is walking navigation for a Garmin Forerunner 255. The Android app
-plans a walking route (Mapbox, with OpenRouteService as automatic fallback),
-downloads the streets around it from OpenStreetMap (Overpass), and sends both
+plans a walking route (Valhalla, with OSRM as automatic fallback), downloads
+the streets around it from OpenStreetMap (Overpass), and sends both
 to the Connect IQ watch app. The watch draws a heading-up street view with the
 route, buzzes before each turn, notices when the walker leaves the route, and
 asks the phone for a new route. The usual start is two taps: Share on a place
-in Google Maps, then Send to watch.
+in Google Maps, then Send to watch. Every service is free and keyless
+(FOSSGIS Valhalla and OSRM, Photon, OpenFreeMap, Overpass): never add one
+that needs an account or an API key.
 
 The watch guides on its own: it matches GPS fixes to the route, times the
 alerts and records the walk. The phone is needed only to deliver routes and to
@@ -43,13 +45,14 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
 android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
-    route/                 Router, MapboxRouter, OpenRouteServiceRouter, FallbackRouter
+    route/                 Router, ValhallaRouter, OsrmRouter, FallbackRouter
+    search/Photon.kt       place suggestions and search (Photon)
     streets/               Overpass client and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     nav/                   NavigationSession: plan, send, hello, reroute, street retries
     net/                   Http interface and the HttpURLConnection implementation
-    ui/                    Compose screens and theme
+    ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings
     Navigator.kt           wires session, watch link, location, search; one per process
     WatchLink.kt           Connect IQ SDK: device status, send queue with retries
     NavigationService.kt   connectedDevice foreground service and its notification
@@ -67,6 +70,7 @@ make android-check  # debug APK + JVM tests + Android lint
 make build          # bin/wristnav.prg, bin/wristnav-demo.prg and bin/wristnav.apk
 make test           # watch unit tests in the headless simulator, then Android JVM tests
 make screenshots    # demo walk in the headless simulator -> bin/shots
+make phone-screenshots  # phone screens via Robolectric/Roborazzi -> bin/phone-shots
 make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav
@@ -122,8 +126,8 @@ and the APK to the install page (`make publish-apk` retries that step).
 - **Build variants by annotation.** `monkey.jungle` excludes `(:demo)` code,
   `demo.jungle` excludes `(:live)` code, and `(:test)` code exists only in
   unit-test builds. `(:release)` and `(:debug)` are monkeyc's own; do not use them.
-- **No positions or keys in logs** on either side. The Mapbox token and the
-  OpenRouteService key live in app-private preferences, excluded from backup.
+- **No positions in logs** on either side. Photon gets the position rounded
+  to two decimals (about 1 km), never the exact one.
 
 ---
 
@@ -143,9 +147,16 @@ and the APK to the install page (`make publish-apk` retries that step).
   `lat0`/`lon0` values for one walk.
 - Busy Overpass servers answer HTTP 200 with an HTML error page, or JSON with a
   `remark`. `Overpass.parse` rejects both; never treat a 200 as success.
-- Mapbox steps are joined end to end to form the route, so every maneuver sits
-  exactly on a route point. Do not switch to the overview geometry without
-  re-deriving the turn indices.
+- OSRM steps are joined end to end to form the route, so every maneuver sits
+  exactly on a route point; do not switch to the overview geometry. OSRM also
+  snaps an unreachable point to the nearest path however far away (1,353 km
+  seen), so `Osrm.parse` rejects a waypoint more than 1 km from its point.
+- MapLibre's renderer is a native library: it does not load under Robolectric,
+  so `MapLibre.getInstance` runs inside `RouteMap` (never in `Application`),
+  and the screenshot tests pass a stand-in map. R8 keeps `org.maplibre.**`.
+- Read shares with `getCharSequenceExtra`: Google Maps sends formatted text,
+  for which `getStringExtra` returns null. Short links need a desktop browser
+  User-Agent, or Google redirects to `intent://` and the Play Store.
 - A street record holds at most 255 points (one count byte); `StreetEncoder`
   splits longer streets.
 - Monkey C `as` casts are compile-time only. Values from phone messages are
@@ -158,10 +169,10 @@ and the APK to the install page (`make publish-apk` retries that step).
 | Read this | Before working on |
 |-----------|-------------------|
 | [docs/protocol.md](docs/protocol.md) | any message between phone and watch, ids, chunking, the grid |
-| [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session on the phone |
-| [docs/routing.md](docs/routing.md) | Mapbox and OpenRouteService, turn mapping, allowances, errors |
+| [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session and screen on the phone |
+| [docs/routing.md](docs/routing.md) | Valhalla and OSRM, turn mapping, snapping, errors |
 | [docs/streets.md](docs/streets.md) | Overpass queries and servers, clipping, the street size budget |
-| [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, place search |
+| [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, Photon search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch unit tests, the demo walk, screenshots |
 | [docs/prototypes.html](docs/prototypes.html) | the approved screens and decisions |
-| [README.md](README.md) | setup, API keys, installing on the phone and watch, releases |
+| [README.md](README.md) | setup, services and privacy, installing on the phone and watch, releases |

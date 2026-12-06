@@ -15,7 +15,7 @@ enum class TurnCode(val code: Int) {
     ARRIVE(8);
 
     companion object {
-        /** Maps an OSRM/Mapbox maneuver modifier; null when there is none. */
+        /** Maps an OSRM maneuver modifier; null when there is none. */
         fun fromModifier(modifier: String?): TurnCode? = when (modifier) {
             "uturn" -> U_TURN
             "sharp right" -> SHARP_RIGHT
@@ -27,13 +27,30 @@ enum class TurnCode(val code: Int) {
             "sharp left" -> SHARP_LEFT
             else -> null
         }
+
+        /**
+         * The turn for a change of heading of [degrees] (positive is to the
+         * right); null when the walker goes on straight.
+         */
+        fun fromAngle(degrees: Double): TurnCode? {
+            val d = ((degrees % 360) + 540) % 360 - 180
+            val size = kotlin.math.abs(d)
+            return when {
+                size < 25 -> null
+                size < 60 -> if (d > 0) SLIGHT_RIGHT else SLIGHT_LEFT
+                size < 135 -> if (d > 0) RIGHT else LEFT
+                size < 170 -> if (d > 0) SHARP_RIGHT else SHARP_LEFT
+                else -> U_TURN
+            }
+        }
     }
 }
 
 /** An instruction at route point [index], leading into the street [name]. */
 data class Turn(val index: Int, val code: TurnCode, val name: String)
 
-enum class Provider { MAPBOX, OPENROUTESERVICE }
+/** The free routing services (docs/routing.md); neither needs a key. */
+enum class Provider { VALHALLA, OSRM }
 
 /** A walking route: its points, the turns along them, and the provider's totals. */
 data class WalkRoute(
@@ -57,12 +74,11 @@ data class WalkRoute(
 /** Why a route could not be found. */
 class RouteException(val reason: Reason, message: String, cause: Throwable? = null) : Exception(message, cause) {
     enum class Reason {
-        /** The provider has no key or token in the settings. */
-        NO_KEY,
         NETWORK,
         NO_ROUTE,
-        /** The provider refused the key or token. */
-        KEY_REJECTED,
+        /** Farther than the service routes on foot. */
+        TOO_FAR,
+        /** The service asks to slow down (HTTP 429). */
         LIMIT_REACHED,
         SERVICE_DOWN,
     }
@@ -74,9 +90,9 @@ fun interface Router {
 }
 
 /**
- * Tries [primary] and uses [fallback] when it fails for any reason, so a
- * Mapbox outage, an exhausted allowance or a missing token still gives a route.
- * When both fail, the error that says more to the user wins.
+ * Tries [primary] and uses [fallback] when it fails for any reason, so an
+ * outage or a busy server still gives a route. When both fail, the primary's
+ * "no route" or "too far" wins, because it is about the walk, not the service.
  */
 class FallbackRouter(private val primary: Router, private val fallback: Router) : Router {
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
@@ -88,10 +104,8 @@ class FallbackRouter(private val primary: Router, private val fallback: Router) 
         try {
             return fallback.route(from, to, bearing)
         } catch (second: RouteException) {
-            throw when {
-                first.reason == RouteException.Reason.NO_KEY -> second
-                second.reason == RouteException.Reason.NO_KEY -> first
-                first.reason == RouteException.Reason.NO_ROUTE -> first
+            throw when (first.reason) {
+                RouteException.Reason.NO_ROUTE, RouteException.Reason.TOO_FAR -> first
                 else -> second
             }
         }
@@ -101,7 +115,7 @@ class FallbackRouter(private val primary: Router, private val fallback: Router) 
 /** Maps an HTTP status from a routing service to a failure, or null for 2xx. */
 internal fun failureFor(code: Int, service: String): RouteException? = when {
     code in 200..299 -> null
-    code == 401 || code == 403 -> RouteException(RouteException.Reason.KEY_REJECTED, "$service refused the key ($code)")
+    code == 401 || code == 403 -> RouteException(RouteException.Reason.SERVICE_DOWN, "$service refused the request ($code)")
     code == 429 -> RouteException(RouteException.Reason.LIMIT_REACHED, "$service rate limit ($code)")
     code >= 500 -> RouteException(RouteException.Reason.SERVICE_DOWN, "$service failed ($code)")
     else -> null

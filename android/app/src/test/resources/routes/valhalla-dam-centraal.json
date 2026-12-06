@@ -1,0 +1,171 @@
+{
+ "trip": {
+  "legs": [
+   {
+    "maneuvers": [
+     {
+      "type": 1,
+      "instruction": "Walk south on the walkway.",
+      "begin_shape_index": 0,
+      "end_shape_index": 1,
+      "length": 0.032,
+      "time": 22.595,
+      "bearing_after": 159
+     },
+     {
+      "type": 14,
+      "instruction": "Make a sharp left onto Dam.",
+      "street_names": [
+       "Dam"
+      ],
+      "begin_shape_index": 1,
+      "end_shape_index": 23,
+      "length": 0.604,
+      "time": 427.863,
+      "bearing_before": 159,
+      "bearing_after": 5
+     },
+     {
+      "type": 15,
+      "instruction": "Turn left onto the walkway.",
+      "begin_shape_index": 23,
+      "end_shape_index": 26,
+      "length": 0.009,
+      "time": 6.352,
+      "bearing_before": 40,
+      "bearing_after": 348
+     },
+     {
+      "type": 10,
+      "instruction": "Turn right onto the walkway.",
+      "begin_shape_index": 26,
+      "end_shape_index": 56,
+      "length": 0.146,
+      "time": 106.08,
+      "bearing_before": 348,
+      "bearing_after": 48
+     },
+     {
+      "type": 24,
+      "instruction": "Keep left to take the walkway.",
+      "begin_shape_index": 56,
+      "end_shape_index": 60,
+      "length": 0.057,
+      "time": 46.164,
+      "bearing_before": 63,
+      "bearing_after": 30
+     },
+     {
+      "type": 15,
+      "instruction": "Turn left onto the walkway.",
+      "begin_shape_index": 60,
+      "end_shape_index": 62,
+      "length": 0.036,
+      "time": 27.529,
+      "bearing_before": 30,
+      "bearing_after": 301
+     },
+     {
+      "type": 10,
+      "instruction": "Turn right onto IJ-passage.",
+      "street_names": [
+       "IJ-passage"
+      ],
+      "begin_shape_index": 62,
+      "end_shape_index": 63,
+      "length": 0.004,
+      "time": 2.823,
+      "bearing_before": 301,
+      "bearing_after": 32
+     },
+     {
+      "type": 22,
+      "instruction": "Keep straight to stay on IJ-passage.",
+      "street_names": [
+       "IJ-passage"
+      ],
+      "begin_shape_index": 63,
+      "end_shape_index": 64,
+      "length": 0.005,
+      "time": 3.529,
+      "bearing_before": 32,
+      "bearing_after": 32
+     },
+     {
+      "type": 39,
+      "instruction": "Take the elevator to Level -1.",
+      "street_names": [
+       "IJ-passage"
+      ],
+      "begin_shape_index": 64,
+      "end_shape_index": 72,
+      "length": 0.056,
+      "time": 39.529,
+      "bearing_before": 32,
+      "bearing_after": 31
+     },
+     {
+      "type": 10,
+      "instruction": "Turn right onto the walkway.",
+      "begin_shape_index": 72,
+      "end_shape_index": 73,
+      "length": 0.018,
+      "time": 14.099,
+      "bearing_before": 31,
+      "bearing_after": 121
+     },
+     {
+      "type": 4,
+      "instruction": "You have arrived at your destination.",
+      "begin_shape_index": 73,
+      "end_shape_index": 73,
+      "length": 0.0,
+      "time": 0.0,
+      "bearing_before": 121
+     }
+    ],
+    "summary": {
+     "level_changes": [
+      [
+       60,
+       0.0
+      ],
+      [
+       64,
+       -1.0
+      ]
+     ],
+     "has_time_restrictions": false,
+     "has_toll": false,
+     "has_highway": false,
+     "has_ferry": false,
+     "min_lat": 52.372791,
+     "min_lon": 4.892614,
+     "max_lat": 52.37918,
+     "max_lon": 4.900296,
+     "time": 696.567,
+     "length": 0.969,
+     "cost": 737.481
+    },
+    "shape": "ycr{bBk{riHjP}Ig@EaX{Ly@q@GEGEo@k@mH}Ky@oAiIyOqQmWwIuLyQ{VmM_QkWs]q_@yh@mLwPuAoBuX{c@uVu]qDeF{McScKmO_@Wg@BoAhASc@MYaAcBM[]{@CMOa@Ws@GQUm@Oa@Qk@KWo@cAYc@IQ[e@g@}@k@cAs@}@YU]]yBmBiEgHEEsJoOkAkBo@aAqGaNuCcNqI_IeBcBsBoBwHiHuGvVu@rCy@{@eAgAQSqBmBc@c@oDkDwBuBgDeDeDaDaA_AfDiM"
+   }
+  ],
+  "summary": {
+   "has_time_restrictions": false,
+   "has_toll": false,
+   "has_highway": false,
+   "has_ferry": false,
+   "min_lat": 52.372791,
+   "min_lon": 4.892614,
+   "max_lat": 52.37918,
+   "max_lon": 4.900296,
+   "time": 696.567,
+   "length": 0.969,
+   "cost": 737.481
+  },
+  "status_message": "Found route between points",
+  "status": 0,
+  "units": "kilometers",
+  "language": "en-US"
+ }
+}

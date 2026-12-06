@@ -1,3 +1,6 @@
+// make screenshots passes -Pscreenshots=DIR: the screenshot tests then run alone and write there.
+val screenshotDir = (findProperty("screenshots") as String?)?.takeIf { it.isNotBlank() }
+
 plugins {
     id("com.android.application")
     kotlin("plugin.compose")
@@ -22,6 +25,8 @@ android {
         val (major, minor, patch) = appVersion.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
         versionCode = maxOf(1, major * 1_000_000 + minor * 1_000 + patch)
         versionName = appVersion
+        // MapLibre's native map renderer is 8 MB per ABI; the app is for arm64 phones.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildTypes {
@@ -44,20 +49,51 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric renders the screenshot tests with the app's resources.
+            isIncludeAndroidResources = true
+            all { test ->
+                if (screenshotDir == null) {
+                    test.exclude("io/github/jsnjack/wristnav/screenshots/**")
+                } else {
+                    test.filter.includeTestsMatching("io.github.jsnjack.wristnav.screenshots.*")
+                    test.systemProperty("wristnav.screenshots", screenshotDir)
+                    test.systemProperty("roborazzi.test.record", "true")
+                    // Render every time, also when the PNGs were deleted.
+                    test.outputs.upToDateWhen { false }
+                }
+            }
+        }
+    }
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     // Garmin's companion SDK: talks to the watch app through Garmin Connect.
     implementation("com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar")
-    // Mapbox, OpenRouteService and Overpass responses.
+    // The street map: OpenFreeMap's vector tiles drawn with MapLibre (no key).
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
+    // Valhalla, OSRM, Photon and Overpass responses.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
+    // The screenshot tests (make screenshots) render Compose on the JVM.
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    // The empty activity the compose test rule hosts its content in; Robolectric
+    // reads it from the debug manifest. Release builds do not include it.
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
 }
