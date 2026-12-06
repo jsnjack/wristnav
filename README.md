@@ -122,7 +122,7 @@ OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 | Walking routes | Valhalla, run by FOSSGIS for openstreetmap.org; OSRM from the same servers when Valhalla fails |
 | Search and suggestions | Photon by komoot; Android's geocoder when Photon cannot be reached |
 | The map on the phone | OpenFreeMap |
-| Streets for the watch | the public Overpass API |
+| Streets for the watch | OpenFreeMap, the same tiles as the map |
 
 They ask for fair use, which two walks a day with a few reroutes are by a
 wide margin. [docs/routing.md](docs/routing.md),
@@ -132,7 +132,8 @@ describe them and their failures.
 Privacy: the start, the destination and the walker's position at a reroute go
 to the routing servers; what you type in the search bar goes to Photon with
 your position rounded to about 1 km; the map tiles you look at come from
-OpenFreeMap; the route line goes to the Overpass server. Nothing else leaves
+OpenFreeMap, and so do the tiles around the route for the watch's streets.
+Nothing else leaves
 the phone, and neither app logs positions.
 
 ## Building
@@ -217,7 +218,7 @@ commit.
 | [docs/protocol.md](docs/protocol.md) | the messages between phone and watch |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens, the session on the phone |
 | [docs/routing.md](docs/routing.md) | Valhalla, OSRM, errors and fallback |
-| [docs/streets.md](docs/streets.md) | Overpass, the street encoding and its size limit |
+| [docs/streets.md](docs/streets.md) | the street tiles, the street encoding and its size limit |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map links, search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch tests, the demo walk |
 

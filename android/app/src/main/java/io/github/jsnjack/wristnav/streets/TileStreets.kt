@@ -1,0 +1,399 @@
+package io.github.jsnjack.wristnav.streets
+
+import io.github.jsnjack.wristnav.geo.Geometry
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.net.Http
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
+import java.util.zip.GZIPInputStream
+import kotlin.math.PI
+import kotlin.math.atan
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.sinh
+import kotlin.math.tan
+
+/**
+ * Streets from OpenFreeMap's vector tiles, the tiles the phone's map draws
+ * (docs/streets.md): the street lines of every zoom-14 tile within the
+ * corridor around the route. A CDN serves them in a fraction of a second.
+ */
+class TileStreets(private val http: Http, private val tileJson: String = Tiles.TILE_JSON) : StreetSource {
+    override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): List<Way> {
+        val template = template()
+        val tiles = Tiles.along(line, radiusMetres + Tiles.MARGIN_METRES).take(Tiles.MAX_TILES)
+        return coroutineScope {
+            val gate = Semaphore(PARALLEL)
+            tiles.map { tile -> async { gate.withPermit { download(template, tile) } } }.awaitAll().flatten()
+        }
+    }
+
+    /** The tile URL, which names the current weekly build of the tiles. */
+    private suspend fun template(): String {
+        val response = try {
+            http.get(tileJson)
+        } catch (e: IOException) {
+            throw StreetsException("the tile server is unreachable", e)
+        }
+        if (response.code != 200) throw StreetsException("the tile server answered ${response.code}")
+        return Tiles.template(response.body) ?: throw StreetsException("the tile server sent no tile URL")
+    }
+
+    private suspend fun download(template: String, tile: Tile): List<Way> {
+        val response = try {
+            http.getBytes(tile.url(template))
+        } catch (e: IOException) {
+            throw StreetsException("tile $tile failed", e)
+        }
+        // Empty tiles come as a tiny tile with 200; tolerate servers that say so with 204 or 404.
+        if (response.code == 204 || response.code == 404) return emptyList()
+        if (response.code != 200) throw StreetsException("tile $tile answered ${response.code}")
+        return withContext(Dispatchers.Default) { VectorTile.streets(response.body, tile) }
+    }
+
+    private companion object {
+        const val PARALLEL = 4
+    }
+}
+
+/** A map tile in the usual web numbering. */
+data class Tile(val x: Int, val y: Int, val z: Int = Tiles.ZOOM) {
+    fun url(template: String) = template.replace("{z}", "$z").replace("{x}", "$x").replace("{y}", "$y")
+
+    /** The position of a point in tile units, [extent] to a side, measured from the top-left corner. */
+    fun toLatLon(px: Double, py: Double, extent: Int): LatLon {
+        val n = (1 shl z).toDouble()
+        val lon = (x + px / extent) / n * 360.0 - 180.0
+        val lat = Math.toDegrees(atan(sinh(PI * (1 - 2 * (y + py / extent) / n))))
+        return LatLon(lat, lon)
+    }
+
+    override fun toString() = "$z/$x/$y"
+}
+
+object Tiles {
+    /** OpenFreeMap's TileJSON, which lists the URL of the current tiles. */
+    const val TILE_JSON = "https://tiles.openfreemap.org/planet"
+
+    /** The highest zoom of the tiles, and the only one that has footpaths. */
+    const val ZOOM = 14
+
+    /** A 32 km walk crosses about 30 tiles; more would only cost data, since the watch's street budget is full long before. */
+    const val MAX_TILES = 64
+
+    /** Added to the street radius: the encoder keeps streets up to radius + 40 m from the route. */
+    const val MARGIN_METRES = 50
+
+    /** Distance between the route samples whose surroundings are looked up; well below a tile's 1–2 km. */
+    private const val STEP_METRES = 100.0
+
+    fun template(tileJson: String): String? = try {
+        Json.parseToJsonElement(tileJson).jsonObject["tiles"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.contains("{z}") && it.contains("{x}") && it.contains("{y}") }
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+
+    fun of(p: LatLon, z: Int = ZOOM): Tile {
+        val n = 1 shl z
+        val lat = Math.toRadians(p.lat.coerceIn(-85.0, 85.0))
+        val x = floor((p.lon + 180.0) / 360.0 * n).toInt()
+        val y = floor((1 - ln(tan(lat) + 1 / cos(lat)) / PI) / 2 * n).toInt()
+        return Tile(x.coerceIn(0, n - 1), y.coerceIn(0, n - 1), z)
+    }
+
+    /** The tiles within [metres] of the line, in the order the line reaches them. */
+    fun along(line: List<LatLon>, metres: Int): List<Tile> {
+        val tiles = LinkedHashSet<Tile>()
+        for (p in samples(line)) {
+            val dLat = metres / METRES_PER_DEGREE
+            val dLon = dLat / cos(Math.toRadians(p.lat))
+            val topLeft = of(LatLon(p.lat + dLat, p.lon - dLon))
+            val bottomRight = of(LatLon(p.lat - dLat, p.lon + dLon))
+            for (x in topLeft.x..bottomRight.x) {
+                for (y in topLeft.y..bottomRight.y) tiles.add(Tile(x, y))
+            }
+        }
+        return tiles.toList()
+    }
+
+    /** The line's points, with extra points on long segments so that no tile in between is skipped. */
+    private fun samples(line: List<LatLon>): List<LatLon> {
+        if (line.size < 2) return line
+        val out = ArrayList<LatLon>()
+        line.zipWithNext { a, b ->
+            val parts = maxOf(1, ceil(Geometry.metres(a, b) / STEP_METRES).toInt())
+            for (i in 0 until parts) {
+                val t = i.toDouble() / parts
+                out.add(LatLon(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t))
+            }
+        }
+        out.add(line.last())
+        return out
+    }
+
+    private const val METRES_PER_DEGREE = 111_195.08
+}
+
+/**
+ * Reads the streets from a Mapbox Vector Tile (protobuf, specification 2.1):
+ * the lines of its `transportation` layer, in the OpenMapTiles schema.
+ */
+object VectorTile {
+    private const val LAYER = "transportation"
+
+    /** Returns the streets and paths a walker can use, sorted into the watch's kinds. */
+    fun streets(bytes: ByteArray, tile: Tile): List<Way> {
+        val data = if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+            GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
+        } else {
+            bytes
+        }
+        val ways = ArrayList<Way>()
+        try {
+            val reader = Proto(data)
+            while (reader.more()) {
+                val (field, wire) = reader.key()
+                if (field == 3 && wire == Proto.LENGTH) readLayer(reader.bytes(), tile, ways) else reader.skip(wire)
+            }
+        } catch (e: IndexOutOfBoundsException) {
+            throw StreetsException("tile $tile is cut short", e)
+        }
+        return ways
+    }
+
+    /** The watch's kind for an OpenMapTiles line, or null when it is no place to walk. */
+    fun kindOf(cls: String?, subclass: String?, service: String?): StreetKind? = when (cls) {
+        "trunk", "primary", "secondary", "tertiary" -> StreetKind.MAIN
+        "minor" -> StreetKind.MINOR
+        "service" -> if (service in LEFT_OUT_SERVICE) null else StreetKind.MINOR
+        "track" -> StreetKind.PATH
+        "path" -> when (subclass) {
+            "pedestrian" -> StreetKind.MINOR
+            "footway", "path", "steps", "cycleway", "bridleway" -> StreetKind.PATH
+            // Platforms, corridors and via ferratas.
+            else -> null
+        }
+        // Motorways, busways, railways, ferries, piers, lifts and roads under construction.
+        else -> null
+    }
+
+    private val LEFT_OUT_SERVICE = setOf("driveway", "parking_aisle", "drive-through")
+
+    private fun readLayer(layer: ByteArray, tile: Tile, ways: MutableList<Way>) {
+        var name = ""
+        var extent = 4096
+        val keys = ArrayList<String>()
+        val values = ArrayList<Any?>()
+        val features = ArrayList<ByteArray>()
+        val reader = Proto(layer)
+        while (reader.more()) {
+            val (field, wire) = reader.key()
+            when {
+                field == 1 && wire == Proto.LENGTH -> name = reader.string()
+                field == 2 && wire == Proto.LENGTH -> features.add(reader.bytes())
+                field == 3 && wire == Proto.LENGTH -> keys.add(reader.string())
+                field == 4 && wire == Proto.LENGTH -> values.add(value(reader.bytes()))
+                field == 5 && wire == Proto.VARINT -> extent = reader.varint().toInt()
+                else -> reader.skip(wire)
+            }
+        }
+        if (name != LAYER) return
+        for (feature in features) readFeature(feature, keys, values, extent, tile, ways)
+    }
+
+    private fun readFeature(
+        feature: ByteArray,
+        keys: List<String>,
+        values: List<Any?>,
+        extent: Int,
+        tile: Tile,
+        ways: MutableList<Way>,
+    ) {
+        var tags = IntArray(0)
+        var type = 0
+        var geometry = IntArray(0)
+        val reader = Proto(feature)
+        while (reader.more()) {
+            val (field, wire) = reader.key()
+            when {
+                field == 2 && wire == Proto.LENGTH -> tags = reader.packed()
+                field == 3 && wire == Proto.VARINT -> type = reader.varint().toInt()
+                field == 4 && wire == Proto.LENGTH -> geometry = reader.packed()
+                else -> reader.skip(wire)
+            }
+        }
+        if (type != LINESTRING) return
+        val properties = HashMap<String, Any?>()
+        for (i in 0 until tags.size - 1 step 2) {
+            val key = keys.getOrNull(tags[i]) ?: continue
+            properties[key] = values.getOrNull(tags[i + 1])
+        }
+        if (properties["access"] == "no" || truthy(properties["indoor"])) return
+        val kind = kindOf(properties["class"] as? String, properties["subclass"] as? String, properties["service"] as? String)
+            ?: return
+        for (line in lines(geometry)) {
+            if (line.size >= 4) {
+                ways.add(Way(kind, (line.indices step 2).map { tile.toLatLon(line[it].toDouble(), line[it + 1].toDouble(), extent) }))
+            }
+        }
+    }
+
+    /** The lines of a LINESTRING geometry as flat x, y lists in tile units. */
+    private fun lines(geometry: IntArray): List<IntArray> {
+        val out = ArrayList<IntArray>()
+        var current = ArrayList<Int>()
+        var x = 0
+        var y = 0
+        var i = 0
+        while (i < geometry.size) {
+            val command = geometry[i++]
+            val id = command and 0x7
+            val count = command ushr 3
+            when (id) {
+                MOVE_TO, LINE_TO -> repeat(count) {
+                    if (i + 1 >= geometry.size) return out.also { add(it, current) }
+                    if (id == MOVE_TO) {
+                        add(out, current)
+                        current = ArrayList()
+                    }
+                    x += zigzag(geometry[i++])
+                    y += zigzag(geometry[i++])
+                    current.add(x)
+                    current.add(y)
+                }
+                CLOSE_PATH -> Unit
+                else -> return out.also { add(it, current) }
+            }
+        }
+        add(out, current)
+        return out
+    }
+
+    private fun add(out: MutableList<IntArray>, line: List<Int>) {
+        if (line.isNotEmpty()) out.add(line.toIntArray())
+    }
+
+    private fun zigzag(n: Int) = (n ushr 1) xor -(n and 1)
+
+    private fun truthy(value: Any?) = when (value) {
+        null -> false
+        is Boolean -> value
+        is Long -> value != 0L
+        is String -> value.isNotEmpty() && value != "no" && value != "0"
+        else -> true
+    }
+
+    /** A Value message: a string, a number or a boolean. */
+    private fun value(bytes: ByteArray): Any? {
+        val reader = Proto(bytes)
+        var out: Any? = null
+        while (reader.more()) {
+            val (field, wire) = reader.key()
+            out = when {
+                field == 1 && wire == Proto.LENGTH -> reader.string()
+                field == 2 && wire == Proto.FIXED32 -> Float.fromBits(reader.fixed32()).toDouble()
+                field == 3 && wire == Proto.FIXED64 -> Double.fromBits(reader.fixed64())
+                (field == 4 || field == 5) && wire == Proto.VARINT -> reader.varint()
+                field == 6 && wire == Proto.VARINT -> reader.varint().let { (it ushr 1) xor -(it and 1) }
+                field == 7 && wire == Proto.VARINT -> reader.varint() != 0L
+                else -> {
+                    reader.skip(wire)
+                    out
+                }
+            }
+        }
+        return out
+    }
+
+    private const val LINESTRING = 2
+    private const val MOVE_TO = 1
+    private const val LINE_TO = 2
+    private const val CLOSE_PATH = 7
+}
+
+/** Just enough of a protobuf reader for vector tiles. */
+private class Proto(private val data: ByteArray) {
+    private var pos = 0
+
+    fun more() = pos < data.size
+
+    fun key(): Pair<Int, Int> {
+        val key = varint()
+        return (key ushr 3).toInt() to (key and 0x7).toInt()
+    }
+
+    fun varint(): Long {
+        var result = 0L
+        var shift = 0
+        while (true) {
+            val b = data[pos++].toInt() and 0xff
+            result = result or ((b and 0x7f).toLong() shl shift)
+            if (b < 0x80) return result
+            shift += 7
+            if (shift > 63) throw IndexOutOfBoundsException("varint too long")
+        }
+    }
+
+    fun bytes(): ByteArray {
+        val length = varint().toInt()
+        if (length < 0 || pos + length > data.size) throw IndexOutOfBoundsException("field runs past the end")
+        return data.copyOfRange(pos, pos + length).also { pos += length }
+    }
+
+    fun string() = String(bytes(), Charsets.UTF_8)
+
+    /** Packed unsigned 32-bit varints. */
+    fun packed(): IntArray {
+        val inner = Proto(bytes())
+        val out = ArrayList<Int>()
+        while (inner.more()) out.add(inner.varint().toInt())
+        return out.toIntArray()
+    }
+
+    fun fixed32(): Int {
+        if (pos + 4 > data.size) throw IndexOutOfBoundsException("fixed32 runs past the end")
+        var v = 0
+        for (i in 0 until 4) v = v or ((data[pos + i].toInt() and 0xff) shl (8 * i))
+        pos += 4
+        return v
+    }
+
+    fun fixed64(): Long {
+        if (pos + 8 > data.size) throw IndexOutOfBoundsException("fixed64 runs past the end")
+        var v = 0L
+        for (i in 0 until 8) v = v or ((data[pos + i].toLong() and 0xff) shl (8 * i))
+        pos += 8
+        return v
+    }
+
+    fun skip(wire: Int) {
+        when (wire) {
+            VARINT -> varint()
+            FIXED64 -> pos += 8
+            LENGTH -> bytes()
+            FIXED32 -> pos += 4
+            else -> throw IndexOutOfBoundsException("unknown wire type $wire")
+        }
+    }
+
+    companion object {
+        const val VARINT = 0
+        const val FIXED64 = 1
+        const val LENGTH = 2
+        const val FIXED32 = 5
+    }
+}

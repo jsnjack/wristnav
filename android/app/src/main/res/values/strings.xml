@@ -75,7 +75,7 @@
     <string name="service_map">Map</string>
     <string name="service_map_text">OpenFreeMap, drawn with MapLibre</string>
     <string name="service_streets">Streets for the watch</string>
-    <string name="service_streets_text">The Overpass API</string>
+    <string name="service_streets_text">OpenFreeMap, the same tiles as the map</string>
     <string name="services_note">Map data © OpenStreetMap contributors. The start, the destination and your position at a reroute go to the routing servers; searches go to Photon with your position rounded to about 1 km.</string>
 
     <string name="channel_navigation">Navigation</string>

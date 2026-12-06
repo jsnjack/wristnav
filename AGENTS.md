@@ -8,13 +8,13 @@
 ## Overview
 
 Wristnav is walking navigation for a Garmin Forerunner 255. The Android app
-plans a walking route (Valhalla, with OSRM as automatic fallback), downloads
-the streets around it from OpenStreetMap (Overpass), and sends both
+plans a walking route (Valhalla, with OSRM as automatic fallback), takes the
+streets around it from OpenFreeMap's vector tiles, and sends both
 to the Connect IQ watch app. The watch draws a heading-up street view with the
 route, buzzes before each turn, notices when the walker leaves the route, and
 asks the phone for a new route. The usual start is two taps: Share on a place
 in Google Maps, then Send to watch. Every service is free and keyless
-(FOSSGIS Valhalla and OSRM, Photon, OpenFreeMap, Overpass): never add one
+(FOSSGIS Valhalla and OSRM, Photon, OpenFreeMap): never add one
 that needs an account or an API key.
 
 The watch guides on its own: it matches GPS fixes to the route, times the
@@ -47,7 +47,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, ValhallaRouter, OsrmRouter, FallbackRouter
     search/Photon.kt       place suggestions and search (Photon)
-    streets/               Overpass client and StreetEncoder (watch street records)
+    streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     nav/                   NavigationSession: plan, send, hello, reroute, street retries
@@ -145,8 +145,9 @@ and the APK to the install page (`make publish-apk` retries that step).
   on the desktop.
 - `Geo.Projection.hasOrigin` compares doubles exactly: always send the same
   `lat0`/`lon0` values for one walk.
-- Busy Overpass servers answer HTTP 200 with an HTML error page, or JSON with a
-  `remark`. `Overpass.parse` rejects both; never treat a 200 as success.
+- Street tiles come from the URL in OpenFreeMap's TileJSON, which changes
+  weekly: never hard-code a tile URL. Overpass was dropped for being too slow
+  (45 s for 1 km); do not bring it back as the main source.
 - OSRM steps are joined end to end to form the route, so every maneuver sits
   exactly on a route point; do not switch to the overview geometry. OSRM also
   snaps an unreachable point to the nearest path however far away (1,353 km
@@ -171,7 +172,7 @@ and the APK to the install page (`make publish-apk` retries that step).
 | [docs/protocol.md](docs/protocol.md) | any message between phone and watch, ids, chunking, the grid |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session and screen on the phone |
 | [docs/routing.md](docs/routing.md) | Valhalla and OSRM, turn mapping, snapping, errors |
-| [docs/streets.md](docs/streets.md) | Overpass queries and servers, clipping, the street size budget |
+| [docs/streets.md](docs/streets.md) | the street tiles and their classes, clipping, the street size budget |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, Photon search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch unit tests, the demo walk, screenshots |
 | [docs/prototypes.html](docs/prototypes.html) | the approved screens and decisions |

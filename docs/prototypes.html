@@ -215,11 +215,11 @@
 
 <h2 id="street-data">Street data</h2>
 <ul>
-<li><b>Source:</b> the phone downloads the streets and footpaths within 150 m of the route from OpenStreetMap, through the free Overpass API. For walking it keeps streets, footpaths, pedestrian streets, park paths and steps. It leaves out pavements that OpenStreetMap maps as separate lines beside a street, plus crossings, driveways and car-park lanes, because they would draw every street two or three times.</li>
+<li><b>Source:</b> the phone downloads the streets and footpaths within 150 m of the route from OpenStreetMap, through OpenFreeMap's free vector tiles (the same tiles as the phone's map). For walking it keeps streets, footpaths, pedestrian streets, park paths and steps. It leaves out driveways and car-park lanes.</li>
 <li><b>Size:</b> the phone simplifies each street to a few points and packs the coordinates as whole metres. My estimate for a 5 km city walk is roughly 10–15 KB, which fits easily in the 512 KB the watch gives the app.</li>
 <li><b>Transfer:</b> the route goes first, so you can start right away. Streets follow, nearest first. For a long route the transfer could take tens of seconds; that is an estimate to measure.</li>
 <li><b>Rerouting:</b> a detour usually stays inside the 150 m band, so the watch already has its streets. When it doesn't, the phone sends the missing streets after the new route.</li>
-<li><b>If the street download fails:</b> the watch shows the route without streets, and navigation works as normal. The phone retries on a second Overpass server.</li>
+<li><b>If the street download fails:</b> the watch shows the route without streets, and navigation works as normal. The phone retries after 15 s, then less and less often.</li>
 <li><b>Main risk:</b> drawing a few hundred street lines every second is the heaviest work for the FR255's processor. The watch app will draw only what is on screen, and the first simulator build will measure the speed before anything else is built on it.</li>
 </ul>
 

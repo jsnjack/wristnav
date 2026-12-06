@@ -14,7 +14,7 @@ import io.github.jsnjack.wristnav.search.PhotonSearch
 import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
-import io.github.jsnjack.wristnav.streets.OverpassStreets
+import io.github.jsnjack.wristnav.streets.TileStreets
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -48,11 +48,10 @@ class Navigator(private val context: Context) {
     val settings = Settings(context)
     val watch = WatchLink(context)
     private val scope = MainScope()
-    // Overpass often takes 30 s or more to answer (docs/streets.md). The public
-    // services ask for a User-Agent that says who calls them.
+    // The public services ask for a User-Agent that says who calls them.
     private val http = UrlConnectionHttp(
         "Wristnav/${BuildConfig.VERSION_NAME} (Android; +https://github.com/jsnjack/wristnav)",
-        readTimeoutMs = 60_000,
+        readTimeoutMs = 30_000,
     )
     private val location = PhoneLocation(context)
     private val photon = PhotonSearch(http)
@@ -60,7 +59,7 @@ class Navigator(private val context: Context) {
     private val resolver = LinkResolver(http)
     private val session = NavigationSession(
         router = FallbackRouter(ValhallaRouter(http), OsrmRouter(http)),
-        streetSource = OverpassStreets(http),
+        streetSource = TileStreets(http),
         watch = watch,
         scope = scope,
         nextId = settings::nextId,

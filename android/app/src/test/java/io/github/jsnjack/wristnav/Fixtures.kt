@@ -4,6 +4,7 @@ import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.geo.Point
 import io.github.jsnjack.wristnav.geo.Polyline
+import io.github.jsnjack.wristnav.net.BytesResponse
 import io.github.jsnjack.wristnav.net.Http
 import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.route.Provider
@@ -61,5 +62,14 @@ class FakeHttp(vararg responses: HttpResponse) : Http {
         this.headers.add(headers)
         failWith?.let { throw it }
         return queue.removeFirst()
+    }
+
+    /** Answers binary requests, such as map tiles, by URL. */
+    var bytes: (String) -> BytesResponse = { BytesResponse(404, ByteArray(0)) }
+
+    override suspend fun getBytes(url: String): BytesResponse {
+        requests.add(url)
+        failWith?.let { throw it }
+        return bytes(url)
     }
 }

@@ -177,7 +177,7 @@ class NavigationSession(
 
     /**
      * Downloads the streets around the current route, retrying with growing
-     * pauses while the walk lasts. Overpass is often busy (docs/streets.md).
+     * pauses while the walk lasts, since the phone may be offline for a while.
      */
     private fun loadStreets() {
         streetsJob?.cancel()
