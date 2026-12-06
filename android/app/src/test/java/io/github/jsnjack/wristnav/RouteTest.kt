@@ -4,6 +4,8 @@ import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.Fixtures.osrmStep
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.net.HttpResponse
+import io.github.jsnjack.wristnav.route.BRouter
+import io.github.jsnjack.wristnav.route.BRouterRouter
 import io.github.jsnjack.wristnav.route.FallbackRouter
 import io.github.jsnjack.wristnav.route.Osrm
 import io.github.jsnjack.wristnav.route.OsrmRouter
@@ -33,6 +35,57 @@ class RouteTest {
     private val to = LatLon(52.3791, 4.9003)
 
     private fun resource(name: String) = javaClass.getResource("/routes/$name")!!.readText()
+
+    @Test
+    fun brouterHintsBecomeTurnsAndJogsCancelOut() {
+        val route = BRouter.parse(resource("brouter-dam-centraal.json"))
+        // A left and a right 4 or 6 m apart are a jog, not two turns.
+        assertEquals(
+            listOf(
+                Turn(5, TurnCode.RIGHT, ""),
+                Turn(7, TurnCode.LEFT, ""),
+                Turn(26, TurnCode.RIGHT, ""),
+                // "Keep right" at a fork.
+                Turn(43, TurnCode.SLIGHT_RIGHT, ""),
+                Turn(62, TurnCode.SLIGHT_RIGHT, ""),
+                Turn(72, TurnCode.LEFT, ""),
+                Turn(74, TurnCode.ARRIVE, ""),
+            ),
+            route.turns,
+        )
+        assertEquals(75, route.points.size)
+        assertEquals(Provider.BROUTER, route.provider)
+        assertEquals(910.0, route.distanceMetres, 0.1)
+        assertEquals(652.0, route.durationSeconds, 0.1)
+    }
+
+    @Test
+    fun brouterAsksForTheWalkingProfileAndPrefersTheHeading() {
+        val url = BRouter.url(from, to, -90)
+        assertTrue(url, url.startsWith("https://brouter.de/brouter?lonlats=4.892600,52.373100%7C4.900300,52.379100&profile=hiking-mountain&"))
+        assertTrue(url, url.endsWith("&direction=270"))
+        assertTrue(!BRouter.url(from, to, null).contains("direction"))
+    }
+
+    @Test
+    fun brouterFailuresMapToReasons() {
+        fun brouter(code: Int, body: String) = BRouterRouter(FakeHttp(HttpResponse(code, body)))
+        assertReason(RouteException.Reason.NO_ROUTE) {
+            brouter(400, "to-position not mapped in existing datafile\n").route(from, to, null)
+        }
+        assertReason(RouteException.Reason.SERVICE_DOWN) {
+            brouter(400, "operation killed by thread-priority-watchdog after 120 seconds").route(from, to, null)
+        }
+        assertReason(RouteException.Reason.LIMIT_REACHED) { brouter(429, "").route(from, to, null) }
+        assertReason(RouteException.Reason.SERVICE_DOWN) { brouter(500, "").route(from, to, null) }
+        assertReason(RouteException.Reason.SERVICE_DOWN) { brouter(200, "<html>busy</html>").route(from, to, null) }
+        // BRouter routes any distance, slowly; a place 500 km away fails without asking.
+        val http = FakeHttp()
+        assertReason(RouteException.Reason.TOO_FAR) { BRouterRouter(http).route(from, LatLon(48.8566, 2.3522), null) }
+        assertTrue(http.requests.isEmpty())
+        val offline = FakeHttp().apply { failWith = IOException("offline") }
+        assertReason(RouteException.Reason.NETWORK) { BRouterRouter(offline).route(from, to, null) }
+    }
 
     @Test
     fun valhallaManeuversBecomeTurnsOnTheShape() {
@@ -148,10 +201,37 @@ class RouteTest {
     }
 
     @Test
-    fun fallbackRouterUsesTheSecondServiceWhenTheFirstFails() = runBlocking {
+    fun fallbackRouterUsesTheNextServiceWhenOneFails() = runBlocking {
         val good = Fixtures.lRoute(provider = Provider.OSRM)
-        val router = FallbackRouter(failing(RouteException.Reason.SERVICE_DOWN), Router { _, _, _ -> good })
+        val router = FallbackRouter(
+            failing(RouteException.Reason.SERVICE_DOWN),
+            failing(RouteException.Reason.NO_ROUTE),
+            Router { _, _, _ -> good },
+        )
         assertEquals(good, router.route(from, to, null))
+    }
+
+    @Test
+    fun fallbackRouterReadsTheOrderForEveryRoute() = runBlocking {
+        val asked = ArrayList<String>()
+        fun named(name: String) = Router { _, _, _ -> asked.add(name); Fixtures.lRoute() }
+        var order = listOf(named("a"), named("b"))
+        val router = FallbackRouter { order }
+        router.route(from, to, null)
+        order = order.reversed()
+        router.route(from, to, null)
+        assertEquals(listOf("a", "b"), asked)
+    }
+
+    @Test
+    fun theOrderSurvivesStorageAndMoves() {
+        assertEquals(listOf(Provider.BROUTER, Provider.VALHALLA, Provider.OSRM), Provider.parseOrder(null))
+        assertEquals(listOf(Provider.OSRM, Provider.BROUTER, Provider.VALHALLA), Provider.parseOrder("OSRM,BROUTER"))
+        assertEquals(listOf(Provider.OSRM, Provider.BROUTER, Provider.VALHALLA), Provider.parseOrder("MAPBOX,OSRM,OSRM"))
+        val order = Provider.parseOrder("VALHALLA,OSRM,BROUTER")
+        assertEquals(order, Provider.parseOrder(Provider.formatOrder(order)))
+        assertEquals(listOf(Provider.BROUTER, Provider.OSRM, Provider.VALHALLA), Provider.move(Provider.DEFAULT_ORDER, Provider.OSRM, -1))
+        assertEquals(Provider.DEFAULT_ORDER, Provider.move(Provider.DEFAULT_ORDER, Provider.BROUTER, -1))
     }
 
     @Test
@@ -159,12 +239,18 @@ class RouteTest {
         assertReason(RouteException.Reason.NO_ROUTE) {
             FallbackRouter(failing(RouteException.Reason.NO_ROUTE), failing(RouteException.Reason.SERVICE_DOWN)).route(from, to, null)
         }
-        assertReason(RouteException.Reason.TOO_FAR) {
-            FallbackRouter(failing(RouteException.Reason.TOO_FAR), failing(RouteException.Reason.NO_ROUTE)).route(from, to, null)
+        assertReason(RouteException.Reason.NO_ROUTE) {
+            FallbackRouter(failing(RouteException.Reason.SERVICE_DOWN), failing(RouteException.Reason.NO_ROUTE)).route(from, to, null)
         }
         assertReason(RouteException.Reason.NETWORK) {
             FallbackRouter(failing(RouteException.Reason.SERVICE_DOWN), failing(RouteException.Reason.NETWORK)).route(from, to, null)
         }
+        // No server makes a walk shorter, so "too far" asks no other.
+        var askedNext = false
+        assertReason(RouteException.Reason.TOO_FAR) {
+            FallbackRouter(failing(RouteException.Reason.TOO_FAR), Router { _, _, _ -> askedNext = true; Fixtures.lRoute() }).route(from, to, null)
+        }
+        assertTrue(!askedNext)
     }
 
     private fun failing(reason: RouteException.Reason) = Router { _, _, _ -> throw RouteException(reason, reason.name) }

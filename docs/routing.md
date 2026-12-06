@@ -1,24 +1,65 @@
 # Routing
 
-The phone asks Valhalla for a walking route and, when that fails for any
-reason, OSRM (`FallbackRouter` in `route/Route.kt`). Both are public servers
-that FOSSGIS runs for the directions on openstreetmap.org: free, without an
-account or a key. Both route on OpenStreetMap data, the same data the watch's
-streets come from, so the route line sits on the drawn streets.
+The phone asks three public routing servers for a walking route, one after
+another, in the order set in Settings → Route servers (`FallbackRouter` in
+`route/Route.kt`, `Provider.DEFAULT_ORDER`): by default BRouter, the server
+wahoo-share uses, then Valhalla, then OSRM. The next one answers when one
+fails for any reason. All three are free, need no account or key, and route
+on OpenStreetMap data, the same data the watch's streets come from, so the
+route line sits on the drawn streets.
 
-| | Valhalla | OSRM |
-|--|--|--|
-| Server | `valhalla1.openstreetmap.de` | `routing.openstreetmap.de/routed-foot` |
-| Profile | `costing: pedestrian` | the foot server (the profile in the path is ignored) |
-| Request | GET `/route?json={…}` | GET `/route/v1/foot/{lon},{lat};{lon},{lat}?steps=true…` |
-| Geometry | polyline6, one shape per leg; maneuvers index into it | polyline6 per step, joined end to end |
-| Longest walk | 100 km (error 154) | none: see "Snapping" below |
-| Code | `route/Valhalla.kt` | `route/Osrm.kt` |
+| | BRouter | Valhalla | OSRM |
+|--|--|--|--|
+| Server | `brouter.de`, run by BRouter's author | `valhalla1.openstreetmap.de`, FOSSGIS | `routing.openstreetmap.de/routed-foot`, FOSSGIS |
+| Profile | `hiking-mountain` | `costing: pedestrian` | the foot server (the profile in the path is ignored) |
+| Request | GET `/brouter?lonlats=…&format=geojson&timode=2` | GET `/route?json={…}` | GET `/route/v1/foot/{lon},{lat};{lon},{lat}?steps=true…` |
+| Geometry | GeoJSON line; voice hints index into it | polyline6, one shape per leg; maneuvers index into it | polyline6 per step, joined end to end |
+| Street names | none | named ways | named ways |
+| Longest walk | none; the app stops at 100 km | 100 km (error 154) | none: see "Snapping" below |
+| Code | `route/BRouter.kt` | `route/Valhalla.kt` | `route/Osrm.kt` |
 
-Both servers ask for light use and a User-Agent that says who is calling:
+The servers ask for light use and a User-Agent that says who is calling:
 the app sends `Wristnav/<version> (Android; +https://github.com/jsnjack/wristnav)`.
 Two walks a day with a few reroutes are a few dozen requests, far below what
-the policies allow. There is no allowance to count and nothing to configure.
+the policies allow. There is no allowance to count.
+
+The order is stored as `route_order` (`BROUTER,VALHALLA,OSRM`) and read for
+every route, so a change in Settings counts for the next reroute.
+
+## BRouter
+
+The request is
+`https://brouter.de/brouter?lonlats={lon},{lat}%7C{lon},{lat}&profile=hiking-mountain&alternativeidx=0&format=geojson&timode=2`,
+plus `&direction={heading}` on a reroute: a preference for the start, where
+`heading` would force it. `hiking-mountain` is BRouter's walking profile;
+`hiking-beta` gives no turn instructions, and `shortest` is meant for bikes as
+well as feet. BRouter answers a city walk in well under a second.
+
+The route line is the feature's coordinates without repeated points. Each
+voice hint is `[point index, command, exit number, metres to the next hint,
+angle]`, with a positive angle to the right; the index is the turn's own
+route point. Commands (`btools.router.VoiceHint`) map to turn codes:
+
+| Command | Meaning | Turn code |
+|---------|---------|-----------|
+| 2, 3, 4 | left, slight left, sharp left | LEFT, SLIGHT_LEFT, SHARP_LEFT |
+| 5, 6, 7 | right, slight right, sharp right | RIGHT, SLIGHT_RIGHT, SHARP_RIGHT |
+| 8, 17 / 9, 18 | keep or exit left / right | SLIGHT_LEFT / SLIGHT_RIGHT |
+| 10, 11, 15 | U-turns | U_TURN |
+| 13, 14 | roundabout | from the angle |
+| 1, 12, 16 | continue, off route, beeline | none |
+
+BRouter reports every bend at a junction, so a crossing that is offset by a
+few metres comes as "left, then right 4 m later". Turns closer than 10 m
+(`MERGE_METRES`) become one turn from their summed angles, or none when they
+cancel out; otherwise the watch would buzz twice for one crossing.
+
+BRouter has no street names, so the watch shows none with its routes. It also
+has no distance limit (Amsterdam to Paris took 12.8 s and 534 km), so the app
+refuses a place more than 100 km away in a straight line without asking.
+Errors come as plain text with HTTP 400: "not mapped in existing datafile"
+(no path near a point), "no track found" and "target island" become
+NO_ROUTE; anything else is SERVICE_DOWN.
 
 ## Valhalla
 
@@ -79,23 +120,23 @@ Each router throws a `RouteException` with one reason:
 | Reason | Cause | The app says |
 |--------|-------|--------------|
 | NETWORK | no connection, timeout | "No internet connection." |
-| NO_ROUTE | Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "There is no walking route to that place." |
-| TOO_FAR | Valhalla 154 (more than 100 km) | "That place is too far for a walk on the watch (more than 30 km)." |
+| NO_ROUTE | BRouter "not mapped", "no track found" or "island"; Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "There is no walking route to that place." |
+| TOO_FAR | more than 100 km in a straight line (BRouter); Valhalla 154 (more than 100 km) | "That place is too far for a walk on the watch (more than 30 km)." |
 | LIMIT_REACHED | HTTP 429 | "The routing servers are busy. Try again in a minute." |
 | SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse | "The routing servers are not answering. Try again in a minute." |
 
 A failed reroute shows "The last reroute failed; the watch asks again in 20
 seconds." and keeps the walk going.
 
-When both routers fail, `FallbackRouter` reports Valhalla's NO_ROUTE or
-TOO_FAR, because those are about the walk rather than the server; otherwise
-it reports OSRM's error.
+TOO_FAR stops `FallbackRouter` at once, since no other server makes the walk
+shorter. When every server fails, it reports the first NO_ROUTE, because that
+is about the walk rather than the server; otherwise the last server's error.
 
 The route must stay within about 32 km of the walk's origin (the int16 grid
 limit); a longer one fails with `TooFarException` before anything is sent,
 with the same TOO_FAR message.
 
-The fixtures in `src/test/resources/routes` are real answers from both
+The fixtures in `src/test/resources/routes` are real answers from all three
 servers for a walk from Dam Square to Amsterdam Centraal, trimmed to the
 fields the app reads. When a server changes its format, capture a new answer
 for the same walk and compare.

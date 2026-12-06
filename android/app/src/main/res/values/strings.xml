@@ -67,9 +67,20 @@
     <string name="street_radius">Streets around the route</string>
     <string name="settings_apply">Changes reach the watch with the next route.</string>
 
+    <string name="section_routes">Route servers</string>
+    <string name="routes_help">Wristnav asks the first; when it fails, the next one answers.</string>
+    <string name="route_brouter">BRouter</string>
+    <string name="route_brouter_text">brouter.de, hiking profile</string>
+    <string name="route_valhalla">Valhalla</string>
+    <string name="route_valhalla_text">FOSSGIS, for openstreetmap.org</string>
+    <string name="route_osrm">OSRM</string>
+    <string name="route_osrm_text">FOSSGIS, for openstreetmap.org</string>
+    <string name="move_up">Move %1$s up</string>
+    <string name="move_down">Move %1$s down</string>
+
     <string name="section_services">Free services, no accounts</string>
     <string name="service_routes">Routes</string>
-    <string name="service_routes_text">Valhalla, with OSRM as fallback, run by FOSSGIS for openstreetmap.org</string>
+    <string name="service_routes_text">BRouter, Valhalla and OSRM, in the order above</string>
     <string name="service_search">Search</string>
     <string name="service_search_text">Photon by komoot, with Android\'s own search as fallback</string>
     <string name="service_map">Map</string>

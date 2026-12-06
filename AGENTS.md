@@ -8,13 +8,14 @@
 ## Overview
 
 Wristnav is walking navigation for a Garmin Forerunner 255. The Android app
-plans a walking route (Valhalla, with OSRM as automatic fallback), takes the
+plans a walking route (BRouter, Valhalla and OSRM in the order set in
+Settings, each the fallback of the one before), takes the
 streets around it from OpenFreeMap's vector tiles, and sends both
 to the Connect IQ watch app. The watch draws a heading-up street view with the
 route, buzzes before each turn, notices when the walker leaves the route, and
 asks the phone for a new route. The usual start is two taps: Share on a place
 in Google Maps, then Send to watch. Every service is free and keyless
-(FOSSGIS Valhalla and OSRM, Photon, OpenFreeMap): never add one
+(BRouter, FOSSGIS Valhalla and OSRM, Photon, OpenFreeMap): never add one
 that needs an account or an API key.
 
 The watch guides on its own: it matches GPS fixes to the route, times the
@@ -45,7 +46,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
 android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
-    route/                 Router, ValhallaRouter, OsrmRouter, FallbackRouter
+    route/                 Router, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order)
     search/Photon.kt       place suggestions and search (Photon)
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
@@ -171,7 +172,7 @@ and the APK to the install page (`make publish-apk` retries that step).
 |-----------|-------------------|
 | [docs/protocol.md](docs/protocol.md) | any message between phone and watch, ids, chunking, the grid |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session and screen on the phone |
-| [docs/routing.md](docs/routing.md) | Valhalla and OSRM, turn mapping, snapping, errors |
+| [docs/routing.md](docs/routing.md) | BRouter, Valhalla and OSRM, their order, turn mapping, snapping, errors |
 | [docs/streets.md](docs/streets.md) | the street tiles and their classes, clipping, the street size budget |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, Photon search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch unit tests, the demo walk, screenshots |

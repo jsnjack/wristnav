@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,8 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.jsnjack.wristnav.R
 import io.github.jsnjack.wristnav.SettingsValues
+import io.github.jsnjack.wristnav.route.Provider
 
-/** The watch's guidance settings, and the free services the app uses. */
+/** The watch's guidance settings, the order of the routing services, and the free services the app uses. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -95,6 +99,21 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Section(stringResource(R.string.section_routes)) {
+                Text(
+                    stringResource(R.string.routes_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                values.routeOrder.forEachIndexed { i, provider ->
+                    RouteServer(
+                        position = i + 1,
+                        provider = provider,
+                        canMoveUp = i > 0,
+                        canMoveDown = i < values.routeOrder.size - 1,
+                    ) { by -> onChange { it.copy(routeOrder = Provider.move(it.routeOrder, provider, by)) } }
+                }
+            }
             Section(stringResource(R.string.section_services)) {
                 Service(stringResource(R.string.service_routes), stringResource(R.string.service_routes_text))
                 Service(stringResource(R.string.service_search), stringResource(R.string.service_search_text))
@@ -145,6 +164,35 @@ private fun Choice(title: String, options: List<Int>, selected: Int, unit: Strin
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 ) { Text("$option $unit") }
             }
+        }
+    }
+}
+
+/** One routing service, with buttons that move it up or down the order. */
+@Composable
+private fun RouteServer(position: Int, provider: Provider, canMoveUp: Boolean, canMoveDown: Boolean, onMove: (Int) -> Unit) {
+    val (name, about) = when (provider) {
+        Provider.BROUTER -> R.string.route_brouter to R.string.route_brouter_text
+        Provider.VALHALLA -> R.string.route_valhalla to R.string.route_valhalla_text
+        Provider.OSRM -> R.string.route_osrm to R.string.route_osrm_text
+    }
+    val title = stringResource(name)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "$position",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(28.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(about), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
+            Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.move_up, title))
+        }
+        IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
+            Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.move_down, title))
         }
     }
 }

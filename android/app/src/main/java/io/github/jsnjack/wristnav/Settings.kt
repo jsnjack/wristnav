@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav
 import android.content.Context
 import androidx.core.content.edit
 import io.github.jsnjack.wristnav.nav.SessionConfig
+import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.watch.WatchConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,8 @@ data class SettingsValues(
     val offRouteSeconds: Int = 10,
     val alertMetres: Int = 50,
     val streetRadius: Int = 150,
+    /** The routing services, in the order they are tried. */
+    val routeOrder: List<Provider> = Provider.DEFAULT_ORDER,
 ) {
     fun session() = SessionConfig(WatchConfig(offRouteMetres, offRouteSeconds, alertMetres, autoReroute), streetRadius)
 }
@@ -37,6 +40,7 @@ class Settings(context: Context) {
             putInt(OFF_ROUTE_SECONDS, next.offRouteSeconds)
             putInt(ALERT_METRES, next.alertMetres)
             putInt(STREET_RADIUS, next.streetRadius)
+            putString(ROUTE_ORDER, Provider.formatOrder(next.routeOrder))
         }
         mutableValues.value = next
     }
@@ -54,6 +58,7 @@ class Settings(context: Context) {
         offRouteSeconds = prefs.getInt(OFF_ROUTE_SECONDS, 10),
         alertMetres = prefs.getInt(ALERT_METRES, 50),
         streetRadius = prefs.getInt(STREET_RADIUS, 150),
+        routeOrder = Provider.parseOrder(prefs.getString(ROUTE_ORDER, null)),
     )
 
     private companion object {
@@ -62,6 +67,7 @@ class Settings(context: Context) {
         const val OFF_ROUTE_SECONDS = "off_route_seconds"
         const val ALERT_METRES = "alert_metres"
         const val STREET_RADIUS = "street_radius"
+        const val ROUTE_ORDER = "route_order"
         const val NEXT_ID = "next_id"
         const val MAX_ID = 1_000_000_000
         val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests")

@@ -7,8 +7,10 @@ import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.net.UrlConnectionHttp
+import io.github.jsnjack.wristnav.route.BRouterRouter
 import io.github.jsnjack.wristnav.route.FallbackRouter
 import io.github.jsnjack.wristnav.route.OsrmRouter
+import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.ValhallaRouter
 import io.github.jsnjack.wristnav.search.PhotonSearch
 import io.github.jsnjack.wristnav.share.LinkResolver
@@ -57,8 +59,13 @@ class Navigator(private val context: Context) {
     private val photon = PhotonSearch(http)
     private val geocoder = PlaceSearch(context)
     private val resolver = LinkResolver(http)
+    private val routers = mapOf(
+        Provider.BROUTER to BRouterRouter(http),
+        Provider.VALHALLA to ValhallaRouter(http),
+        Provider.OSRM to OsrmRouter(http),
+    )
     private val session = NavigationSession(
-        router = FallbackRouter(ValhallaRouter(http), OsrmRouter(http)),
+        router = FallbackRouter { settings.values.value.routeOrder.map(routers::getValue) },
         streetSource = TileStreets(http),
         watch = watch,
         scope = scope,

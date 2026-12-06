@@ -108,8 +108,8 @@ page, START records the walk as an activity, and holding UP opens the menu
 BACK exits the app. While navigating, the phone
 shows a notification with **Stop** and **Reroute now**.
 
-Settings on the phone (the gear in the search bar) hold automatic
-rerouting (on), when you count as off route (30 m for 10 s), the first turn
+Settings on the phone (the gear in the search bar) hold the order of the
+route servers (BRouter, Valhalla, OSRM), automatic rerouting (on), when you count as off route (30 m for 10 s), the first turn
 alert (50 m) and how far around the route streets are drawn (150 m).
 
 ## Services
@@ -119,7 +119,7 @@ OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 
 | What | Service |
 |------|---------|
-| Walking routes | Valhalla, run by FOSSGIS for openstreetmap.org; OSRM from the same servers when Valhalla fails |
+| Walking routes | BRouter (brouter.de), Valhalla and OSRM (FOSSGIS, for openstreetmap.org), tried in the order set in Settings |
 | Search and suggestions | Photon by komoot; Android's geocoder when Photon cannot be reached |
 | The map on the phone | OpenFreeMap |
 | Streets for the watch | OpenFreeMap, the same tiles as the map |
@@ -217,11 +217,11 @@ commit.
 | [AGENTS.md](AGENTS.md) | the layout, commands and rules for working on the code |
 | [docs/protocol.md](docs/protocol.md) | the messages between phone and watch |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens, the session on the phone |
-| [docs/routing.md](docs/routing.md) | Valhalla, OSRM, errors and fallback |
+| [docs/routing.md](docs/routing.md) | BRouter, Valhalla, OSRM, their order, errors and fallback |
 | [docs/streets.md](docs/streets.md) | the street tiles, the street encoding and its size limit |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map links, search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch tests, the demo walk |
 
 Map data © OpenStreetMap contributors, under the Open Database Licence.
-Routes by Valhalla and OSRM on the FOSSGIS servers, search by Photon
+Routes by BRouter (brouter.de), and Valhalla and OSRM on the FOSSGIS servers, search by Photon
 (komoot), map tiles by OpenFreeMap.

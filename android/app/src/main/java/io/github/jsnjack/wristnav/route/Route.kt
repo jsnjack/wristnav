@@ -49,8 +49,33 @@ enum class TurnCode(val code: Int) {
 /** An instruction at route point [index], leading into the street [name]. */
 data class Turn(val index: Int, val code: TurnCode, val name: String)
 
-/** The free routing services (docs/routing.md); neither needs a key. */
-enum class Provider { VALHALLA, OSRM }
+/** The free routing services (docs/routing.md); none needs a key. */
+enum class Provider {
+    BROUTER,
+    VALHALLA,
+    OSRM;
+
+    companion object {
+        /** BRouter first: the server wahoo-share uses. */
+        val DEFAULT_ORDER = listOf(BROUTER, VALHALLA, OSRM)
+
+        /** Reads a stored order; unknown names are dropped and missing services added at the end. */
+        fun parseOrder(text: String?): List<Provider> {
+            val named = text.orEmpty().split(",").mapNotNull { name -> entries.firstOrNull { it.name == name.trim() } }
+            return (named + DEFAULT_ORDER).distinct()
+        }
+
+        fun formatOrder(order: List<Provider>) = order.joinToString(",") { it.name }
+
+        /** The order with [provider] moved [by] places (negative is earlier), within the ends. */
+        fun move(order: List<Provider>, provider: Provider, by: Int): List<Provider> {
+            val from = order.indexOf(provider)
+            if (from < 0) return order
+            val to = (from + by).coerceIn(0, order.size - 1)
+            return order.toMutableList().apply { add(to, removeAt(from)) }
+        }
+    }
+}
 
 /** A walking route: its points, the turns along them, and the provider's totals. */
 data class WalkRoute(
@@ -90,25 +115,28 @@ fun interface Router {
 }
 
 /**
- * Tries [primary] and uses [fallback] when it fails for any reason, so an
- * outage or a busy server still gives a route. When both fail, the primary's
- * "no route" or "too far" wins, because it is about the walk, not the service.
+ * Tries the [routers] in order, read for each route so a new order in
+ * Settings counts at once, and returns the first route found. An outage or a
+ * busy server therefore still gives a route. "Too far" stops at once, since
+ * no server makes the walk shorter. When all fail, the first "no route" wins,
+ * because it is about the walk, not the service; otherwise the last error.
  */
-class FallbackRouter(private val primary: Router, private val fallback: Router) : Router {
+class FallbackRouter(private val routers: () -> List<Router>) : Router {
+    constructor(vararg routers: Router) : this({ routers.toList() })
+
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
-        val first = try {
-            return primary.route(from, to, bearing)
-        } catch (e: RouteException) {
-            e
-        }
-        try {
-            return fallback.route(from, to, bearing)
-        } catch (second: RouteException) {
-            throw when (first.reason) {
-                RouteException.Reason.NO_ROUTE, RouteException.Reason.TOO_FAR -> first
-                else -> second
+        val errors = ArrayList<RouteException>()
+        for (router in routers()) {
+            try {
+                return router.route(from, to, bearing)
+            } catch (e: RouteException) {
+                if (e.reason == RouteException.Reason.TOO_FAR) throw e
+                errors.add(e)
             }
         }
+        throw errors.firstOrNull { it.reason == RouteException.Reason.NO_ROUTE }
+            ?: errors.lastOrNull()
+            ?: RouteException(RouteException.Reason.SERVICE_DOWN, "no routing service")
     }
 }
 
