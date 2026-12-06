@@ -4,7 +4,7 @@ import Toybox.WatchUi;
 
 //! Buttons: UP and DOWN zoom, BACK switches to the data page, START records,
 //! holding UP opens the menu. On the arrival page START saves the walk and
-//! BACK returns to the map.
+//! BACK returns to the map. Without a route BACK leaves the app.
 class NavDelegate extends WatchUi.BehaviorDelegate {
     private var _c as NavController;
     private var _view as MapView;
@@ -27,7 +27,12 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    //! Returns false on the waiting page, so the system closes the app as
+    //! BACK does in other watch apps; while navigating a stray press must not.
     function onBack() as Boolean {
+        if (_c.guidance.route == null) {
+            return false;
+        }
         if (_c.showsArrival()) {
             _c.dismissArrival();
         } else {

@@ -51,12 +51,13 @@ recording dot.
 | Button | Action |
 |--------|--------|
 | UP / DOWN | zoom in / out (0.35 to 1.6 px per metre, remembered) |
-| BACK | switch between the map and the data page (timer, distance, pace, heart rate) |
+| BACK | switch between the map and the data page (timer, distance, pace, heart rate); on the waiting page, exit |
 | START | start, pause or resume recording the walk |
 | hold UP | menu: Save walk, Discard walk, Stop navigation, Exit (saves the walk) |
 
 Without a route the watch shows a waiting page that says to share a place on
-the phone. At the destination it shows the arrival page: the flag, "Arrived"
+the phone, with "BACK: exit". BACK exits only there: while navigating it
+switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
 with "START: save walk". BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).

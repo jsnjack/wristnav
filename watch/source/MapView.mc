@@ -69,6 +69,8 @@ class MapView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 192, Graphics.FONT_XTINY, _c.hasFix ? "GPS ready" : "Waiting for GPS",
             Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 222, Graphics.FONT_XTINY, "BACK: exit", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         drawToast(dc, 20);
     }
 

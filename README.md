@@ -100,7 +100,8 @@ simulator ([docs/simulator.md](docs/simulator.md)).
 
 On the watch, UP and DOWN zoom, BACK switches between the map and the data
 page, START records the walk as an activity, and holding UP opens the menu
-(save or discard the walk, stop navigation). While navigating, the phone
+(save or discard the walk, stop navigation, exit). Before a route arrives,
+BACK exits the app. While navigating, the phone
 shows a notification with **Stop** and **Reroute now**.
 
 Settings on the phone hold the routing keys (next section), automatic
