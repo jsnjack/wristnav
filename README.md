@@ -15,8 +15,7 @@ phone is out of range. The approved design is
 
 Each release on https://github.com/jsnjack/wristnav/releases has two files:
 `wristnav.prg` for the watch and `wristnav.apk` for the phone. Install both,
-from the same release. **The first release isn't out yet;** until then, build
-both apps from source (see [Building](#building)).
+from the same release.
 
 ### What you need
 
@@ -179,16 +178,15 @@ is `major * 1,000,000 + minor * 1,000 + patch`. Without monova or without
 commits it is 0.0.1 (code 1), for local use only. The watch app has no version
 of its own; each GitHub release carries the PRG built from the same commit.
 
-Release APKs are signed with Wristnav's own key,
-`~/.android/wristnav.keystore` (alias `wristnav`, password in
-`~/.android/wristnav.keystore.pass`). **The key does not exist yet.** The
-first `make release-apk` prints the `keytool` command to create it; back it up
-in encrypted storage, because Android refuses updates signed with any other
-key. Then set `APP_CERT_SHA256` in the Makefile to the certificate digest that
-`make release-apk` prints, so a release signed with the wrong key is refused.
-Local `make install` builds are debug builds signed with the debug key, so
-uninstall a debug build before installing a release (you lose only the
-settings and keys).
+Every APK, local or released, is signed with the personal key that Wallet
+and Weather Widget also use: `~/.android/debug.keystore`, alias
+`androiddebugkey`, certificate SHA-256 `53d59ccc…13ebf`. Android refuses an
+update signed with another key, so every machine that releases needs that
+same keystore, and `make release-apk` refuses an APK whose certificate
+differs from `APP_CERT_SHA256` in the Makefile. Because local builds use the
+same key, `make install` updates a released install in place, as long as its
+version code is at least as high (build from a checkout with monova
+installed).
 
 ## Releases
 
@@ -201,13 +199,6 @@ install page https://jsnjack.github.io/android-apps/ (the `apps` release of
 `jsnjack/android-apps`), where the phone installs or updates it with one tap.
 If only that last step failed, run `make publish-apk` again from the same
 commit.
-
-**Not set up yet.** Before the first release:
-
-1. Create the Git repository `jsnjack/wristnav` and push `master`.
-2. Create the signing key and set `APP_CERT_SHA256` (above).
-3. Add a Wristnav card to `index.html` in `jsnjack/android-apps`, so the
-   install page offers the APK.
 
 ## Documentation
 

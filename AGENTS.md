@@ -70,7 +70,7 @@ make screenshots    # demo walk in the headless simulator -> bin/shots
 make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav
-make release        # validate, GitHub release (APK + PRG), then the install page (not set up yet)
+make release        # validate, GitHub release (APK + PRG), then the APK on the install page
 make publish-apk    # put the signed APK on the install page again (retry)
 make standards      # refresh AGENTS.*.md and scripts/headless-gui.sh
 ```
@@ -87,6 +87,14 @@ tools 37.0.0; minimum SDK 33, target 37. It must work on Android 16 (One UI
 through `-PappVersion`; the code is `major * 1,000,000 + minor * 1,000 + patch`,
 and 0.0.1 without it. The watch app signs with the Connect IQ developer key
 `CIQ_KEY` (default: the watchface repository's key).
+
+Signing is a deliberate exception to AGENTS.android.md's dedicated-key rule
+(decided 2026-12-06): every APK, debug and release, is signed with the
+personal key Wallet and Weather Widget use, `~/.android/debug.keystore`
+(alias `androiddebugkey`, certificate SHA-256 `53d59ccc…13ebf`, pinned in
+`APP_CERT_SHA256`), so `make install` builds and releases update each other.
+`make release` uploads `wristnav.apk` and `wristnav.prg` to the GitHub release
+and the APK to the install page (`make publish-apk` retries that step).
 
 ---
 

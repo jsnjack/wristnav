@@ -27,13 +27,13 @@ WATCH_SRC = $(shell find watch -type f)
 # The simulator runs in rootless Podman, which needs the desktop's runtime directory.
 HEADLESS := HEADLESS_SHARE_RUNTIME=1 scripts/headless-gui.sh
 
-# Releases are signed with a dedicated app key (AGENTS.android.md, "Signing").
-# It does not exist yet: release-apk prints how to create it.
-KEYSTORE ?= $(HOME)/.android/$(APP).keystore
-KEY_ALIAS := $(APP)
-# SHA-256 of the app key's certificate; set it once the key exists, so a
-# release signed with any other key is refused.
-APP_CERT_SHA256 :=
+# Every APK is signed with the personal key that wallet and weather use: the
+# debug keystore, which also signs local debug builds, so they and releases
+# update each other (AGENTS.md, "Signing"). Its password is Android's default.
+KEYSTORE ?= $(HOME)/.android/debug.keystore
+KEY_ALIAS := androiddebugkey
+# SHA-256 of that key's certificate: a release signed with any other key is refused.
+APP_CERT_SHA256 := 53d59cccec238bea3efb034a95734a69134d15b220330c2bab7ebedbb6613ebf
 RELEASE_APK := android/app/build/outputs/apk/release/app-release-unsigned.apk
 GITHUB_REPO := jsnjack/$(APP)
 INSTALL_PAGE := jsnjack/android-apps
@@ -138,25 +138,20 @@ release-preflight:
 
 # The optimized, non-debuggable APK that releases publish, signed with the app key.
 release-apk: version
-	@if [ ! -f "$(KEYSTORE)" ] || [ ! -f "$(KEYSTORE).pass" ]; then \
-	  echo "The app key is missing. Create it once, back it up in encrypted storage, and set APP_CERT_SHA256:"; \
-	  echo "  keytool -genkeypair -keystore $(KEYSTORE) -alias $(KEY_ALIAS) -keyalg RSA -keysize 4096 -validity 36500 -dname CN=Wristnav"; \
-	  echo "  (umask 077; read -rs -p 'keystore password: ' p; printf '%s' \"\$$p\" > $(KEYSTORE).pass)"; \
-	  exit 1; \
-	fi
+	@test -f "$(KEYSTORE)" || { echo "Copy the keystore holding the personal app key (see README.md) to $(KEYSTORE)."; exit 1; }
 	@$(ANDROID_GRADLE) :app:assembleRelease
 	@mkdir -p bin/release
 	set -e; \
 	SDK=$${ANDROID_HOME:-$$(sed -n 's/^sdk.dir=//p' android/local.properties 2>/dev/null)}; \
 	SIGNER=$$SDK/build-tools/37.0.0/apksigner; \
-	"$$SIGNER" sign --ks $(KEYSTORE) --ks-pass file:$(KEYSTORE).pass --ks-key-alias $(KEY_ALIAS) \
+	"$$SIGNER" sign --ks $(KEYSTORE) --ks-pass pass:android --ks-key-alias $(KEY_ALIAS) \
 	  --out bin/release/$(APP).apk $(RELEASE_APK); \
 	"$$SIGNER" verify bin/release/$(APP).apk; \
 	CERT=$$("$$SIGNER" verify --print-certs bin/release/$(APP).apk 2>/dev/null | sed -n 's/.*certificate SHA-256 digest: //p' | head -1); \
 	if [ "$$CERT" != "$(APP_CERT_SHA256)" ]; then \
 	  rm -f bin/release/$(APP).apk bin/release/$(APP).apk.idsig; \
-	  echo "$(KEYSTORE) signs with certificate $$CERT, but APP_CERT_SHA256 in the Makefile is '$(APP_CERT_SHA256)'."; \
-	  echo "For the first release, set APP_CERT_SHA256 to $$CERT. Otherwise copy the keystore that signed earlier releases."; \
+	  echo "$(KEYSTORE) signs with certificate $$CERT, not the app key $(APP_CERT_SHA256)."; \
+	  echo "Copy the keystore holding the app key from the machine that signed earlier releases to $(KEYSTORE)."; \
 	  exit 1; \
 	fi
 
