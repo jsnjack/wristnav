@@ -70,8 +70,43 @@ real tile around Dam Square, cut down to its transportation layer.
    still too big, leave out the paths, then add main streets before minor
    ones until the set is full.
 
-The watch keeps the set in `Application.Storage`; 32 KB leaves room in the
-FR255's memory for the route, the track and the drawing.
+The watch keeps the set in `Application.Storage`. Indexed, a 32 KB set takes
+about 200 KB of the FR255's memory (see below), which leaves room for the
+route, the track and the drawing.
+
+## On the watch
+
+The watchdog closes a watch app ("Code Executed Too Long") when one call (a
+phone message, a timer, a screen update) runs more than 120,000 bytecodes, the
+FR255's `watchdogCount`. On 2026-12-07 a 32 KB street set for a bike ride
+crashed the watch twice: the watch read the whole set when its last chunk
+arrived, so it never kept the set, and the ride showed no streets. The
+simulator enforces the limit when it runs the app (the demo build, `make
+screenshots`) but not in unit tests, so try heavy sets in the demo build.
+
+To stay under the limit, `Streets.index` reads a complete set in steps of 500
+points, counting each street as 3 more (`NavController.INDEX_POINTS`): the
+first step when the last chunk arrives, then one every 50 ms, so a full set of
+8,000 points takes about 30 steps. One call can read about 1,600 points in the
+simulator. A step decodes each street's points once into `xs` and `ys`, keeps
+its bounding box, and files it by kind under the 256 m cell of the box's
+south-west corner; a street wider or taller than a cell goes in a list that
+every lookup checks. At start-up only the timer indexes the stored set, since
+start-up has just decoded the route.
+
+An indexed full set takes about 200 KB of the app's 512 KB, so two do not fit:
+the watch drops the old set before it builds the new one and shows no streets
+until the new one is ready.
+
+Each frame asks for the streets whose box meets the square around the round
+screen (`Streets.overlapping`), and the lookup checks only the cells that
+square covers. In the simulator a frame can draw about 1,800 street points, or
+1,500 beside a long route and a full track, so the lookup stops at 1,000
+(`MapView.STREET_BUDGET`): one for each street it checks, plus the points of
+each street it returns. Over the budget it leaves out the paths, then the
+minor streets, as the phone's encoder does. Sets of a city centre and of two
+and four times its density ran in the simulator at the widest zooms with an
+800-point route and a full track.
 
 ## Coverage after a reroute
 

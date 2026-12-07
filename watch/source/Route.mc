@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Math;
 
 //! Turn codes shared with the phone app (docs/protocol.md).
 module TurnCode {
@@ -59,10 +60,15 @@ class Route {
         var n = xs.size();
         cum = new Array<Float>[n];
         var total = 0.0f;
-        for (var i = 0; i < n; i++) {
-            if (i > 0) {
-                total += Geo.distance(xs[i - 1], ys[i - 1], xs[i], ys[i]);
-            }
+        if (n > 0) {
+            cum[0] = 0.0f;
+        }
+        // Geo.distance inlined: a route has up to 800 points, and the
+        // watchdog counts every bytecode of the call that receives it.
+        for (var i = 1; i < n; i++) {
+            var dx = xs[i] - xs[i - 1];
+            var dy = ys[i] - ys[i - 1];
+            total += Math.sqrt(dx * dx + dy * dy).toFloat();
             cum[i] = total;
         }
         length = total;
@@ -86,9 +92,15 @@ class Route {
         var n = bytes.size() / 4;
         var xs = new Array<Float>[n];
         var ys = new Array<Float>[n];
+        // Codec.int16 inlined, as in Streets.index.
         for (var i = 0; i < n; i++) {
-            xs[i] = Codec.int16(bytes, i * 4).toFloat();
-            ys[i] = Codec.int16(bytes, i * 4 + 2).toFloat();
+            var o = i * 4;
+            var x = (bytes[o] << 8) | bytes[o + 1];
+            if (x >= 32768) { x -= 65536; }
+            var y = (bytes[o + 2] << 8) | bytes[o + 3];
+            if (y >= 32768) { y -= 65536; }
+            xs[i] = x.toFloat();
+            ys[i] = y.toFloat();
         }
         return new Route(message["id"] as Number, message["sid"] as Number, xs, ys,
             message["turns"] as Array<Array>, message["dest"] as String);

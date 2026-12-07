@@ -167,6 +167,11 @@ and the APK to the install page (`make publish-apk` retries that step).
   itself, or it appears late.
 - A street record holds at most 255 points (one count byte); `StreetEncoder`
   splits longer streets.
+- The watchdog closes the watch app ("Code Executed Too Long") when one call
+  runs more than 120,000 bytecodes (the FR255's `watchdogCount`); the demo
+  build enforces it, unit tests do not. Street sets are indexed in steps
+  (`Streets.index`) and each frame draws within `MapView.STREET_BUDGET`
+  (docs/streets.md): never loop over every street or route point in one call.
 - Monkey C `as` casts are compile-time only. Values from phone messages are
   checked with `instanceof` before use where a wrong type would crash.
 

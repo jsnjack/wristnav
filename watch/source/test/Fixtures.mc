@@ -59,6 +59,19 @@ module Fixtures {
         return bytes;
     }
 
+    //! Nine streets of 100 points at the origin, more than NavController
+    //! indexes in one step, as a one-chunk "streets" message.
+    function largeStreetsMessage(sid as Number) as Dictionary {
+        var bytes = []b;
+        for (var i = 0; i < 9; i++) {
+            var record = new [402]b;
+            record[0] = StreetKind.MINOR;
+            record[1] = 100;
+            bytes.addAll(record);
+        }
+        return {"t" => "streets", "sid" => sid, "seq" => 0, "of" => 1, "data" => base64(bytes)};
+    }
+
     function near(a as Float or Double, b as Float or Double, tolerance as Float or Double) as Boolean {
         var d = a - b;
         return d < tolerance && d > -tolerance;

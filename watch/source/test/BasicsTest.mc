@@ -57,13 +57,19 @@ function streetsParseRecordsAndBounds(logger as Logger) as Boolean {
     // Chunks decode separately, so the cut can fall anywhere.
     var streets = Streets.fromChunks(7, [
         Fixtures.base64(bytes.slice(0, 11)), Fixtures.base64(bytes.slice(11, null))]);
+    Test.assert(streets.index(100));
     Test.assertEqual(streets.id, 7);
     Test.assertEqual(streets.size(), 2);
-    Test.assertEqual(streets.kinds[1], StreetKind.PATH);
-    Test.assertEqual(streets.counts[1], 3);
+    Test.assertEqual(streets.firsts[2] - streets.firsts[1], 3);
+    Test.assertEqual(streets.xs[streets.firsts[1] + 1], 5);
+    Test.assertEqual(streets.ys[streets.firsts[1] + 1], -20);
     Test.assertEqual(streets.minX[0], -10);
     Test.assertEqual(streets.maxY[0], 300);
     Test.assertEqual(streets.minY[1], -20);
+    // [paths, minor streets, main streets]
+    var found = streets.overlapping(-100.0f, -100.0f, 100.0f, 400.0f, 100);
+    Test.assert(found[0].size() == 1 && found[0][0] == 1);
+    Test.assert(found[2].size() == 1 && found[2][0] == 0);
     return true;
 }
 
@@ -71,7 +77,74 @@ function streetsParseRecordsAndBounds(logger as Logger) as Boolean {
 function streetsIgnoreATruncatedRecord(logger as Logger) as Boolean {
     var bytes = Fixtures.street(StreetKind.MINOR, [[0, 0], [10, 10]]);
     bytes.addAll([StreetKind.MINOR, 5, 0, 1]b);
-    return new Streets(1, bytes).size() == 1;
+    var streets = new Streets(1, bytes);
+    Test.assert(streets.index(100));
+    return streets.size() == 1;
+}
+
+(:test)
+function streetsIndexAFewPointsAtATime(logger as Logger) as Boolean {
+    var bytes = Fixtures.street(StreetKind.MINOR, [[0, 0], [10, 10], [20, 0]]);
+    bytes.addAll(Fixtures.street(StreetKind.PATH, [[5, 5], [5, 50]]));
+    bytes.addAll(Fixtures.street(StreetKind.MAIN, [[-30, 7], [30, 7]]));
+    var streets = new Streets(1, bytes);
+    // A street counts its points plus three, so the first uses up a step of 4.
+    Test.assert(!streets.index(4));
+    Test.assertEqual(streets.size(), 1);
+    // A step reads whole streets, at least one, until its budget is spent.
+    Test.assert(!streets.index(1));
+    Test.assertEqual(streets.size(), 2);
+    Test.assert(streets.index(1));
+    Test.assertEqual(streets.size(), 3);
+    Test.assertEqual(streets.maxY[1], 50);
+    Test.assertEqual(streets.minX[2], -30);
+    Test.assertEqual(streets.overlapping(-50.0f, -50.0f, 50.0f, 50.0f, 100)[2][0], 2);
+    return true;
+}
+
+(:test)
+function streetsFindTheStreetsNearABox(logger as Logger) as Boolean {
+    var bytes = Fixtures.street(StreetKind.MINOR, [[-20, -20], [20, 20]]);
+    bytes.addAll(Fixtures.street(StreetKind.MINOR, [[1000, 0], [1010, 0]]));
+    bytes.addAll(Fixtures.street(StreetKind.MAIN, [[-600, 30], [600, 30]]));
+    bytes.addAll(Fixtures.street(StreetKind.MAIN, [[-600, 900], [600, 900]]));
+    var streets = new Streets(1, bytes);
+    Test.assert(streets.index(100));
+    // [paths, minor streets, main streets]. The first street is filed in the
+    // cell south-west of the box's; the third is longer than a cell.
+    var found = streets.overlapping(5.0f, 5.0f, 50.0f, 50.0f, 100);
+    Test.assertEqual(found[0].size(), 0);
+    Test.assertEqual(found[1].size(), 1);
+    Test.assertEqual(found[1][0], 0);
+    Test.assertEqual(found[2].size(), 1);
+    Test.assertEqual(found[2][0], 2);
+    return true;
+}
+
+(:test)
+function streetsLeaveOutPathsThenMinorStreetsOverBudget(logger as Logger) as Boolean {
+    var bytes = Fixtures.street(StreetKind.PATH, [[0, 0], [10, 0], [20, 0]]);
+    bytes.addAll(Fixtures.street(StreetKind.MINOR, [[0, 10], [20, 10]]));
+    bytes.addAll(Fixtures.street(StreetKind.MAIN, [[0, 20], [20, 20]]));
+    var streets = new Streets(1, bytes);
+    Test.assert(streets.index(100));
+    // A street costs its points plus one: main 3, minor 3, path 4.
+    var found = streets.overlapping(-50.0f, -50.0f, 50.0f, 50.0f, 10);
+    Test.assert(found[0].size() == 1 && found[1].size() == 1 && found[2].size() == 1);
+    found = streets.overlapping(-50.0f, -50.0f, 50.0f, 50.0f, 9);
+    Test.assert(found[0].size() == 0 && found[1].size() == 1 && found[2].size() == 1);
+    found = streets.overlapping(-50.0f, -50.0f, 50.0f, 50.0f, 5);
+    Test.assert(found[0].size() == 0 && found[1].size() == 0 && found[2].size() == 1);
+    // A street the lookup checks costs one, found or not: this one lies in
+    // a cell the box touches, east of the box.
+    bytes.addAll(Fixtures.street(StreetKind.MINOR, [[60, 10], [80, 10]]));
+    streets = new Streets(2, bytes);
+    Test.assert(streets.index(100));
+    found = streets.overlapping(-50.0f, -50.0f, 50.0f, 50.0f, 7);
+    Test.assert(found[0].size() == 0 && found[1].size() == 1 && found[2].size() == 1);
+    found = streets.overlapping(-50.0f, -50.0f, 50.0f, 50.0f, 6);
+    Test.assert(found[0].size() == 0 && found[1].size() == 0 && found[2].size() == 1);
+    return true;
 }
 
 (:test)
@@ -118,16 +191,5 @@ function formatsTimes(logger as Logger) as Boolean {
     Test.assertEqual(Format.pace(1.39f), "11:59");
     Test.assertEqual(Format.pace(null), "--:--");
     Test.assertEqual(Format.pace(0.1f), "--:--");
-    return true;
-}
-
-(:test)
-function geoSkipsOnlySegmentsBeyondOneSideOfTheScreen(logger as Logger) as Boolean {
-    // The box is 0..100 both ways.
-    Test.assert(Geo.outside(-50.0f, 10.0f, -5.0f, 90.0f, 0.0f, 0.0f, 100.0f, 100.0f));
-    Test.assert(Geo.outside(10.0f, 120.0f, 300.0f, 101.0f, 0.0f, 0.0f, 100.0f, 100.0f));
-    // A segment that crosses the box, or has an end inside, is drawn.
-    Test.assert(!Geo.outside(-50.0f, 50.0f, 150.0f, 50.0f, 0.0f, 0.0f, 100.0f, 100.0f));
-    Test.assert(!Geo.outside(50.0f, 50.0f, 500.0f, 500.0f, 0.0f, 0.0f, 100.0f, 100.0f));
     return true;
 }

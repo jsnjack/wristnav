@@ -94,9 +94,14 @@ as it can (`NavController.updatePosition`, `MapView`):
   redraws about every other second, and standing at a traffic light costs
   no drawing. The data page and the arrival page redraw on every fix, since
   their timers run.
-- Each drawing skips route, track and street segments that lie wholly beyond
-  one side of the screen (`Geo.outside`), so a 10 km route costs about as
-  much to draw as a short one.
+- Each drawing reads only what can be on the screen: the square around the
+  round screen, centred ahead of the walker. Route and track segments wholly
+  beyond one side of it are skipped, and where the route lies more than
+  100 m beyond the square, `drawRoute` skips ahead along it to the first
+  point that may be on it, so a 10 km route costs about as much to draw as a
+  short one. Streets come from a lookup by area with a limit per frame
+  ([streets.md](streets.md)), because a call that runs too long closes the
+  app.
 - The waiting page redraws once, when GPS becomes ready.
 
 The phone does no periodic work: it reads its position only when it plans,

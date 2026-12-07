@@ -7,6 +7,8 @@ import Toybox.WatchUi;
 //! The street view and the data page (docs/prototypes.html).
 class MapView extends WatchUi.View {
     const CX = 130;
+    //! The middle of the round screen, which is 260 px across.
+    const SCREEN_CY = 130;
     //! Where the walker sits: low on the screen to show more ahead, or in
     //! the middle while off the route so the streets behind show too.
     const CY_ON_ROUTE = 184;
@@ -23,9 +25,16 @@ class MapView extends WatchUi.View {
     const COLOR_MINOR = 0x555555;
     const COLOR_OLD_ROUTE = 0xAAAAAA;
 
-    //! Everything this many pixels from the walker can be on screen: the
-    //! farthest corner is 225 px away, plus room for wide lines.
-    const REACH_PX = 260.0f;
+    //! Everything this many pixels from the middle of the screen can be on
+    //! it: its 130 px radius plus room for wide lines.
+    const REACH_PX = 150.0f;
+    //! The most street drawing one frame may do, in points plus one per
+    //! street (Streets.overlapping): the watchdog stops the app after 120,000
+    //! bytecodes in one call (docs/streets.md).
+    const STREET_BUDGET = 1000;
+    //! drawRoute skips ahead along a route lying farther than this beyond
+    //! the screen; a skip costs about as much as checking five points.
+    const SKIP_METRES = 100.0f;
 
     private var _c as NavController;
     // The current map transform, set at the start of each map draw.
@@ -119,11 +128,17 @@ class MapView extends WatchUi.View {
         }
         _cos = Math.cos(_c.heading).toFloat();
         _sin = Math.sin(_c.heading).toFloat();
+        // The square around the round screen, in grid metres. Its middle is
+        // (_cy - SCREEN_CY) px ahead of the walker. Bounding the screen instead
+        // of the walker's 260 px reach reads a third of the street points.
+        var ahead = (_cy - SCREEN_CY) / _scale;
+        var midX = _px + ahead * _sin;
+        var midY = _py + ahead * _cos;
         var reach = REACH_PX / _scale;
-        _left = _px - reach;
-        _right = _px + reach;
-        _bottom = _py - reach;
-        _top = _py + reach;
+        _left = midX - reach;
+        _right = midX + reach;
+        _bottom = midY - reach;
+        _top = midY + reach;
 
         drawStreets(dc);
         if (offRoute && _c.rerouting) {
@@ -167,63 +182,59 @@ class MapView extends WatchUi.View {
         if (set == null) {
             return;
         }
-        var bytes = set.bytes;
-        // Paths and minor streets first, so main roads draw on top.
-        for (var pass = 0; pass < 2; pass++) {
-            for (var i = 0; i < set.size(); i++) {
-                var kind = set.kinds[i];
-                if ((pass == 0) == (kind == StreetKind.MAIN)) {
-                    continue;
-                }
-                if (set.maxX[i] < _left || set.minX[i] > _right || set.maxY[i] < _bottom || set.minY[i] > _top) {
-                    continue;
-                }
-                var width;
-                if (kind == StreetKind.MAIN) {
-                    dc.setColor(COLOR_MAIN, Graphics.COLOR_TRANSPARENT);
-                    width = widthFor(12.0f, 3);
-                } else if (kind == StreetKind.MINOR) {
-                    dc.setColor(COLOR_MINOR, Graphics.COLOR_TRANSPARENT);
-                    width = widthFor(8.0f, 2);
-                } else {
-                    dc.setColor(COLOR_MINOR, Graphics.COLOR_TRANSPARENT);
-                    width = widthFor(2.5f, 1);
-                }
-                dc.setPenWidth(width);
-                var start = set.starts[i];
-                var stop = start + set.counts[i] * 4;
-                // A street partly on screen draws only its segments there.
-                var placed = false;
-                var lastX = 0.0f;
-                var lastY = 0.0f;
-                var ax = 0.0f;
-                var ay = 0.0f;
-                for (var o = start; o < stop; o += 4) {
-                    var gx = (bytes[o] << 8) | bytes[o + 1];
-                    if (gx >= 32768) { gx -= 65536; }
-                    var gy = (bytes[o + 2] << 8) | bytes[o + 3];
-                    if (gy >= 32768) { gy -= 65536; }
-                    var wx = gx.toFloat();
-                    var wy = gy.toFloat();
-                    if (o > start && !Geo.outside(ax, ay, wx, wy, _left, _bottom, _right, _top)) {
-                        if (!placed) {
-                            lastX = sx(ax, ay);
-                            lastY = sy(ax, ay);
-                        }
-                        var nx = sx(wx, wy);
-                        var ny = sy(wx, wy);
-                        dc.drawLine(lastX, lastY, nx, ny);
-                        if (width > 3 && o + 4 < stop) {
-                            dc.fillCircle(nx, ny, width / 2);
-                        }
-                        lastX = nx;
-                        lastY = ny;
-                        placed = true;
-                    } else {
-                        placed = false;
+        var groups = set.overlapping(_left, _bottom, _right, _top, STREET_BUDGET);
+        var xs = set.xs;
+        var ys = set.ys;
+        var firsts = set.firsts;
+        // sx and sy, inlined and with the walker's position folded into kx
+        // and ky: this loop runs for every street point near the screen, and
+        // the watchdog counts every bytecode.
+        var cs = _cos * _scale;
+        var ss = _sin * _scale;
+        var kx = CX - _px * cs + _py * ss;
+        var ky = _cy + _px * ss + _py * cs;
+        // Paths, then minor streets, then main streets on top.
+        for (var g = 0; g < 3; g++) {
+            var found = groups[g];
+            if (found.size() == 0) {
+                continue;
+            }
+            var width;
+            if (g == 2) {
+                dc.setColor(COLOR_MAIN, Graphics.COLOR_TRANSPARENT);
+                width = widthFor(12.0f, 3);
+            } else if (g == 1) {
+                dc.setColor(COLOR_MINOR, Graphics.COLOR_TRANSPARENT);
+                width = widthFor(8.0f, 2);
+            } else {
+                dc.setColor(COLOR_MINOR, Graphics.COLOR_TRANSPARENT);
+                width = widthFor(2.5f, 1);
+            }
+            dc.setPenWidth(width);
+            var joints = width > 3;
+            var radius = width / 2;
+            for (var k = 0; k < found.size(); k++) {
+                var i = found[k];
+                // The whole street draws; the screen clips what lies off it.
+                var j = firsts[i];
+                var end = firsts[i + 1];
+                var gx = xs[j];
+                var gy = ys[j];
+                var lastX = gx * cs - gy * ss + kx;
+                var lastY = ky - gx * ss - gy * cs;
+                j += 1;
+                while (j < end) {
+                    gx = xs[j];
+                    gy = ys[j];
+                    var nx = gx * cs - gy * ss + kx;
+                    var ny = ky - gx * ss - gy * cs;
+                    dc.drawLine(lastX, lastY, nx, ny);
+                    j += 1;
+                    if (joints && j < end) {
+                        dc.fillCircle(nx, ny, radius);
                     }
-                    ax = wx;
-                    ay = wy;
+                    lastX = nx;
+                    lastY = ny;
                 }
             }
         }
@@ -238,26 +249,69 @@ class MapView extends WatchUi.View {
         dc.setPenWidth(width);
         var xs = route.xs;
         var ys = route.ys;
+        var cum = route.cum;
+        var n = xs.size();
+        // As in drawStreets: a route has up to 800 points, so the culling
+        // and sx and sy are inlined, with locals.
+        var left = _left;
+        var right = _right;
+        var bottom = _bottom;
+        var top = _top;
+        var cs = _cos * _scale;
+        var ss = _sin * _scale;
+        var kx = CX - _px * cs + _py * ss;
+        var ky = _cy + _px * ss + _py * cs;
+        var joints = width > 3;
+        var radius = width / 2;
         var ax = g.nearestX;
         var ay = g.nearestY;
-        var lastX = sx(ax, ay);
-        var lastY = sy(ax, ay);
+        var lastX = ax * cs - ay * ss + kx;
+        var lastY = ky - ax * ss - ay * cs;
         var placed = true;
-        for (var i = from + 1; i < xs.size(); i++) {
+        var i = from + 1;
+        while (i < n) {
             var bx = xs[i];
             var by = ys[i];
-            if (Geo.outside(ax, ay, bx, by, _left, _bottom, _right, _top)) {
+            if ((ax < left && bx < left) || (ax > right && bx > right)
+                    || (ay < bottom && by < bottom) || (ay > top && by > top)) {
                 placed = false;
+                // b lies `away` metres beyond one side of the box, so every
+                // point less than that far along the route lies beyond it
+                // too: skip to the last of them.
+                var away = bx < left ? left - bx : (bx > right ? bx - right : 0.0f);
+                var awayY = by < bottom ? bottom - by : (by > top ? by - top : 0.0f);
+                if (awayY > away) {
+                    away = awayY;
+                }
+                if (away > SKIP_METRES) {
+                    var target = cum[i] + away;
+                    if (cum[n - 1] < target) {
+                        break;
+                    }
+                    var lo = i;
+                    var hi = n - 1;
+                    while (hi - lo > 1) {
+                        var mid = (lo + hi) / 2;
+                        if (cum[mid] < target) {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    i = lo;
+                    bx = xs[i];
+                    by = ys[i];
+                }
             } else {
                 if (!placed) {
-                    lastX = sx(ax, ay);
-                    lastY = sy(ax, ay);
+                    lastX = ax * cs - ay * ss + kx;
+                    lastY = ky - ax * ss - ay * cs;
                 }
-                var nx = sx(bx, by);
-                var ny = sy(bx, by);
+                var nx = bx * cs - by * ss + kx;
+                var ny = ky - bx * ss - by * cs;
                 dc.drawLine(lastX, lastY, nx, ny);
-                if (width > 3) {
-                    dc.fillCircle(nx, ny, width / 2);
+                if (joints) {
+                    dc.fillCircle(nx, ny, radius);
                 }
                 lastX = nx;
                 lastY = ny;
@@ -265,6 +319,7 @@ class MapView extends WatchUi.View {
             }
             ax = bx;
             ay = by;
+            i += 1;
         }
         dc.setPenWidth(1);
     }
@@ -272,14 +327,23 @@ class MapView extends WatchUi.View {
     private function drawTrack(dc as Dc) as Void {
         var xs = _c.track.xs;
         var ys = _c.track.ys;
+        // As in drawStreets: up to 400 points, so sx and sy are inlined.
+        var left = _left;
+        var right = _right;
+        var bottom = _bottom;
+        var top = _top;
+        var cs = _cos * _scale;
+        var ss = _sin * _scale;
+        var kx = CX - 1 - _px * cs + _py * ss;
+        var ky = _cy - 1 + _px * ss + _py * cs;
         dc.setColor(COLOR_TRACK, Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < xs.size(); i++) {
             var wx = xs[i];
             var wy = ys[i];
-            if (wx < _left || wx > _right || wy < _bottom || wy > _top) {
+            if (wx < left || wx > right || wy < bottom || wy > top) {
                 continue;
             }
-            dc.fillRectangle(sx(wx, wy) - 1, sy(wx, wy) - 1, 3, 3);
+            dc.fillRectangle(wx * cs - wy * ss + kx, ky - wx * ss - wy * cs, 3, 3);
         }
     }
 

@@ -45,8 +45,9 @@ the doubles exactly, so the phone always sends the same values.
   first alert of the route's mode. Mode is 0 on foot and 1 by bike; it came in
   0.5, and a watch app reads a four-value `cfg` from an older phone as a walk.
 - `data`: base64 of up to 2,400 bytes of the street set. The watch keeps the
-  chunks of the newest `sid` and switches to the set once all `of` chunks are
-  in, in any order. Each chunk decodes on its own.
+  chunks of the newest `sid`. Once all `of` chunks are in, in any order, it
+  drops its old set and draws the new one as soon as it has indexed it, in
+  steps 50 ms apart ([streets.md](streets.md)). Each chunk decodes on its own.
 
 Turn codes: 0 straight, 1 slight right, 2 right, 3 sharp right, 4 U-turn,
 5 sharp left, 6 left, 7 slight left, 8 arrive.

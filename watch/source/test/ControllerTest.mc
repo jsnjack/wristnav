@@ -33,6 +33,35 @@ function controllerFollowsPhoneMessages(logger as Logger) as Boolean {
 }
 
 (:test)
+function controllerSwitchesToALargeStreetSetOnceIndexed(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]], [[2, TurnCode.ARRIVE, ""]]));
+    c.onMessage({"t" => "streets", "sid" => 4, "seq" => 0, "of" => 1,
+        "data" => Fixtures.base64(Fixtures.street(StreetKind.MAIN, [[0, -50], [0, 300]]))});
+    Test.assertEqual((c.streets as Streets).id, 4);
+    // The old set goes at once, since two full sets do not fit in memory;
+    // the new one shows once it is indexed.
+    c.onMessage(Fixtures.largeStreetsMessage(5));
+    Test.assert(c.streets == null);
+    c.indexStreets();
+    var streets = c.streets as Streets;
+    Test.assertEqual(streets.id, 5);
+    Test.assertEqual(streets.size(), 9);
+    return true;
+}
+
+(:test)
+function controllerDropsAStreetSetBeingIndexedWhenStopped(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]], [[2, TurnCode.ARRIVE, ""]]));
+    c.onMessage(Fixtures.largeStreetsMessage(5));
+    c.onMessage({"t" => "stop"});
+    c.indexStreets();
+    Test.assert(c.streets == null);
+    return true;
+}
+
+(:test)
 function controllerAnnouncesTheExtraDistanceOfANewRoute(logger as Logger) as Boolean {
     var c = new NavController();
     c.phoneOverride = false;

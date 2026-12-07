@@ -27,6 +27,11 @@ class NavController {
     //! A walker sees about 250 m ahead; a rider about 370 m, which is 50 s at 25 km/h.
     const DEFAULT_ZOOM = 2;
     const DEFAULT_RIDE_ZOOM = 1;
+    //! A street set is indexed this many points at a time (a street counts 3
+    //! more), one step every INDEX_MS. A full set in one go trips the watchdog;
+    //! a step is under half of what one call can do (docs/streets.md).
+    const INDEX_POINTS = 500;
+    const INDEX_MS = 50;
 
     const KEY_ROUTE = "route";
     const KEY_STREETS = "streets";
@@ -39,6 +44,7 @@ class NavController {
     public var track as Track = new Track();
     public var recorder as Recorder = new Recorder();
     public var projection as Geo.Projection? = null;
+    //! The street set the map draws.
     public var streets as Streets? = null;
     //! A fix on the current route's grid; gpsReady is any fix, with or without a route.
     public var hasFix as Boolean = false;
@@ -69,6 +75,9 @@ class NavController {
     private var _arrivalDismissed as Boolean = false;
     private var _chunkSetId as Number = -1;
     private var _chunks as Array<String?> = [] as Array<String?>;
+    // A complete street set still being indexed; it replaces streets once done.
+    private var _pendingStreets as Streets? = null;
+    private var _indexTimer as Timer.Timer? = null;
     // What the last redraw after a fix showed.
     private var _drawnX as Float = 0.0f;
     private var _drawnY as Float = 0.0f;
@@ -98,6 +107,7 @@ class NavController {
         if (timer != null) {
             timer.stop();
         }
+        cancelStreets();
         // Every way out that the app offers asks first (NavDelegate); only
         // when the system closes the app is a recording kept rather than lost.
         if (recorder.hasSession()) {
@@ -200,6 +210,7 @@ class NavController {
     function stopNavigation(tellPhone as Boolean) as Void {
         guidance.clear();
         streets = null;
+        cancelStreets();
         rerouting = false;
         _chunkSetId = -1;
         Application.Storage.deleteValue(KEY_ROUTE);
@@ -324,6 +335,7 @@ class NavController {
             projection = new Geo.Projection(lat0, lon0);
             track.clear();
             streets = null;
+            cancelStreets();
             hasFix = false;
         }
         var route = Route.fromMessage(message);
@@ -378,12 +390,59 @@ class NavController {
             }
             complete.add(chunk);
         }
-        streets = Streets.fromChunks(id, complete);
         Application.Storage.setValue(KEY_STREETS, [id, total]);
         for (var i = 0; i < total; i++) {
             Application.Storage.setValue(KEY_STREET_CHUNK + i, complete[i]);
         }
         _chunkSetId = -1;
+        _chunks = [] as Array<String?>;
+        beginStreets(id, complete, true);
+    }
+
+    //! Indexes a complete street set and then draws it. With indexNow the
+    //! first step runs at once, so a small set is ready at once; the rest
+    //! takes a step every INDEX_MS. The current set is dropped first: two
+    //! full sets do not fit in memory.
+    private function beginStreets(id as Number, chunks as Array<String>, indexNow as Boolean) as Void {
+        streets = null;
+        _pendingStreets = null;
+        _pendingStreets = Streets.fromChunks(id, chunks);
+        if (indexNow) {
+            indexStreets();
+        }
+        if (_pendingStreets != null && _indexTimer == null) {
+            var timer = new Timer.Timer();
+            timer.start(method(:indexStreets), INDEX_MS, true);
+            _indexTimer = timer;
+        }
+    }
+
+    //! Indexes the next part of the pending street set and switches to it
+    //! once it is complete. The index timer calls it, and so do the tests.
+    function indexStreets() as Void {
+        var set = _pendingStreets;
+        if (set != null && set.index(INDEX_POINTS)) {
+            streets = set;
+            _pendingStreets = null;
+            WatchUi.requestUpdate();
+        }
+        if (_pendingStreets == null) {
+            stopIndexTimer();
+        }
+    }
+
+    //! Drops a street set that is still being indexed.
+    private function cancelStreets() as Void {
+        _pendingStreets = null;
+        stopIndexTimer();
+    }
+
+    private function stopIndexTimer() as Void {
+        var timer = _indexTimer;
+        if (timer != null) {
+            timer.stop();
+            _indexTimer = null;
+        }
     }
 
     private function restore() as Void {
@@ -404,7 +463,8 @@ class NavController {
             }
             chunks.add(chunk);
         }
-        streets = Streets.fromChunks(meta[0] as Number, chunks);
+        // Start-up has just decoded the route; the timer does all the indexing.
+        beginStreets(meta[0] as Number, chunks, false);
     }
 
     private function handle(event as Number, time as Number) as Void {
@@ -465,7 +525,9 @@ class NavController {
             return;
         }
         var route = guidance.route;
-        var set = streets;
+        // A set still being indexed has arrived; the phone need not resend it.
+        var pending = _pendingStreets;
+        var set = pending != null ? pending : streets;
         link.send({
             "t" => "hello",
             "id" => route == null ? -1 : route.id,

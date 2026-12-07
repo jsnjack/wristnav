@@ -26,11 +26,18 @@ writes (`sim.log` holds the app's `System.println` output and any crash).
 even when every test passes. The tests are in `watch/source/test/`:
 
 - `BasicsTest.mc`: the grid, base64 and int16 decoding, routes and street
-  records from messages, the track, distance and time text.
+  records from messages, indexed a few points at a time, the street lookup by
+  area and its limit per frame, the track, distance and time text.
 - `GuidanceTest.mc`: turn alerts, off route after the waiting time, a short
   excursion that is forgiven, rejoining the route further on.
-- `ControllerTest.mc`: phone messages and street chunks in any order, the
-  "New route +X m" toast, bad messages, zoom limits, `locate` without a fix.
+- `ControllerTest.mc`: phone messages and street chunks in any order, a large
+  street set that is drawn only once indexed and dropped when navigation
+  stops, the "New route +X m" toast, bad messages, zoom limits, `locate`
+  without a fix.
+
+Unit tests do not enforce the watchdog limit on one call; the demo walk does,
+so try code that may run long with a heavy route or street set in the demo
+build ([streets.md](streets.md)).
 - `Fixtures.mc`: builders for route and street messages.
 
 The simulator starts the app before it runs the tests. The app must not
