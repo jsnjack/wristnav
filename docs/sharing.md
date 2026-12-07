@@ -85,7 +85,34 @@ famous places first: "haven" near Dam Square found canals in Monnickendam and
 Hillegom before any street in Amsterdam, and "albert heijn" found a
 distribution centre in Zaandam before the shops around the corner.
 
-A share whose text is a name or address picks the first match. Google's place
+Even with the bias, a name that also exists elsewhere can rank a famous place
+in another country first. So typed text is searched near the walker first and
+wider only when nothing near matches (`PhotonSearch.searchNearFirst`):
+
+1. within a box of ±0.25° of latitude around the rounded position (about 30 km
+   each way, the walker's town and its neighbours);
+2. then ±1.8° (about 200 km, the region or a small country);
+3. then the whole world, still biased to the walker.
+
+Inside a box Photon also returns loose matches (De Ruijterkade for "rue de
+rivoli" in Amsterdam), so a nearby place counts only when every typed word
+starts a word of its name or address, ignoring case and accents
+(`PhotonSearch.matches`; the last word may be half typed). "kalverstraat"
+therefore stays in Amsterdam, and "rue de rivoli" still reaches Paris.
+
+Without a known position there is nothing to search near: the app asks for a
+fix as soon as the screen opens (`Navigator.refreshHere`), and until it comes
+the search is worldwide.
+
+The public server answers HTTP 503 to a burst of about eight quick requests,
+and a search can take three. Answers are therefore kept for the session (40
+entries, by text and rounded position), and when Photon fails, Android's
+geocoder answers instead; its answers are not kept, so the next search asks
+Photon again.
+
+A share whose text is a name or address picks the first match. A share names
+its town, so it uses one worldwide search with the bias, not the near-first
+steps. Google's place
 name may be spelled differently in OpenStreetMap, so `Navigator.searchPlaces`
 tries the whole text, then the text without its first line (usually the
 address alone), then the first line alone. When Photon cannot be reached, it

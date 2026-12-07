@@ -76,6 +76,12 @@ class Navigator(private val context: Context) {
     private val mutableHere = MutableStateFlow<LatLon?>(null)
     private var job: Job? = null
     private var suggestJob: Job? = null
+    private var fixJob: Job? = null
+
+    /** Recent search answers, newest last; a few dozen are plenty for one session. */
+    private val searchCache = object : LinkedHashMap<String, List<Place>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Place>>?) = size > 40
+    }
 
     val state: StateFlow<NavState> = session.state
     val search: StateFlow<SearchState> = mutableSearch
@@ -90,9 +96,18 @@ class Navigator(private val context: Context) {
 
     fun hasLocationPermission() = location.hasPermission()
 
-    /** Takes the last known position without waiting for a new fix. */
+    /**
+     * Takes the last known position at once; without one, asks for a fix in
+     * the background, since search needs it to look near the walker.
+     */
     fun refreshHere() {
-        location.lastKnown()?.let { mutableHere.value = it }
+        val known = location.lastKnown()
+        if (known != null) {
+            mutableHere.value = known
+            return
+        }
+        if (fixJob?.isActive == true || !location.hasPermission()) return
+        fixJob = scope.launch { location.current()?.let { mutableHere.value = it } }
     }
 
     /**
@@ -110,7 +125,7 @@ class Navigator(private val context: Context) {
             delay(TYPING_PAUSE_MS)
             mutableSearch.update { it.copy(suggesting = true) }
             try {
-                val places = photon.search(query, here.value)
+                val places = searchNearFirst(query)
                 mutableSearch.update {
                     it.copy(suggesting = false, suggestions = places, problem = if (places.isEmpty()) SearchProblem.NOT_FOUND else null)
                 }
@@ -165,18 +180,37 @@ class Navigator(private val context: Context) {
      * differently, so a share also tries the address without it, then the name.
      */
     private suspend fun searchPlaces(text: String, broaden: Boolean): List<Place> {
+        if (!broaden) return searchNearFirst(text)
         val parts = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        val variants = if (broaden && parts.size > 1) {
-            listOf(text, parts.drop(1).joinToString(", "), parts.first())
-        } else {
-            listOf(text)
-        }
+        val variants = if (parts.size > 1) listOf(text, parts.drop(1).joinToString(", "), parts.first()) else listOf(text)
         val near = location.lastKnown() ?: here.value
         return try {
+            // A share names the town, so Photon's preference for nearby places is enough.
             variants.firstNotNullOfOrNull { photon.search(it, near).ifEmpty { null } }.orEmpty()
         } catch (e: IOException) {
             geocoder.search(text, near)
         }
+    }
+
+    /**
+     * Typed text: places around the walker first, wider only when nothing
+     * there matches (docs/sharing.md). Photon refuses bursts of requests, so
+     * answers are kept for the session and Android's geocoder stands in when
+     * Photon fails. Throws [IOException] when both fail.
+     */
+    private suspend fun searchNearFirst(text: String): List<Place> {
+        val near = location.lastKnown() ?: here.value
+        val key = text.lowercase() + "|" + near?.let { "%.2f,%.2f".format(java.util.Locale.ROOT, it.lat, it.lon) }
+        searchCache[key]?.let { return it }
+        // Photon answers 503 to a burst of requests; the phone's geocoder stands in,
+        // and its answer is not kept so the next search asks Photon again.
+        val places = try {
+            photon.searchNearFirst(text, near)
+        } catch (e: IOException) {
+            return geocoder.search(text, near)
+        }
+        searchCache[key] = places
+        return places
     }
 
     /** Plans a walk from here to a place the walker picked. */

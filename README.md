@@ -90,7 +90,7 @@ simulator ([docs/simulator.md](docs/simulator.md)).
 
 1. In Google Maps, open a place and tap **Share → Wristnav**. You can also
    type in the search bar at the top of the app, which suggests places near
-   you as you type, or open a `geo:` link with it.
+   you first as you type, or open a `geo:` link with it.
 2. The app finds a walking route from where you are, draws it on the map and
    shows its length, time and turns. Tap **Send to watch**.
 3. The watch asks to open Wristnav (or opens it, if it is already running).

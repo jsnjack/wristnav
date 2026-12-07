@@ -50,6 +50,34 @@ class PhotonTest {
         assertTrue(!PhotonSearch.url("dam", null).contains("lat="))
     }
 
+    @Test
+    fun aPlaceMatchesWhenEveryTypedWordStartsOneOfItsWords() {
+        assertTrue(PhotonSearch.matches("albert hei", "Albert Heijn Nieuwmarkt 18 Amsterdam Nederland"))
+        assertTrue(PhotonSearch.matches("cafe de", "Café De Jaren Nieuwe Doelenstraat Amsterdam"))
+        assertTrue(PhotonSearch.matches("kalverstraat amst", "Kalverstraat Amsterdam Noord-Holland"))
+        assertTrue(!PhotonSearch.matches("rue de rivoli", "Rue de Sèvres Amsterdam"))
+        assertTrue(!PhotonSearch.matches("station", "De Ruijterkade Amsterdam"))
+    }
+
+    @Test
+    fun aSearchLooksNearbyFirstAndWiderOnlyWithoutAMatch() = runBlocking {
+        fun feature(name: String, city: String, lon: Double, lat: Double) =
+            """{"geometry":{"coordinates":[$lon,$lat]},"properties":{"name":"$name","city":"$city"}}"""
+        val loose = """{"features":[${feature("De Ruijterkade", "Amsterdam", 4.90, 52.38)}]}"""
+        val paris = """{"features":[${feature("Rue de Rivoli", "Paris", 2.35, 48.86)}]}"""
+        val http = FakeHttp(HttpResponse(200, loose), HttpResponse(200, """{"features":[]}"""), HttpResponse(200, paris))
+        val places = PhotonSearch(http).searchNearFirst("rue de rivoli", LatLon(52.3731, 4.8926))
+        assertEquals(listOf("Rue de Rivoli"), places.map { it.name })
+        val (near, region, world) = http.requests
+        assertTrue(near, near.contains("&bbox=4.48,52.12,5.30,52.62"))
+        assertTrue(region, region.contains("&bbox="))
+        assertTrue(world, !world.contains("bbox") && world.contains("&lat=52.37&lon=4.89"))
+
+        val local = FakeHttp(HttpResponse(200, """{"features":[${feature("Kalverstraat", "Amsterdam", 4.89, 52.37)}]}"""))
+        assertEquals(listOf("Kalverstraat"), PhotonSearch(local).searchNearFirst("kalverstraat", LatLon(52.3731, 4.8926)).map { it.name })
+        assertEquals(1, local.requests.size)
+    }
+
     @Test(expected = IOException::class)
     fun aFailingServerIsAnError(): Unit = runBlocking {
         PhotonSearch(FakeHttp(HttpResponse(502, "Bad Gateway"))).search("dam", null)
