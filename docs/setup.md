@@ -123,17 +123,20 @@ Check: `ls ~/.Garmin/ConnectIQ/Sdks/$V/bin/monkeyc ~/.Garmin/ConnectIQ/Sdks/$V/b
 
 ### 3. Keys, device files and the Android licence from pc-system
 
-Apply only the files the build needs:
+Unpack the device files, then apply the keys and the licence:
 
 ```bash
 cd ~/workspace/pc-system && git pull
-./pcs apply --yes $(cd home && find .Garmin Android -type f) \
-    workspace/watchface/developer_key .android/debug.keystore
+tar -C ~ -xzf garmin/connectiq-fr255.tar.gz
+./pcs apply --yes workspace/watchface/developer_key .android/debug.keystore \
+    Android/Sdk/licenses/android-sdk-license
 ```
 
-That writes 159 files: the fr255 device files and fonts into
-`~/.Garmin/ConnectIQ`, the Android SDK licence into
-`~/Android/Sdk/licenses`, and the two keys, decrypted, with mode 600.
+The archive holds the fr255 device files and the Latin fonts the simulator
+draws with (91 files) and unpacks them into `~/.Garmin/ConnectIQ`. Garmin's
+Chinese, Japanese and Korean fonts are left out, because neither app shows
+that text. `pcs apply` writes the Android SDK licence into
+`~/Android/Sdk/licenses` and the two keys, decrypted, with mode 600.
 gpg asks for the pc-system passphrase in a desktop window; a person types
 it. `pcs` backs up any file it replaces under `~/.pcs-backups`, and it sets
 the folders that hold the keys (`~/workspace/watchface` and `~/.android`) to
@@ -228,10 +231,10 @@ network and those paths. Leave `sudo` and the gpg passphrase to the person.
 | Message | Cause | Fix |
 |---------|-------|-----|
 | `Connect IQ SDK 8.4.0 not found under ~/.Garmin/ConnectIQ/Sdks` | no SDK, or another version | step 2 |
-| `The fr255 device files are missing from ~/.Garmin/ConnectIQ/Devices` | pc-system not applied | step 3 |
+| `The fr255 device files are missing from ~/.Garmin/ConnectIQ/Devices` | the archive from pc-system is not unpacked | step 3 |
 | `sim-shot: SDK not found; set CIQ_SDK` | an SDK is installed, but not 8.4.0 | step 2 |
 | `…/watchface/developer_key is missing` | key not applied, or the watchface checkout is elsewhere | step 3, or `make CIQ_KEY=/path/to/developer_key` |
-| `pcs: '…' is not a managed target or skill` | pc-system is older than 2026-12-07 | `git pull` in pc-system |
+| `pcs: '…' is not a managed target or skill`, or no `garmin/connectiq-fr255.tar.gz` | pc-system is older than 2026-12-07 | `git pull` in pc-system |
 | `pcs apply` reports a gpg error for one of the keys | wrong passphrase, or the prompt was closed | run step 3 again and type the pc-system passphrase |
 | `monkeyc needs Java` | no Java | step 1 |
 | `libwebkit2gtk-4.0.so.37: cannot open shared object file` | the simulator was started on the host | use `make test-watch` or `make screenshots`; never run `bin/simulator` or `monkeydo` directly |

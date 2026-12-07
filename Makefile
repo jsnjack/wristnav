@@ -204,7 +204,7 @@ need-sdk:
 	  exit 1; \
 	fi
 	@if [ ! -f "$(HOME)/.Garmin/ConnectIQ/Devices/$(DEVICE)/compiler.json" ]; then \
-	  echo "The $(DEVICE) device files are missing from ~/.Garmin/ConnectIQ/Devices. Apply them from pc-system (docs/setup.md)."; \
+	  echo "The $(DEVICE) device files are missing from ~/.Garmin/ConnectIQ/Devices. Unpack them from pc-system as docs/setup.md describes."; \
 	  exit 1; \
 	fi
 	@command -v java >/dev/null || { echo "monkeyc needs Java. Install it with: sudo dnf install java-21-openjdk"; exit 1; }
