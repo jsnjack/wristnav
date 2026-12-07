@@ -161,6 +161,10 @@ and the APK to the install page (`make publish-apk` retries that step).
 - Read shares with `getCharSequenceExtra`: Google Maps sends formatted text,
   for which `getStringExtra` returns null. Short links need a desktop browser
   User-Agent, or Google redirects to `intent://` and the Play Store.
+- A GPS fix redraws the watch only when the view or the guidance changed
+  (`NavController.changedOnScreen`, to save battery). Anything new the map
+  shows must be part of `guidanceState` or call `WatchUi.requestUpdate`
+  itself, or it appears late.
 - A street record holds at most 255 points (one count byte); `StreetEncoder`
   splits longer streets.
 - Monkey C `as` casts are compile-time only. Values from phone messages are

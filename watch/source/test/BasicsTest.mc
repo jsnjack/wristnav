@@ -120,3 +120,14 @@ function formatsTimes(logger as Logger) as Boolean {
     Test.assertEqual(Format.pace(0.1f), "--:--");
     return true;
 }
+
+(:test)
+function geoSkipsOnlySegmentsBeyondOneSideOfTheScreen(logger as Logger) as Boolean {
+    // The box is 0..100 both ways.
+    Test.assert(Geo.outside(-50.0f, 10.0f, -5.0f, 90.0f, 0.0f, 0.0f, 100.0f, 100.0f));
+    Test.assert(Geo.outside(10.0f, 120.0f, 300.0f, 101.0f, 0.0f, 0.0f, 100.0f, 100.0f));
+    // A segment that crosses the box, or has an end inside, is drawn.
+    Test.assert(!Geo.outside(-50.0f, 50.0f, 150.0f, 50.0f, 0.0f, 0.0f, 100.0f, 100.0f));
+    Test.assert(!Geo.outside(50.0f, 50.0f, 500.0f, 500.0f, 0.0f, 0.0f, 100.0f, 100.0f));
+    return true;
+}

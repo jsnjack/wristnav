@@ -70,6 +70,32 @@ and the destination, and when the walk is recorded, its distance and time
 with "START: save walk" (or ride). BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
 
+## Battery
+
+GPS uses most of the watch's power during a walk or ride. The app asks for
+GPS L1 only, Connect IQ's default when an app names no satellite system
+(`Position.enableLocationEvents` with `LOCATION_CONTINUOUS`); adding Galileo,
+GLONASS or a second band would be more accurate between tall buildings and
+cost more power.
+
+Besides GPS, drawing the map is the app's main work, so it draws as little
+as it can (`NavController.updatePosition`, `MapView`):
+
+- A fix redraws the screen only when the map would move 1.5 px or turn 2°,
+  or the guidance changed (the next turn, off route, "Turn back", arrival,
+  rerouting), or a toast is showing. At 0.75 px per metre a walker's map
+  redraws about every other second, and standing at a traffic light costs
+  no drawing. The data page and the arrival page redraw on every fix, since
+  their timers run.
+- Each drawing skips route, track and street segments that lie wholly beyond
+  one side of the screen (`Geo.outside`), so a 10 km route costs about as
+  much to draw as a short one.
+- The waiting page redraws once, when GPS becomes ready.
+
+The phone does no periodic work: it reads its position only when it plans,
+sends to the watch only when there is something new, and retries a failed
+street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
+
 ## The session on the phone (`NavigationSession.kt`)
 
 | Phase | Entered by | Leaves to |

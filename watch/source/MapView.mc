@@ -23,8 +23,9 @@ class MapView extends WatchUi.View {
     const COLOR_MINOR = 0x555555;
     const COLOR_OLD_ROUTE = 0xAAAAAA;
 
-    //! Toggled by BACK.
-    public var showData as Boolean = false;
+    //! Everything this many pixels from the walker can be on screen: the
+    //! farthest corner is 225 px away, plus room for wide lines.
+    const REACH_PX = 260.0f;
 
     private var _c as NavController;
     // The current map transform, set at the start of each map draw.
@@ -34,6 +35,11 @@ class MapView extends WatchUi.View {
     private var _sin as Float = 0.0f;
     private var _scale as Float = 1.0f;
     private var _cy as Number = CY_ON_ROUTE;
+    // The part of the grid that can be on screen, set with the transform.
+    private var _left as Float = 0.0f;
+    private var _right as Float = 0.0f;
+    private var _bottom as Float = 0.0f;
+    private var _top as Float = 0.0f;
 
     function initialize(controller as NavController) {
         View.initialize();
@@ -50,7 +56,7 @@ class MapView extends WatchUi.View {
             drawWaiting(dc);
         } else if (_c.showsArrival()) {
             drawArrived(dc);
-        } else if (showData) {
+        } else if (_c.showData) {
             drawData(dc);
         } else {
             drawMap(dc);
@@ -67,7 +73,7 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, 166, Graphics.FONT_XTINY, connected ? "Phone connected" : "Phone not connected",
             Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 192, Graphics.FONT_XTINY, _c.hasFix ? "GPS ready" : "Waiting for GPS",
+        dc.drawText(CX, 192, Graphics.FONT_XTINY, _c.gpsReady ? "GPS ready" : "Waiting for GPS",
             Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 222, Graphics.FONT_XTINY, "BACK: exit", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -113,6 +119,11 @@ class MapView extends WatchUi.View {
         }
         _cos = Math.cos(_c.heading).toFloat();
         _sin = Math.sin(_c.heading).toFloat();
+        var reach = REACH_PX / _scale;
+        _left = _px - reach;
+        _right = _px + reach;
+        _bottom = _py - reach;
+        _top = _py + reach;
 
         drawStreets(dc);
         if (offRoute && _c.rerouting) {
@@ -157,12 +168,6 @@ class MapView extends WatchUi.View {
             return;
         }
         var bytes = set.bytes;
-        // Everything within this many metres of the walker can be on screen.
-        var reach = (260.0f / _scale).toNumber();
-        var left = _px.toNumber() - reach;
-        var right = _px.toNumber() + reach;
-        var bottom = _py.toNumber() - reach;
-        var top = _py.toNumber() + reach;
         // Paths and minor streets first, so main roads draw on top.
         for (var pass = 0; pass < 2; pass++) {
             for (var i = 0; i < set.size(); i++) {
@@ -170,7 +175,7 @@ class MapView extends WatchUi.View {
                 if ((pass == 0) == (kind == StreetKind.MAIN)) {
                     continue;
                 }
-                if (set.maxX[i] < left || set.minX[i] > right || set.maxY[i] < bottom || set.minY[i] > top) {
+                if (set.maxX[i] < _left || set.minX[i] > _right || set.maxY[i] < _bottom || set.minY[i] > _top) {
                     continue;
                 }
                 var width;
@@ -187,8 +192,12 @@ class MapView extends WatchUi.View {
                 dc.setPenWidth(width);
                 var start = set.starts[i];
                 var stop = start + set.counts[i] * 4;
+                // A street partly on screen draws only its segments there.
+                var placed = false;
                 var lastX = 0.0f;
                 var lastY = 0.0f;
+                var ax = 0.0f;
+                var ay = 0.0f;
                 for (var o = start; o < stop; o += 4) {
                     var gx = (bytes[o] << 8) | bytes[o + 1];
                     if (gx >= 32768) { gx -= 65536; }
@@ -196,47 +205,81 @@ class MapView extends WatchUi.View {
                     if (gy >= 32768) { gy -= 65536; }
                     var wx = gx.toFloat();
                     var wy = gy.toFloat();
-                    var nx = sx(wx, wy);
-                    var ny = sy(wx, wy);
-                    if (o > start) {
+                    if (o > start && !Geo.outside(ax, ay, wx, wy, _left, _bottom, _right, _top)) {
+                        if (!placed) {
+                            lastX = sx(ax, ay);
+                            lastY = sy(ax, ay);
+                        }
+                        var nx = sx(wx, wy);
+                        var ny = sy(wx, wy);
                         dc.drawLine(lastX, lastY, nx, ny);
                         if (width > 3 && o + 4 < stop) {
                             dc.fillCircle(nx, ny, width / 2);
                         }
+                        lastX = nx;
+                        lastY = ny;
+                        placed = true;
+                    } else {
+                        placed = false;
                     }
-                    lastX = nx;
-                    lastY = ny;
+                    ax = wx;
+                    ay = wy;
                 }
             }
         }
         dc.setPenWidth(1);
     }
 
-    //! The route from the walker's segment to the end.
+    //! The route from the walker's segment to the end; only the segments
+    //! that can be on screen.
     private function drawRoute(dc as Dc, route as Route, from as Number, color as Number, width as Number) as Void {
         var g = _c.guidance;
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(width);
-        var lastX = sx(g.nearestX, g.nearestY);
-        var lastY = sy(g.nearestX, g.nearestY);
-        for (var i = from + 1; i < route.xs.size(); i++) {
-            var nx = sx(route.xs[i], route.ys[i]);
-            var ny = sy(route.xs[i], route.ys[i]);
-            dc.drawLine(lastX, lastY, nx, ny);
-            if (width > 3) {
-                dc.fillCircle(nx, ny, width / 2);
+        var xs = route.xs;
+        var ys = route.ys;
+        var ax = g.nearestX;
+        var ay = g.nearestY;
+        var lastX = sx(ax, ay);
+        var lastY = sy(ax, ay);
+        var placed = true;
+        for (var i = from + 1; i < xs.size(); i++) {
+            var bx = xs[i];
+            var by = ys[i];
+            if (Geo.outside(ax, ay, bx, by, _left, _bottom, _right, _top)) {
+                placed = false;
+            } else {
+                if (!placed) {
+                    lastX = sx(ax, ay);
+                    lastY = sy(ax, ay);
+                }
+                var nx = sx(bx, by);
+                var ny = sy(bx, by);
+                dc.drawLine(lastX, lastY, nx, ny);
+                if (width > 3) {
+                    dc.fillCircle(nx, ny, width / 2);
+                }
+                lastX = nx;
+                lastY = ny;
+                placed = true;
             }
-            lastX = nx;
-            lastY = ny;
+            ax = bx;
+            ay = by;
         }
         dc.setPenWidth(1);
     }
 
     private function drawTrack(dc as Dc) as Void {
-        var track = _c.track;
+        var xs = _c.track.xs;
+        var ys = _c.track.ys;
         dc.setColor(COLOR_TRACK, Graphics.COLOR_TRANSPARENT);
-        for (var i = 0; i < track.xs.size(); i++) {
-            dc.fillRectangle(sx(track.xs[i], track.ys[i]) - 1, sy(track.xs[i], track.ys[i]) - 1, 3, 3);
+        for (var i = 0; i < xs.size(); i++) {
+            var wx = xs[i];
+            var wy = ys[i];
+            if (wx < _left || wx > _right || wy < _bottom || wy > _top) {
+                continue;
+            }
+            dc.fillRectangle(sx(wx, wy) - 1, sy(wx, wy) - 1, 3, 3);
         }
     }
 

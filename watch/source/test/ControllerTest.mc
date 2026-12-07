@@ -134,3 +134,38 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     Application.Storage.deleteValue("zoom.ride");
     return true;
 }
+
+(:test)
+function controllerRedrawsOnlyWhenTheScreenChanges(logger as Logger) as Boolean {
+    Application.Storage.deleteValue("zoom");
+    var c = new NavController();
+    c.phoneOverride = false;
+    // Before a route only the first fix changes the waiting page.
+    Test.assert(c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 0.0f, 0));
+    Test.assert(c.gpsReady);
+    Test.assert(!c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 0.0f, 1));
+
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]],
+        [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.ARRIVE, ""]]));
+    var grid = c.projection as Geo.Projection;
+    // "Route received" would keep the screen redrawing until it goes.
+    c.toast = null;
+    // At 0.75 px per metre: the first fix draws, standing still does not,
+    // 1 m (0.75 px) does not, 2 m more (2.25 px from the last drawing) does.
+    var fixes = [[0.0f, 10.0f, true], [0.0f, 10.0f, false], [0.0f, 11.0f, false], [0.0f, 13.0f, true]];
+    for (var i = 0; i < fixes.size(); i++) {
+        var p = grid.toDegrees(fixes[i][0] as Float, fixes[i][1] as Float);
+        var drawn = c.updatePosition(p[0], p[1], 0.0f, 1.4f, 10 + i);
+        logger.debug("fix " + i + " drawn " + drawn);
+        Test.assertEqual(drawn, fixes[i][2] as Boolean);
+    }
+    var here = grid.toDegrees(0.0f, 13.0f);
+    // Turning 1 degree does not redraw; 5 degrees does.
+    Test.assert(!c.updatePosition(here[0], here[1], 0.017f, 1.4f, 20));
+    Test.assert(c.updatePosition(here[0], here[1], 0.087f, 1.4f, 21));
+    // The data page's timer runs, so it redraws on every fix.
+    c.showData = true;
+    Test.assert(c.updatePosition(here[0], here[1], 0.087f, 1.4f, 22));
+    c.stopNavigation(false);
+    return true;
+}

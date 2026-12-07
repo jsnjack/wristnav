@@ -41,6 +41,15 @@ module Geo {
         return Math.sqrt(dx * dx + dy * dy).toFloat();
     }
 
+    //! True when the segment a–b lies wholly beyond one side of the box, so
+    //! none of it can be on screen. Drawing skips such segments, which saves
+    //! most of the drawing on a long route (docs/navigation.md, "Battery").
+    function outside(ax as Float, ay as Float, bx as Float, by as Float,
+            left as Float, bottom as Float, right as Float, top as Float) as Boolean {
+        return (ax < left && bx < left) || (ax > right && bx > right)
+            || (ay < bottom && by < bottom) || (ay > top && by > top);
+    }
+
     //! Projects (px, py) onto the segment a–b. Returns [distance to the segment,
     //! position along it from 0 at a to 1 at b].
     function projectOnSegment(px as Float, py as Float, ax as Float, ay as Float, bx as Float, by as Float) as Array<Float> {

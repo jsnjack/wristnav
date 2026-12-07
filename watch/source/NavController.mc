@@ -17,6 +17,11 @@ class NavController {
     const PHONE_CHECK_MS = 5000;
     //! GPS heading is noisy at a standstill; below this speed the last one is kept.
     const MIN_HEADING_SPEED = 0.8f;
+    //! Besides GPS, drawing the map is most of the app's work, so a fix redraws
+    //! it only when the view moved this many pixels or turned this far (2°),
+    //! or the screen says something new (docs/navigation.md, "Battery").
+    const REDRAW_PIXELS = 1.5f;
+    const REDRAW_RADIANS = 0.035f;
     //! Map scales in pixels per metre; DOWN moves left, UP moves right.
     const ZOOMS = [0.35f, 0.5f, 0.75f, 1.1f, 1.6f] as Array<Float>;
     //! A walker sees about 250 m ahead; a rider about 370 m, which is 50 s at 25 km/h.
@@ -35,7 +40,11 @@ class NavController {
     public var recorder as Recorder = new Recorder();
     public var projection as Geo.Projection? = null;
     public var streets as Streets? = null;
+    //! A fix on the current route's grid; gpsReady is any fix, with or without a route.
     public var hasFix as Boolean = false;
+    public var gpsReady as Boolean = false;
+    //! The data page instead of the map, toggled by BACK.
+    public var showData as Boolean = false;
     public var x as Float = 0.0f;
     public var y as Float = 0.0f;
     //! Direction of travel in radians clockwise from north.
@@ -60,6 +69,11 @@ class NavController {
     private var _arrivalDismissed as Boolean = false;
     private var _chunkSetId as Number = -1;
     private var _chunks as Array<String?> = [] as Array<String?>;
+    // What the last redraw after a fix showed.
+    private var _drawnX as Float = 0.0f;
+    private var _drawnY as Float = 0.0f;
+    private var _drawnHeading as Float = 0.0f;
+    private var _drawnState as Number = -1;
 
     function initialize() {
     }
@@ -205,12 +219,18 @@ class NavController {
             speed == null ? 0.0f : speed, now());
     }
 
-    //! Moves the walker to a position given in degrees; the demo build calls this too.
-    function updatePosition(lat as Double, lon as Double, headingRadians as Float?, speed as Float, time as Number) as Void {
+    //! Moves the walker to a position given in degrees; the demo build calls
+    //! this too. Returns true when the fix redraws the screen.
+    function updatePosition(lat as Double, lon as Double, headingRadians as Float?, speed as Float, time as Number) as Boolean {
         var grid = projection;
         if (grid == null) {
+            // The waiting page only says whether GPS is ready.
+            if (gpsReady) {
+                return false;
+            }
+            gpsReady = true;
             WatchUi.requestUpdate();
-            return;
+            return true;
         }
         var local = grid.toLocal(lat, lon);
         if (hasFix && headingRadians == null) {
@@ -222,14 +242,44 @@ class NavController {
         x = local[0];
         y = local[1];
         hasFix = true;
+        gpsReady = true;
         if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
             heading = headingRadians;
         }
         _lastFixTime = time;
         track.add(x, y);
-        handle(guidance.update(x, y, time), time);
-        requestRerouteIfDue(time);
+        var event = guidance.update(x, y, time);
+        handle(event, time);
+        var asked = requestRerouteIfDue(time);
+        if (!asked && event == GuidanceEvent.NONE && !changedOnScreen()) {
+            return false;
+        }
+        _drawnX = x;
+        _drawnY = y;
+        _drawnHeading = heading;
+        _drawnState = guidanceState();
         WatchUi.requestUpdate();
+        return true;
+    }
+
+    //! True when the screen would differ from the last redraw after a fix:
+    //! the map moved or turned visibly, the guidance changed, or a page with
+    //! a running timer or a toast is showing.
+    private function changedOnScreen() as Boolean {
+        if (showData || showsArrival() || (toast != null && now() <= _toastUntil) || guidanceState() != _drawnState) {
+            return true;
+        }
+        var turned = (heading - _drawnHeading).abs();
+        if (turned > Math.PI) {
+            turned = 2.0f * Math.PI - turned;
+        }
+        return turned >= REDRAW_RADIANS || Geo.distance(_drawnX, _drawnY, x, y) * scale() >= REDRAW_PIXELS;
+    }
+
+    //! The guidance facts the screens show that a small move does not change.
+    private function guidanceState() as Number {
+        var g = guidance;
+        return g.nextTurn * 16 + (g.missedTurn ? 1 : 0) + (g.isOffRoute ? 2 : 0) + (g.hasArrived ? 4 : 0) + (rerouting ? 8 : 0);
     }
 
     //! Handles one message from the phone app.
@@ -368,12 +418,13 @@ class NavController {
         }
     }
 
-    private function requestRerouteIfDue(time as Number) as Void {
+    //! Returns true when it asked the phone for a new route.
+    private function requestRerouteIfDue(time as Number) as Boolean {
         if (!guidance.isOffRoute || guidance.hasArrived || !autoReroute || !isPhoneConnected()
                 || time - _lastRerouteAt < REROUTE_INTERVAL_SECONDS) {
-            return;
+            return false;
         }
-        sendReroute(time);
+        return sendReroute(time);
     }
 
     //! Sends the position and heading to the phone, which answers with a new

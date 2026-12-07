@@ -25,6 +25,6 @@ class WristnavApp extends Application.AppBase {
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
         var view = new MapView(_controller);
-        return [view, new NavDelegate(_controller, view)];
+        return [view, new NavDelegate(_controller)];
     }
 }

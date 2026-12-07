@@ -7,12 +7,10 @@ import Toybox.WatchUi;
 //! BACK returns to the map. Without a route BACK leaves the app.
 class NavDelegate extends WatchUi.BehaviorDelegate {
     private var _c as NavController;
-    private var _view as MapView;
 
-    function initialize(controller as NavController, view as MapView) {
+    function initialize(controller as NavController) {
         BehaviorDelegate.initialize();
         _c = controller;
-        _view = view;
     }
 
     function onPreviousPage() as Boolean {
@@ -36,7 +34,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (_c.showsArrival()) {
             _c.dismissArrival();
         } else {
-            _view.showData = !_view.showData;
+            _c.showData = !_c.showData;
         }
         WatchUi.requestUpdate();
         return true;
