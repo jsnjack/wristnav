@@ -103,12 +103,15 @@ simulator ([docs/simulator.md](docs/simulator.md)).
    route, shown as "New route +40 m". On a bike the first buzz comes 120 m
    before the turn, the second 35 m before, and off route counts after
    5 seconds.
-5. At the destination the watch buzzes once, shows Arrived and offers to save
-   the walk with START; the phone says you have arrived.
+5. At the destination the watch buzzes once and shows Arrived; the phone says
+   you have arrived. If you recorded the walk, START asks whether to save or
+   discard it.
 
 On the watch, UP and DOWN zoom, BACK switches between the map and the data
-page, START records the walk (or ride) as an activity, and holding UP opens the menu
-(save or discard it, stop navigation, exit). On a ride the map starts zoomed
+page, and holding UP opens the menu (stop navigation, exit). Nothing is
+recorded unless you press START, which records the walk (or ride) as a
+Garmin activity; leaving the app with a recording asks whether to save or
+discard it. On a ride the map starts zoomed
 out further and the data page shows speed instead of pace. Before a route arrives,
 BACK exits the app. While navigating, the phone
 shows a notification with **Stop** and **Reroute now**.

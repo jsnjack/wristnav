@@ -98,6 +98,8 @@ class NavController {
         if (timer != null) {
             timer.stop();
         }
+        // Every way out that the app offers asks first (NavDelegate); only
+        // when the system closes the app is a recording kept rather than lost.
         if (recorder.hasSession()) {
             recorder.save();
         }
@@ -166,6 +168,13 @@ class NavController {
         var word = activityWord();
         recorder.save();
         showToast(Format.capital(word) + " saved");
+    }
+
+    //! Throws the recorded walk or ride away, from the menu or the arrival page.
+    function discardRecording() as Void {
+        var word = activityWord();
+        recorder.discard();
+        showToast(Format.capital(word) + " discarded");
     }
 
     //! Says hello whenever the phone connects, so it can resend a route the

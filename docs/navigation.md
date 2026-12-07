@@ -8,7 +8,7 @@ route (Walk or Cycle) and reaches the watch in `cfg`. The words "walker" and
 "walk" below cover a rider and a ride too.
 
 The watch guides. It matches GPS fixes to the route, gives the turn alerts,
-decides when the walker is off route, records the walk and draws the map. The
+decides when the walker is off route, records the walk when asked and draws the map. The
 phone plans: it finds routes, downloads streets, and answers the watch's
 reroute requests. With the phone out of range the watch keeps guiding on the
 last route, and when the walker leaves it, shows the way back to the route
@@ -61,13 +61,20 @@ the phone icon and the recording dot.
 | UP / DOWN | zoom in / out (0.35 to 1.6 px per metre), remembered separately for walking (default 0.75, about 250 m ahead) and cycling (default 0.5, about 370 m ahead) |
 | BACK | switch between the map and the data page (timer, distance, pace or, cycling, speed in km/h, heart rate); on the waiting page, exit |
 | START | start, pause or resume recording: a walk (`SPORT_WALKING`) or, on a bike route, a ride (`SPORT_CYCLING`) |
-| hold UP | menu: Save walk, Discard walk, Stop navigation, Exit (saves the walk); "ride" for a ride |
+| hold UP | menu: Save walk, Discard walk (with a recording), Stop navigation, Exit; "ride" for a ride |
+
+Recording is opt-in, because most navigations are errands, not sport:
+nothing is recorded until START, and a recording is never saved without
+asking. Exit, and BACK on the waiting page, ask "Keep the walk?" with "Save
+walk and exit" or "Discard walk and exit" while a recording exists; BACK in
+that question leaves the recording running. Only when the system closes the
+app is a recording saved rather than lost (`NavController.stop`).
 
 Without a route the watch shows a waiting page that says to share a place on
 the phone, with "BACK: exit". BACK exits only there: while navigating it
 switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
-with "START: save walk" (or ride). BACK returns to the map; the next route closes the
+with "START: keep or discard", which asks Save or Discard. BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
 
 ## Battery

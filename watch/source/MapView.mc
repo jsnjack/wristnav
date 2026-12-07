@@ -89,7 +89,7 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, 170, Graphics.FONT_XTINY, route.destination, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         var hint = "BACK: map";
         if (_c.recorder.hasSession()) {
-            hint = "START: save " + _c.activityWord();
+            hint = "START: keep or discard";
             var info = Activity.getActivityInfo();
             if (info != null && info.elapsedDistance != null && info.timerTime != null) {
                 var walked = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f") + " km · "

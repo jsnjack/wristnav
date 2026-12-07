@@ -44,7 +44,7 @@
     <string name="send_to_watch">Send to watch</string>
 
     <string name="on_watch_label">ON YOUR WATCH</string>
-    <string name="on_watch_text">Open Wristnav on the watch if it asks, and press START to record it. Keep the phone with you for automatic rerouting.</string>
+    <string name="on_watch_text">Open Wristnav on the watch if it asks. Nothing is recorded unless you press START on the watch. Keep the phone with you for automatic rerouting.</string>
     <string name="action_reroute_now">Reroute now</string>
     <string name="action_stop">Stop</string>
     <string name="stop_navigation">Stop</string>
