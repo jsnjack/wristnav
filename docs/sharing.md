@@ -119,3 +119,13 @@ address alone), then the first line alone. When Photon cannot be reached, it
 falls back to Android's `Geocoder` (`PlaceSearch`, Google's through Play
 services), which searches within about 30 km of the phone first. If that
 fails too, the app says "Place search is not answering."
+
+## A point tapped on the map
+
+A tap on the map makes that point the destination (`Navigator.pick`). Photon's
+reverse search (`/reverse?lat=…&lon=…&limit=5`, `PhotonSearch.reverse`) names
+it: the nearest answer within 100 m that is not a whole area (district, city,
+county, state or country; Amsterdam's own node sits on Dam Square). The route
+goes to the tapped point, not to the named place. Without an answer within
+3 s, or with none close enough, the name is the coordinates. The point is not
+rounded: it is the destination, which the route servers get anyway.

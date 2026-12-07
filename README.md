@@ -90,7 +90,7 @@ simulator ([docs/simulator.md](docs/simulator.md)).
 
 1. In Google Maps, open a place and tap **Share → Wristnav**. You can also
    type in the search bar at the top of the app, which suggests places near
-   you first as you type, or open a `geo:` link with it.
+   you first as you type, tap a point on the map, or open a `geo:` link with it.
 2. The app finds a walking route from where you are, draws it on the map and
    shows its length, time and turns. Tap **Send to watch**.
 3. The watch asks to open Wristnav (or opens it, if it is already running).
@@ -120,7 +120,7 @@ OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 | What | Service |
 |------|---------|
 | Walking routes | BRouter (brouter.de), Valhalla and OSRM (FOSSGIS, for openstreetmap.org), tried in the order set in Settings |
-| Search and suggestions | Photon by komoot; Android's geocoder when Photon cannot be reached |
+| Search, suggestions, naming a tapped point | Photon by komoot; Android's geocoder when Photon cannot be reached |
 | The map on the phone | OpenFreeMap |
 | Streets for the watch | OpenFreeMap, the same tiles as the map |
 
@@ -131,7 +131,8 @@ describe them and their failures.
 
 Privacy: the start, the destination and the walker's position at a reroute go
 to the routing servers; what you type in the search bar goes to Photon with
-your position rounded to about 1 km; the map tiles you look at come from
+your position rounded to about 1 km, and a point you tap on the map goes to
+Photon to be named; the map tiles you look at come from
 OpenFreeMap, and so do the tiles around the route for the watch's streets.
 Nothing else leaves
 the phone, and neither app logs positions.

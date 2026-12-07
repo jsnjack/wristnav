@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.Locale
 
@@ -39,6 +40,8 @@ data class SearchState(
     val suggesting: Boolean = false,
     val suggestions: List<Place> = emptyList(),
     val problem: SearchProblem? = null,
+    /** The point being looked up or planned, for the map's pin before the route exists. */
+    val pin: LatLon? = null,
 )
 
 /**
@@ -220,8 +223,30 @@ class Navigator(private val context: Context) {
         job = scope.launch { plan(place) }
     }
 
+    /**
+     * Plans a walk to a point tapped on the map. Photon names it after what
+     * is there; without an answer within [NAME_TIMEOUT_MS] the name is the
+     * coordinates, so a slow server never holds up the route.
+     */
+    fun pick(point: LatLon) {
+        job?.cancel()
+        suggestJob?.cancel()
+        session.cancel()
+        job = scope.launch {
+            mutableSearch.value = SearchState(busy = true, pin = point)
+            val named = withTimeoutOrNull(NAME_TIMEOUT_MS) {
+                try {
+                    photon.reverse(point)
+                } catch (e: IOException) {
+                    null
+                }
+            }
+            plan(named ?: Place(describe(point), point))
+        }
+    }
+
     private suspend fun plan(place: Place) {
-        mutableSearch.value = SearchState(busy = true)
+        mutableSearch.value = SearchState(busy = true, pin = place.position)
         val start = location.current()
         if (start == null) {
             mutableSearch.value = SearchState(problem = SearchProblem.NO_LOCATION)
@@ -255,5 +280,6 @@ class Navigator(private val context: Context) {
     private companion object {
         const val MIN_QUERY = 2
         const val TYPING_PAUSE_MS = 250L
+        const val NAME_TIMEOUT_MS = 3_000L
     }
 }

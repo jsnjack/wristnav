@@ -21,7 +21,7 @@
     <string name="searching">Searching…</string>
     <string name="finding_place">Finding the place…</string>
     <string name="start_title">Where are you walking to?</string>
-    <string name="share_tip">Search above, or share a place from Google Maps to Wristnav.</string>
+    <string name="share_tip">Search above, tap the map, or share a place from Google Maps to Wristnav.</string>
     <string name="planning">Finding a walking route…</string>
 
     <string name="stat_distance">distance</string>

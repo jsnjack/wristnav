@@ -113,7 +113,7 @@ class ScreenshotTest {
     }
 
     @Composable
-    private fun Main(ui: MainUi) = MainScreen(ui, object : MainActions {}) { model, padding -> StandInMap(model, padding) }
+    private fun Main(ui: MainUi) = MainScreen(ui, object : MainActions {}) { model, padding, _ -> StandInMap(model, padding) }
 
     private fun capture(name: String, content: @Composable () -> Unit) {
         compose.setContent { Screen(content) }

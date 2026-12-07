@@ -103,7 +103,7 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you walking to?", the Google Maps share tip, a problem if the last plan failed, and the watch's status |
+| IDLE | "Where are you walking to?", the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
 | PLANNING | the place and "Finding a walking route…" with a spinner |
 | PREVIEW | the place; distance, walking time and turns; whether the streets are ready; the watch's status; **Send to watch** |
 | NAVIGATING | "On your watch", the route's distance and walking time (the new route's after a reroute), a failed reroute, the watch's status, **Reroute now** and **Stop** |
@@ -114,6 +114,11 @@ the destination pin, and fits the route between the search bar and the panel.
 Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
 then cancels a preview. The gear in the search bar opens Settings.
+
+A tap or a long press on the map picks that point as the destination, except
+during a walk; while the keyboard is open a tap only closes it. A pin appears
+at once, Photon names the point after what is there (`Navigator.pick`,
+[sharing.md](sharing.md)), and the route is planned as for a search.
 
 `make phone-screenshots` renders every state into `bin/phone-shots` with
 Robolectric and Roborazzi (`screenshots/ScreenshotTest.kt`). MapLibre's

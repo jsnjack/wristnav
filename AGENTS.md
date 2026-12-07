@@ -47,7 +47,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order)
-    search/Photon.kt       place suggestions and near-first search (Photon)
+    search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver

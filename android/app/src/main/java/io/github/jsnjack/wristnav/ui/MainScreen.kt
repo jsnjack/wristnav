@@ -103,6 +103,8 @@ interface MainActions {
 
     fun choose(place: Place) {}
 
+    fun pick(point: LatLon) {}
+
     fun send() {}
 
     fun cancel() {}
@@ -117,10 +119,11 @@ interface MainActions {
 /**
  * The map with the route, a search bar with suggestions over it, and a sheet
  * at the bottom for the destination, the route and the watch. [map] draws the
- * map into the space it is given; the padding says what the bars cover.
+ * map into the space it is given; the padding says what the bars cover, and
+ * the callback, when there is one, takes a point tapped on the map.
  */
 @Composable
-fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, PaddingValues) -> Unit) {
+fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, PaddingValues, ((LatLon) -> Unit)?) -> Unit) {
     val density = LocalDensity.current
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -131,8 +134,8 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
     val planned = phase == Phase.PLANNING || phase == Phase.PREVIEW
     val onTheWay = phase == Phase.NAVIGATING || phase == Phase.ARRIVED
 
-    // A destination from a share or a pick shows its name in the search bar.
-    LaunchedEffect(ui.nav.place?.name) {
+    // A destination from a share, a suggestion or the map shows its name in the search bar.
+    LaunchedEffect(ui.nav.place) {
         val name = ui.nav.place?.name
         if (name != null && !searching) query = name
     }
@@ -146,7 +149,13 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
         val padding = with(density) {
             PaddingValues(top = topHeight.toDp(), bottom = if (searching) 0.dp else sheetHeight.toDp())
         }
-        map(MapModel(ui.nav.route?.points, ui.nav.place?.position, ui.here), padding)
+        // A tap picks the destination, but never during a walk; while typing it only closes the keyboard.
+        val onPick: ((LatLon) -> Unit)? = when {
+            searching -> { _ -> focus.clearFocus() }
+            onTheWay -> null
+            else -> { point -> actions.pick(point) }
+        }
+        map(MapModel(ui.nav.route?.points, ui.search.pin ?: ui.nav.place?.position, ui.here), padding, onPick)
 
         Column(
             Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)

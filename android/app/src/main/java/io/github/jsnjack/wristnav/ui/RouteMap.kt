@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
@@ -12,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,10 +56,11 @@ data class MapModel(
 /**
  * The OpenStreetMap street map from OpenFreeMap (free, no key) through
  * MapLibre, with the route on it. [padding] is the part of the map that the
- * search bar and the sheet cover, so the route is fitted into the rest.
+ * search bar and the sheet cover, so the route is fitted into the rest. A tap
+ * or a long press goes to [onPick] when there is one.
  */
 @Composable
-fun RouteMap(model: MapModel, padding: PaddingValues, modifier: Modifier = Modifier) {
+fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     val density = LocalDensity.current
@@ -101,6 +104,28 @@ fun RouteMap(model: MapModel, padding: PaddingValues, modifier: Modifier = Modif
                 addLayers(loaded)
                 style = loaded
             }
+        }
+    }
+
+    // The listeners are added once per map; they read the latest callback.
+    val pick by rememberUpdatedState(onPick)
+    DisposableEffect(map) {
+        val m = map
+        if (m == null) return@DisposableEffect onDispose {}
+        fun picked(at: LatLng): Boolean {
+            val callback = pick ?: return false
+            callback(LatLon(at.latitude, at.longitude))
+            return true
+        }
+        val tap = MapLibreMap.OnMapClickListener { picked(it) }
+        val press = MapLibreMap.OnMapLongClickListener {
+            picked(it).also { done -> if (done) mapView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+        }
+        m.addOnMapClickListener(tap)
+        m.addOnMapLongClickListener(press)
+        onDispose {
+            m.removeOnMapClickListener(tap)
+            m.removeOnMapLongClickListener(press)
         }
     }
 

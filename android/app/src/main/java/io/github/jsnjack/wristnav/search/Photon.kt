@@ -1,5 +1,6 @@
 package io.github.jsnjack.wristnav.search
 
+import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.net.Http
@@ -54,18 +55,48 @@ class PhotonSearch(private val http: Http) {
         return search(text, near, limit)
     }
 
+    /**
+     * A point picked on the map, named after what is there (see [nameAt]).
+     * Null when Photon knows nothing close; throws [IOException] like [search].
+     */
+    suspend fun reverse(point: LatLon): Place? {
+        val response = http.get(reverseUrl(point))
+        if (response.code !in 200..299) throw IOException("Photon answered ${response.code}")
+        return nameAt(point, response.body)
+    }
+
     private suspend fun hits(text: String, near: LatLon?, limit: Int, scope: Scope): List<Hit> {
         val response = http.get(url(text, near, limit, scope))
         if (response.code !in 200..299) throw IOException("Photon answered ${response.code}")
         return parseHits(response.body)
     }
 
-    /** A place and every name and address word Photon gave for it. */
-    class Hit(val place: Place, val text: String)
+    /** A place, every name and address word Photon gave for it, and Photon's type (house, street, city …). */
+    class Hit(val place: Place, val text: String, val type: String? = null)
 
     companion object {
         private const val BASE = "https://photon.komoot.io/api/"
+        private const val REVERSE = "https://photon.komoot.io/reverse"
         const val LIMIT = 8
+
+        /** A picked point takes the name of a place at most this far from it. */
+        const val NAME_METRES = 100.0
+
+        /** Photon's types for a whole area, too wide to name a point (a city's node often sits on its main square). */
+        private val AREAS = setOf("district", "city", "county", "state", "country")
+
+        /** The picked point is the destination, which the route servers get too, so it is not rounded. */
+        fun reverseUrl(point: LatLon): String =
+            String.format(Locale.ROOT, "%s?lat=%.6f&lon=%.6f&limit=5", REVERSE, point.lat, point.lon)
+
+        /**
+         * The nearest place in a reverse answer that is not a whole area and
+         * lies within [NAME_METRES], moved to [point]: the walker picked the
+         * spot, the name only describes it.
+         */
+        fun nameAt(point: LatLon, body: String): Place? = parseHits(body)
+            .firstOrNull { it.type !in AREAS && Geometry.metres(point, it.place.position) <= NAME_METRES }
+            ?.place?.copy(position = point)
 
         fun url(text: String, near: LatLon?, limit: Int = LIMIT, scope: Scope = Scope.WORLD): String {
             // Without a stronger bias than Photon's default, a bare word like "haven"
@@ -126,7 +157,7 @@ class PhotonSearch(private val http: Http) {
                 val position = LatLon(lat, lon).takeIf { it.isValid } ?: return@mapNotNull null
                 val properties = feature["properties"]?.jsonObject ?: return@mapNotNull null
                 val place = place(properties, position) ?: return@mapNotNull null
-                Hit(place, TEXT_KEYS.mapNotNull { properties.text(it) }.joinToString(" "))
+                Hit(place, TEXT_KEYS.mapNotNull { properties.text(it) }.joinToString(" "), properties.text("type"))
             }
             return places.distinctBy { it.place.name to it.place.address }
         }

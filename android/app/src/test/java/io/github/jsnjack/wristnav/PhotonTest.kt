@@ -6,6 +6,7 @@ import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.search.PhotonSearch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -76,6 +77,23 @@ class PhotonTest {
         val local = FakeHttp(HttpResponse(200, """{"features":[${feature("Kalverstraat", "Amsterdam", 4.89, 52.37)}]}"""))
         assertEquals(listOf("Kalverstraat"), PhotonSearch(local).searchNearFirst("kalverstraat", LatLon(52.3731, 4.8926)).map { it.name })
         assertEquals(1, local.requests.size)
+    }
+
+    @Test
+    fun aTappedPointIsNamedAfterWhatIsThereButStaysWhereItWas() {
+        // Amsterdam's own node sits on Dam: a whole city never names a point.
+        val dam = LatLon(52.3731, 4.8926)
+        val square = PhotonSearch.nameAt(dam, resource("photon-reverse-dam.json"))!!
+        assertEquals(Place("Dam", dam, "Amsterdam"), square)
+
+        val leidseplein = LatLon(52.3642, 4.8831)
+        assertEquals("Leidseplein", PhotonSearch.nameAt(leidseplein, resource("photon-reverse-leidseplein.json"))!!.name)
+        // 300 m north the nearest answer is too far away to describe the point.
+        assertNull(PhotonSearch.nameAt(LatLon(52.3669, 4.8831), resource("photon-reverse-leidseplein.json")))
+        assertEquals(
+            "https://photon.komoot.io/reverse?lat=52.364200&lon=4.883100&limit=5",
+            PhotonSearch.reverseUrl(leidseplein),
+        )
     }
 
     @Test(expected = IOException::class)
