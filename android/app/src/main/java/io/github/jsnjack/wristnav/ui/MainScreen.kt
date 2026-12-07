@@ -41,12 +41,16 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,6 +90,7 @@ import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.Units
+import io.github.jsnjack.wristnav.route.TravelMode
 
 /** Everything the main screen shows. */
 data class MainUi(
@@ -93,6 +98,8 @@ data class MainUi(
     val search: SearchState = SearchState(),
     val watch: WatchLink.State = WatchLink.State(),
     val here: LatLon? = null,
+    /** The mode the next route is planned for. */
+    val mode: TravelMode = TravelMode.WALK,
 )
 
 /** What the main screen's controls do; the defaults do nothing, for previews and tests. */
@@ -104,6 +111,8 @@ interface MainActions {
     fun choose(place: Place) {}
 
     fun pick(point: LatLon) {}
+
+    fun mode(mode: TravelMode) {}
 
     fun send() {}
 
@@ -199,9 +208,9 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
         if (!searching) {
             Sheet(Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = it.height }) {
                 when (phase) {
-                    Phase.IDLE -> Start(ui)
-                    Phase.PLANNING -> Planning(ui.nav)
-                    Phase.PREVIEW -> Preview(ui, actions::send) {
+                    Phase.IDLE -> Start(ui, actions::mode)
+                    Phase.PLANNING -> Planning(ui, actions::mode)
+                    Phase.PREVIEW -> Preview(ui, actions::mode, actions::send) {
                         query = ""
                         actions.cancel()
                     }
@@ -365,11 +374,12 @@ private fun Sheet(modifier: Modifier, content: @Composable () -> Unit) {
 
 /** Nothing chosen yet: how to start, the watch, and what went wrong last. */
 @Composable
-private fun Start(ui: MainUi) {
+private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit) {
     when {
         ui.search.busy -> Busy(stringResource(R.string.finding_place))
         else -> {
             Text(stringResource(R.string.start_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            ModeSwitch(ui.mode, onMode)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Share, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
@@ -388,21 +398,23 @@ private fun Start(ui: MainUi) {
 }
 
 @Composable
-private fun Planning(nav: NavState) {
-    PlaceTitle(nav.place, onClose = null)
+private fun Planning(ui: MainUi, onMode: (TravelMode) -> Unit) {
+    PlaceTitle(ui.nav.place, onClose = null)
+    ModeSwitch(ui.mode, onMode)
     Busy(stringResource(R.string.planning))
 }
 
 @Composable
-private fun Preview(ui: MainUi, onSend: () -> Unit, onCancel: () -> Unit) {
+private fun Preview(ui: MainUi, onMode: (TravelMode) -> Unit, onSend: () -> Unit, onCancel: () -> Unit) {
     val route = ui.nav.route ?: return
     PlaceTitle(ui.nav.place, onClose = onCancel)
+    ModeSwitch(ui.nav.mode, onMode)
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Stat(Units.distance(route.distanceMetres), stringResource(R.string.stat_distance))
-        Stat(Units.duration(route.durationSeconds), stringResource(R.string.stat_walk))
+        Stat(Units.duration(route.durationSeconds), stringResource(timeLabel(ui.nav.mode)))
         Stat(route.turnCount.toString(), pluralStringResource(R.plurals.stat_turns, route.turnCount))
     }
-    StreetsLine(ui.nav.streets)
+    StreetsLine(ui.nav.streets, ui.nav.mode)
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     WatchStatus(ui.watch)
     Button(
@@ -434,12 +446,12 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onStop: () -> Unit) {
     nav.route?.let { route ->
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             Stat(Units.distance(route.distanceMetres), stringResource(if (nav.reroutes > 0) R.string.stat_new_route else R.string.stat_distance))
-            Stat(Units.duration(route.durationSeconds), stringResource(R.string.stat_walk))
+            Stat(Units.duration(route.durationSeconds), stringResource(timeLabel(nav.mode)))
             if (nav.reroutes > 0) Stat(nav.reroutes.toString(), pluralStringResource(R.plurals.stat_reroutes, nav.reroutes))
         }
     }
     Text(stringResource(R.string.on_watch_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    StreetsLine(nav.streets)
+    StreetsLine(nav.streets, nav.mode)
     nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -475,6 +487,29 @@ private fun Arrived(nav: NavState, onDone: () -> Unit) {
     }
     Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.done)) }
 }
+
+/** Walk or cycle; a change plans the route on the screen again. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        TravelMode.entries.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = option == mode,
+                onClick = { onMode(option) },
+                shape = SegmentedButtonDefaults.itemShape(index, TravelMode.entries.size),
+                icon = {
+                    val icon = if (option == TravelMode.CYCLE) AppIcons.Bike else AppIcons.Walk
+                    Icon(icon, null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize))
+                },
+            ) {
+                Text(stringResource(if (option == TravelMode.CYCLE) R.string.mode_cycle else R.string.mode_walk))
+            }
+        }
+    }
+}
+
+private fun timeLabel(mode: TravelMode) = if (mode == TravelMode.CYCLE) R.string.stat_ride else R.string.stat_walk
 
 @Composable
 private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?) {
@@ -512,14 +547,14 @@ private fun Stat(value: String, label: String) {
 }
 
 @Composable
-private fun StreetsLine(status: StreetsStatus) {
+private fun StreetsLine(status: StreetsStatus, mode: TravelMode) {
     val (text, color) = when (status) {
         StreetsStatus.NONE, StreetsStatus.LOADING -> stringResource(R.string.streets_loading) to MaterialTheme.colorScheme.onSurfaceVariant
         StreetsStatus.READY -> stringResource(R.string.streets_ready) to MaterialTheme.colorScheme.primary
         StreetsStatus.FAILED -> stringResource(R.string.streets_failed) to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(AppIcons.Walk, null, tint = color, modifier = Modifier.size(18.dp))
+        Icon(if (mode == TravelMode.CYCLE) AppIcons.Bike else AppIcons.Walk, null, tint = color, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
     }

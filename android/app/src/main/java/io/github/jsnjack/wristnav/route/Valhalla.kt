@@ -16,14 +16,14 @@ import java.net.URLEncoder
 import java.util.Locale
 
 /**
- * Walking routes from the public Valhalla server that FOSSGIS runs for
+ * Walking and cycling routes from the public Valhalla server that FOSSGIS runs for
  * openstreetmap.org (docs/routing.md). Free and without a key; its usage
  * policy asks for light use and an identifying User-Agent.
  */
 class ValhallaRouter(private val http: Http) : Router {
-    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
+    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         val response = try {
-            http.get(Valhalla.url(from, to, bearing))
+            http.get(Valhalla.url(from, to, bearing, mode))
         } catch (e: IOException) {
             throw RouteException(RouteException.Reason.NETWORK, "Valhalla unreachable", e)
         }
@@ -43,13 +43,18 @@ object Valhalla {
     private const val TOO_FAR = 154
     private val NO_ROUTE = setOf(170, 171, 442, 443)
 
-    fun url(from: LatLon, to: LatLon, bearing: Int?): String {
+    fun url(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): String {
         val heading = if (bearing != null) ""","heading":${Math.floorMod(bearing, 360)},"heading_tolerance":$HEADING_TOLERANCE""" else ""
+        val costing = when (mode) {
+            TravelMode.WALK -> """"costing":"pedestrian""""
+            // A city bike at its rider's speed; Valhalla's "City" type keeps to paved ways.
+            TravelMode.CYCLE -> """"costing":"bicycle","costing_options":{"bicycle":{"bicycle_type":"City","cycling_speed":25}}"""
+        }
         val json = String.format(
             Locale.ROOT,
-            """{"locations":[{"lat":%.6f,"lon":%.6f%s},{"lat":%.6f,"lon":%.6f}],"costing":"pedestrian",""" +
+            """{"locations":[{"lat":%.6f,"lon":%.6f%s},{"lat":%.6f,"lon":%.6f}],%s,""" +
                 """"directions_options":{"units":"kilometers","language":"en-US"}}""",
-            from.lat, from.lon, heading, to.lat, to.lon,
+            from.lat, from.lon, heading, to.lat, to.lon, costing,
         )
         return BASE + URLEncoder.encode(json, "UTF-8")
     }
@@ -62,7 +67,7 @@ object Valhalla {
             null
         }
         return when (code) {
-            TOO_FAR -> RouteException(RouteException.Reason.TOO_FAR, "Valhalla: too far to walk")
+            TOO_FAR -> RouteException(RouteException.Reason.TOO_FAR, "Valhalla: too far")
             in NO_ROUTE -> RouteException(RouteException.Reason.NO_ROUTE, "Valhalla found no way ($code)")
             else -> RouteException(RouteException.Reason.SERVICE_DOWN, "Valhalla refused the request ($code)")
         }

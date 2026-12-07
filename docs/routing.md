@@ -1,7 +1,7 @@
 # Routing
 
-The phone asks three public routing servers for a walking route, one after
-another, in the order set in Settings → Route servers (`FallbackRouter` in
+The phone asks three public routing servers for a walking or cycling route,
+one after another, in the order set in Settings → Route servers (`FallbackRouter` in
 `route/Route.kt`, `Provider.DEFAULT_ORDER`): by default BRouter, the server
 wahoo-share uses, then Valhalla, then OSRM. The next one answers when one
 fails for any reason. All three are free, need no account or key, and route
@@ -10,9 +10,10 @@ route line sits on the drawn streets.
 
 | | BRouter | Valhalla | OSRM |
 |--|--|--|--|
-| Server | `brouter.de`, run by BRouter's author | `valhalla1.openstreetmap.de`, FOSSGIS | `routing.openstreetmap.de/routed-foot`, FOSSGIS |
-| Profile | `hiking-mountain` | `costing: pedestrian` | the foot server (the profile in the path is ignored) |
-| Request | GET `/brouter?lonlats=…&format=geojson&timode=2` | GET `/route?json={…}` | GET `/route/v1/foot/{lon},{lat};{lon},{lat}?steps=true…` |
+| Server | `brouter.de`, run by BRouter's author | `valhalla1.openstreetmap.de`, FOSSGIS | `routing.openstreetmap.de/routed-foot` and `/routed-bike`, FOSSGIS |
+| Walking profile | `hiking-mountain` | `costing: pedestrian` | the foot server (the profile in the path is ignored) |
+| Cycling profile | `trekking` | `costing: bicycle`, `bicycle_type: City`, `cycling_speed: 25` | the bike server |
+| Request | GET `/brouter?lonlats=…&format=geojson&timode=2` | GET `/route?json={…}` | GET `/route/v1/foot/{lon},{lat};{lon},{lat}?steps=true…` (`/v1/bike/` by bike) |
 | Geometry | GeoJSON line; voice hints index into it | polyline6, one shape per leg; maneuvers index into it | polyline6 per step, joined end to end |
 | Street names | none | named ways | named ways |
 | Longest walk | none; the app stops at 100 km | 100 km (error 154) | none: see "Snapping" below |
@@ -26,12 +27,32 @@ the policies allow. There is no allowance to count.
 The order is stored as `route_order` (`BROUTER,VALHALLA,OSRM`) and read for
 every route, so a change in Settings counts for the next reroute.
 
+## Walking and cycling
+
+The mode (`TravelMode`) is chosen on the phone and passed to every router; a
+walk's reroutes use the mode it was planned with. The profiles are made for
+the two uses Wristnav serves. Walking (`hiking-mountain`) takes footpaths,
+steps and trails, in town and out in nature. Cycling (`trekking`, Valhalla's
+"City" bike, OSRM's bike server) suits a city bike in town: cycleways and
+quiet streets, paved or good tracks, no stairs.
+
+The servers time a ride at 12–22 km/h (Dam → Rijksmuseum, 1.9 km, on
+2026-12-07: OSRM 12.6, BRouter 21, Valhalla 22.6 km/h with `cycling_speed`
+25), while a city bike in town averages about 25 km/h. So a ride's time is
+its length at 25 km/h for every server (`WalkRoute.timedFor`); a walk keeps
+the server's time, which counts slopes and steps.
+
+Cycling covers more ground, but the limit is the same: the watch's grid
+reaches about 32 km from the start (int16 metres, [protocol.md](protocol.md)),
+so a ride that leaves that range fails as TOO_FAR once the server has
+answered (see "Errors"). At 25 km/h that is over an hour of riding.
+
 ## BRouter
 
 The request is
 `https://brouter.de/brouter?lonlats={lon},{lat}%7C{lon},{lat}&profile=hiking-mountain&alternativeidx=0&format=geojson&timode=2`,
 plus `&direction={heading}` on a reroute: a preference for the start, where
-`heading` would force it. `hiking-mountain` is BRouter's walking profile;
+`heading` would force it. By bike the profile is `trekking`. `hiking-mountain` is BRouter's walking profile;
 `hiking-beta` gives no turn instructions, and `shortest` is meant for bikes as
 well as feet. BRouter answers a city walk in well under a second.
 
@@ -64,7 +85,8 @@ NO_ROUTE; anything else is SERVICE_DOWN.
 ## Valhalla
 
 The request is
-`{"locations":[{"lat":…,"lon":…},{"lat":…,"lon":…}],"costing":"pedestrian","directions_options":{"units":"kilometers","language":"en-US"}}`,
+`{"locations":[{"lat":…,"lon":…},{"lat":…,"lon":…}],"costing":"pedestrian","directions_options":{"units":"kilometers","language":"en-US"}}`
+(by bike `"costing":"bicycle","costing_options":{"bicycle":{"bicycle_type":"City","cycling_speed":25}}`),
 URL-encoded into `json=`. On a reroute the start also gets
 `"heading":{degrees},"heading_tolerance":60`, so the route prefers to
 continue in the walker's direction rather than turn back.
@@ -120,8 +142,8 @@ Each router throws a `RouteException` with one reason:
 | Reason | Cause | The app says |
 |--------|-------|--------------|
 | NETWORK | no connection, timeout | "No internet connection." |
-| NO_ROUTE | BRouter "not mapped", "no track found" or "island"; Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "There is no walking route to that place." |
-| TOO_FAR | more than 100 km in a straight line (BRouter); Valhalla 154 (more than 100 km) | "That place is too far for a walk on the watch (more than 30 km)." |
+| NO_ROUTE | BRouter "not mapped", "no track found" or "island"; Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "No route to that place was found." |
+| TOO_FAR | more than 100 km in a straight line (BRouter); Valhalla 154 (more than 100 km) | "That place is too far for the watch (more than 30 km)." |
 | LIMIT_REACHED | HTTP 429 | "The routing servers are busy. Try again in a minute." |
 | SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse | "The routing servers are not answering. Try again in a minute." |
 

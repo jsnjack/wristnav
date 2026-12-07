@@ -106,8 +106,13 @@ function formatsDistances(logger as Logger) as Boolean {
 
 (:test)
 function formatsTimes(logger as Logger) as Boolean {
-    Test.assertEqual(Format.walkingTime(1000.0f), "12 min");
-    Test.assertEqual(Format.walkingTime(6000.0f), "1 h 12 min");
+    Test.assertEqual(Format.travelTime(1000.0f, false), "12 min");
+    Test.assertEqual(Format.travelTime(6000.0f, false), "1 h 12 min");
+    // 7 km on a city bike at 25 km/h.
+    Test.assertEqual(Format.travelTime(7000.0f, true), "17 min");
+    Test.assertEqual(Format.speed(6.94f), "25.0");
+    Test.assertEqual(Format.speed(null), "--");
+    Test.assertEqual(Format.capital("ride"), "Ride");
     Test.assertEqual(Format.clock(216000), "3:36");
     Test.assertEqual(Format.clock(3725000), "1:02:05");
     Test.assertEqual(Format.pace(1.39f), "11:59");

@@ -74,7 +74,7 @@ class MapView extends WatchUi.View {
         drawToast(dc, 20);
     }
 
-    //! The arrival page: the destination, the recorded walk and how to save it.
+    //! The arrival page: the destination, the recording and how to save it.
     private function drawArrived(dc as Dc) as Void {
         var route = _c.guidance.route as Route;
         Draw.flag(dc, CX + 8, 78, 50, Graphics.COLOR_WHITE);
@@ -83,7 +83,7 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, 170, Graphics.FONT_XTINY, route.destination, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         var hint = "BACK: map";
         if (_c.recorder.hasSession()) {
-            hint = "START: save walk";
+            hint = "START: save " + _c.activityWord();
             var info = Activity.getActivityInfo();
             if (info != null && info.elapsedDistance != null && info.timerTime != null) {
                 var walked = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f") + " km · "
@@ -382,7 +382,7 @@ class MapView extends WatchUi.View {
             text = "No phone link";
         } else {
             var left = _c.guidance.remaining();
-            text = Format.distance(left) + " · " + Format.walkingTime(left);
+            text = Format.distance(left) + " · " + Format.travelTime(left, _c.riding);
         }
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 225, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -407,7 +407,7 @@ class MapView extends WatchUi.View {
         var info = Activity.getActivityInfo();
         var timer = "0:00";
         var distance = "0.00";
-        var pace = "--:--";
+        var pace = _c.riding ? "--" : "--:--";
         var heartRate = "--";
         if (info != null) {
             if (info.timerTime != null) {
@@ -416,7 +416,7 @@ class MapView extends WatchUi.View {
             if (info.elapsedDistance != null) {
                 distance = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f");
             }
-            pace = Format.pace(info.currentSpeed);
+            pace = _c.riding ? Format.speed(info.currentSpeed) : Format.pace(info.currentSpeed);
             if (info.currentHeartRate != null) {
                 heartRate = (info.currentHeartRate as Number).format("%d");
             }
@@ -428,7 +428,7 @@ class MapView extends WatchUi.View {
         dc.setPenWidth(1);
         drawField(dc, 80, 70, "TIMER", timer);
         drawField(dc, 180, 70, "DIST km", distance);
-        drawField(dc, 80, 160, "PACE /km", pace);
+        drawField(dc, 80, 160, _c.riding ? "SPEED km/h" : "PACE /km", pace);
         drawField(dc, 180, 160, "HEART RATE", heartRate);
     }
 

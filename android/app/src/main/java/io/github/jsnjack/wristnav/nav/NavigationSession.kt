@@ -7,6 +7,7 @@ import io.github.jsnjack.wristnav.geo.Point
 import io.github.jsnjack.wristnav.geo.Simplify
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.streets.StreetSource
@@ -44,6 +45,8 @@ data class NavState(
     val streets: StreetsStatus = StreetsStatus.NONE,
     val reroutes: Int = 0,
     val problem: Problem? = null,
+    /** On foot or by bike, fixed when the route is planned; reroutes keep it. */
+    val mode: TravelMode = TravelMode.WALK,
 )
 
 data class SessionConfig(val watch: WatchConfig = WatchConfig(), val streetRadius: Int = 150)
@@ -69,7 +72,7 @@ class NavigationSession(
     private val watch: WatchChannel,
     private val scope: CoroutineScope,
     private val nextId: () -> Int,
-    private val config: () -> SessionConfig = { SessionConfig() },
+    private val config: (TravelMode) -> SessionConfig = { SessionConfig(WatchConfig(mode = it)) },
     private val retryDelay: suspend (attempt: Int) -> Unit = { delay(minOf(15_000L shl minOf(it, 5), 300_000L)) },
 ) {
     private val mutableState = MutableStateFlow(NavState())
@@ -89,16 +92,17 @@ class NavigationSession(
         private set
 
     private val phase get() = mutableState.value.phase
+    private val mode get() = mutableState.value.mode
 
-    /** Finds a route from [start] and shows it for the walker to send. */
-    suspend fun plan(start: LatLon, place: Place): Boolean {
+    /** Finds a route from [start] for [mode] and shows it for the walker to send. */
+    suspend fun plan(start: LatLon, place: Place, mode: TravelMode = TravelMode.WALK): Boolean {
         reset()
         val plan = ++planCount
-        mutableState.value = NavState(Phase.PLANNING, place)
+        mutableState.value = NavState(Phase.PLANNING, place, mode = mode)
         val route = try {
-            router.route(start, place.position, null)
+            router.route(start, place.position, null, mode).timedFor(mode)
         } catch (e: RouteException) {
-            if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e))
+            if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = mode)
             return false
         }
         if (plan != planCount) return false
@@ -106,13 +110,13 @@ class NavigationSession(
         val encoded = try {
             Protocol.watchRoute(route, newGrid)
         } catch (e: TooFarException) {
-            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR)
+            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR, mode = mode)
             return false
         }
         grid = newGrid
         watchRoute = encoded
         routeId = nextId()
-        mutableState.value = NavState(Phase.PREVIEW, place, route, StreetsStatus.LOADING)
+        mutableState.value = NavState(Phase.PREVIEW, place, route, StreetsStatus.LOADING, mode = mode)
         loadStreets()
         return true
     }
@@ -158,7 +162,7 @@ class NavigationSession(
         val currentGrid = grid ?: return
         rerouting = true
         try {
-            val route = router.route(request.position, place.position, request.heading)
+            val route = router.route(request.position, place.position, request.heading, mode).timedFor(mode)
             if (phase != Phase.NAVIGATING) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
             routeId = nextId()
@@ -187,7 +191,7 @@ class NavigationSession(
                 val route = mutableState.value.route ?: return@launch
                 val currentGrid = grid ?: return@launch
                 mutableState.update { it.copy(streets = StreetsStatus.LOADING) }
-                val radius = config().streetRadius
+                val radius = config(mode).streetRadius
                 val result = try {
                     val ways = streetSource.fetch(route.points, radius)
                     withContext(Dispatchers.Default) {
@@ -220,7 +224,7 @@ class NavigationSession(
         val currentGrid = grid ?: return false
         if (streetsBytes == null || streetsCover.isEmpty()) return false
         val cover = Simplify.indices(streetsCover, 10.0).map { streetsCover[it] }
-        val limit = config().streetRadius - COVER_MARGIN
+        val limit = config(mode).streetRadius - COVER_MARGIN
         return route.points.all { Geometry.distanceToLine(currentGrid.toPoint(it), cover) <= limit }
     }
 
@@ -228,7 +232,7 @@ class NavigationSession(
         val place = mutableState.value.place ?: return
         val currentGrid = grid ?: return
         val route = watchRoute ?: return
-        watch.send(Protocol.routeMessage(routeId, streetsId, currentGrid, route, place.name, config().watch))
+        watch.send(Protocol.routeMessage(routeId, streetsId, currentGrid, route, place.name, config(mode).watch))
     }
 
     private fun sendStreets() {

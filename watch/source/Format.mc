@@ -1,9 +1,11 @@
 import Toybox.Lang;
 
-//! Text for distances, durations and pace on the watch screens.
+//! Text for distances, durations, pace and speed on the watch screens.
 module Format {
-    //! Walking speed used for the time left, in metres per second (5 km/h).
+    //! Speeds for the time left, in metres per second: 5 km/h on foot, and
+    //! 25 km/h on a city bike in town.
     const WALKING_SPEED = 1.39f;
+    const RIDING_SPEED = 6.94f;
 
     //! "45 m", "120 m", "1.2 km". Short distances round to 5 m, longer ones to 10 m.
     function distance(metres as Float) as String {
@@ -18,9 +20,9 @@ module Format {
         return rounded.format("%d") + " m";
     }
 
-    //! "12 min" or "1 h 05 min" for the time to walk the given distance.
-    function walkingTime(metres as Float) as String {
-        var minutes = (metres / WALKING_SPEED / 60.0f + 0.5f).toNumber();
+    //! "12 min" or "1 h 05 min" for the time to walk or ride the given distance.
+    function travelTime(metres as Float, riding as Boolean) as String {
+        var minutes = (metres / (riding ? RIDING_SPEED : WALKING_SPEED) / 60.0f + 0.5f).toNumber();
         if (minutes < 60) {
             return minutes.format("%d") + " min";
         }
@@ -48,6 +50,24 @@ module Format {
             return "--:--";
         }
         return (seconds / 60).format("%d") + ":" + (seconds % 60).format("%02d");
+    }
+
+    //! Kilometres per hour, "24.5", or "--" when standing still.
+    function speed(metresPerSecond as Float?) as String {
+        if (metresPerSecond == null || metresPerSecond < 0.3f) {
+            return "--";
+        }
+        return (metresPerSecond * 3.6f).format("%.1f");
+    }
+
+    //! "Walk" for "walk".
+    function capital(word as String) as String {
+        var first = word.substring(0, 1);
+        var rest = word.substring(1, word.length());
+        if (first == null || rest == null) {
+            return word;
+        }
+        return first.toUpper() + rest;
     }
 
     //! "+70 m" or "-40 m" for how much longer a new route is.

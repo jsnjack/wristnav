@@ -46,7 +46,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (_c.showsArrival()) {
             // The walk is over: START saves it instead of resuming it.
             if (_c.recorder.hasSession()) {
-                _c.saveWalk();
+                _c.saveRecording();
             }
         } else {
             _c.toggleRecording();
@@ -58,13 +58,14 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
     function onMenu() as Boolean {
         var menu = new WatchUi.Menu2({:title => "Wristnav"});
         if (_c.recorder.hasSession()) {
-            menu.addItem(new WatchUi.MenuItem("Save walk", null, :save, null));
-            menu.addItem(new WatchUi.MenuItem("Discard walk", null, :discard, null));
+            var word = _c.activityWord();
+            menu.addItem(new WatchUi.MenuItem("Save " + word, null, :save, null));
+            menu.addItem(new WatchUi.MenuItem("Discard " + word, null, :discard, null));
         }
         if (_c.guidance.route != null) {
             menu.addItem(new WatchUi.MenuItem("Stop navigation", null, :stopNavigation, null));
         }
-        menu.addItem(new WatchUi.MenuItem("Exit", "Saves the walk", :exit, null));
+        menu.addItem(new WatchUi.MenuItem("Exit", "Saves the " + _c.activityWord(), :exit, null));
         WatchUi.pushView(menu, new NavMenuDelegate(_c), WatchUi.SLIDE_UP);
         return true;
     }
@@ -82,10 +83,11 @@ class NavMenuDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
         if (id == :save) {
-            _c.saveWalk();
+            _c.saveRecording();
         } else if (id == :discard) {
+            var word = _c.activityWord();
             _c.recorder.discard();
-            _c.showToast("Walk discarded");
+            _c.showToast(Format.capital(word) + " discarded");
         } else if (id == :stopNavigation) {
             _c.stopNavigation(true);
         } else if (id == :exit) {

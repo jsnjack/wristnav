@@ -30,6 +30,7 @@ import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Valhalla
 import io.github.jsnjack.wristnav.ui.HereColor
 import io.github.jsnjack.wristnav.ui.MainActions
@@ -82,6 +83,16 @@ class ScreenshotTest {
 
     @Test
     fun preview() = capture("3-preview") { Main(previewUi()) }
+
+    @Test
+    fun previewRide() = capture("3-preview-ride") {
+        Main(
+            previewUi().let { ui ->
+                val ride = ui.nav.route!!.timedFor(TravelMode.CYCLE)
+                ui.copy(nav = ui.nav.copy(route = ride, mode = TravelMode.CYCLE), mode = TravelMode.CYCLE)
+            },
+        )
+    }
 
     @Test
     @Config(qualifiers = DARK)

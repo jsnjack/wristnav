@@ -16,10 +16,13 @@ module GuidanceEvent {
 //! Follows the walker along a route: progress, turn alerts, leaving and
 //! rejoining the route, and arrival (docs/navigation.md).
 class Guidance {
-    //! At the turn: the second vibration fires this close to it.
+    //! At the turn: the second vibration fires this close to it, about 9 s
+    //! ahead on foot and 5 s ahead on a bike at 25 km/h.
     const TURN_NOW_METRES = 12.0f;
-    //! The walk ends this close to the destination.
+    const RIDE_TURN_NOW_METRES = 35.0f;
+    //! The walk or ride ends this close to the destination.
     const ARRIVE_METRES = 20.0f;
+    const RIDE_ARRIVE_METRES = 30.0f;
     //! A turn counts as passed once the walker is this far beyond it.
     const PASSED_METRES = 2.0f;
     //! Segments searched behind and ahead of the last match on each fix.
@@ -29,6 +32,8 @@ class Guidance {
     public var offRouteMetres as Float = 30.0f;
     public var offRouteSeconds as Number = 10;
     public var alertMetres as Float = 50.0f;
+    public var turnNowMetres as Float = TURN_NOW_METRES;
+    public var arriveMetres as Float = ARRIVE_METRES;
 
     public var route as Route? = null;
     //! Index of the route segment matched at the last fix.
@@ -62,6 +67,13 @@ class Guidance {
     private var _bestT as Float = 0.0f;
 
     function initialize() {
+    }
+
+    //! Sets the distances that depend on the speed: a bike needs the turn
+    //! alert and the arrival sooner than a walker.
+    function setRiding(riding as Boolean) as Void {
+        turnNowMetres = riding ? RIDE_TURN_NOW_METRES : TURN_NOW_METRES;
+        arriveMetres = riding ? RIDE_ARRIVE_METRES : ARRIVE_METRES;
     }
 
     //! Starts following a new route from its first point.
@@ -223,7 +235,7 @@ class Guidance {
         while (nextTurn < turns.size() && turns[nextTurn].along < along - PASSED_METRES) {
             nextTurn++;
         }
-        if (!hasArrived && current.length - along <= ARRIVE_METRES) {
+        if (!hasArrived && current.length - along <= arriveMetres) {
             hasArrived = true;
             return GuidanceEvent.ARRIVED;
         }
@@ -235,7 +247,7 @@ class Guidance {
             return GuidanceEvent.NONE;
         }
         var d = turn.along - along;
-        if (_alerted[nextTurn] < 2 && d <= TURN_NOW_METRES) {
+        if (_alerted[nextTurn] < 2 && d <= turnNowMetres) {
             _alerted[nextTurn] = 2;
             return GuidanceEvent.TURN_NOW;
         }

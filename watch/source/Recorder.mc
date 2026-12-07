@@ -2,9 +2,10 @@ import Toybox.Activity;
 import Toybox.ActivityRecording;
 import Toybox.Lang;
 
-//! Records the walk as a normal Garmin activity.
+//! Records the walk or ride as a normal Garmin activity.
 class Recorder {
     private var _session as ActivityRecording.Session? = null;
+    private var _ride as Boolean = false;
 
     function initialize() {
     }
@@ -20,16 +21,23 @@ class Recorder {
         return _session != null;
     }
 
-    //! Starts, pauses or resumes the recording. Returns true when it now records.
-    function toggle() as Boolean {
+    //! True when the recording is a bike ride; its sport is fixed when it starts.
+    function isRide() as Boolean {
+        return _ride;
+    }
+
+    //! Starts, pauses or resumes the recording; a new one is a ride when
+    //! [riding]. Returns true when it now records.
+    function toggle(riding as Boolean) as Boolean {
         var session = _session;
         if (session == null) {
             session = ActivityRecording.createSession({
-                :name => "Walk",
-                :sport => Activity.SPORT_WALKING,
+                :name => riding ? "Ride" : "Walk",
+                :sport => riding ? Activity.SPORT_CYCLING : Activity.SPORT_WALKING,
                 :subSport => Activity.SUB_SPORT_GENERIC
             });
             _session = session;
+            _ride = riding;
         }
         if (session.isRecording()) {
             session.stop();
@@ -39,7 +47,7 @@ class Recorder {
         return true;
     }
 
-    //! Saves the walk to the activity history.
+    //! Saves the recording to the activity history.
     function save() as Void {
         var session = _session;
         if (session == null) {
@@ -52,7 +60,7 @@ class Recorder {
         _session = null;
     }
 
-    //! Throws the walk away.
+    //! Throws the recording away.
     function discard() as Void {
         var session = _session;
         if (session == null) {

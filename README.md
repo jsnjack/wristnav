@@ -1,11 +1,12 @@
 # Wristnav
 
-Walking navigation on a Garmin Forerunner 255. Share a place from Google Maps
-to the Wristnav app on your phone, tap **Send to watch**, and the watch
-shows a heading-up street map with the route, buzzes before each turn, and
-finds a new route when you leave it.
+Walking and cycling navigation on a Garmin Forerunner 255, made for walks in
+town and out in nature, and for rides on a city bike in town. Share a place
+from Google Maps to the Wristnav app on your phone, tap **Send to watch**, and
+the watch shows a heading-up street map with the route, buzzes before each
+turn, and finds a new route when you leave it.
 
-The phone plans: it finds the place, gets a walking route and the streets
+The phone plans: it finds the place, gets a walking or cycling route and the streets
 around it, all from free OpenStreetMap services that need no account or key.
 The watch guides: it follows the route with its own GPS and keeps working when the
 phone is out of range. The approved design is
@@ -91,26 +92,31 @@ simulator ([docs/simulator.md](docs/simulator.md)).
 1. In Google Maps, open a place and tap **Share → Wristnav**. You can also
    type in the search bar at the top of the app, which suggests places near
    you first as you type, tap a point on the map, or open a `geo:` link with it.
-2. The app finds a walking route from where you are, draws it on the map and
-   shows its length, time and turns. Tap **Send to watch**.
+2. Choose **Walk** or **Cycle**. The app finds a route from where you are,
+   draws it on the map and shows its length, time and turns. Tap **Send to
+   watch**.
 3. The watch asks to open Wristnav (or opens it, if it is already running).
    The route appears at once; the streets follow within a minute.
 4. Walk. Two buzzes 50 m before a turn, three at the turn. If you walk past
    it, three more buzzes and "Turn back". If you are more than 30 m off the
    route for 10 seconds, the watch says OFF ROUTE and the phone sends a new
-   route, shown as "New route +40 m".
+   route, shown as "New route +40 m". On a bike the first buzz comes 120 m
+   before the turn, the second 35 m before, and off route counts after
+   5 seconds.
 5. At the destination the watch buzzes once, shows Arrived and offers to save
    the walk with START; the phone says you have arrived.
 
 On the watch, UP and DOWN zoom, BACK switches between the map and the data
-page, START records the walk as an activity, and holding UP opens the menu
-(save or discard the walk, stop navigation, exit). Before a route arrives,
+page, START records the walk (or ride) as an activity, and holding UP opens the menu
+(save or discard it, stop navigation, exit). On a ride the map starts zoomed
+out further and the data page shows speed instead of pace. Before a route arrives,
 BACK exits the app. While navigating, the phone
 shows a notification with **Stop** and **Reroute now**.
 
 Settings on the phone (the gear in the search bar) hold the order of the
-route servers (BRouter, Valhalla, OSRM), automatic rerouting (on), when you count as off route (30 m for 10 s), the first turn
-alert (50 m) and how far around the route streets are drawn (150 m).
+route servers (BRouter, Valhalla, OSRM), automatic rerouting (on), when you count as off route (30 m, for 10 s walking
+and 5 s cycling), the first turn alert (50 m walking, 120 m cycling) and how
+far around the route streets are drawn (150 m).
 
 ## Services
 
@@ -119,7 +125,7 @@ OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 
 | What | Service |
 |------|---------|
-| Walking routes | BRouter (brouter.de), Valhalla and OSRM (FOSSGIS, for openstreetmap.org), tried in the order set in Settings |
+| Walking and cycling routes | BRouter (brouter.de), Valhalla and OSRM (FOSSGIS, for openstreetmap.org), tried in the order set in Settings |
 | Search, suggestions, naming a tapped point | Photon by komoot; Android's geocoder when Photon cannot be reached |
 | The map on the phone | OpenFreeMap |
 | Streets for the watch | OpenFreeMap, the same tiles as the map |

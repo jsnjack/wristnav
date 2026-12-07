@@ -5,12 +5,14 @@ import android.content.Intent
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
+import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.net.UrlConnectionHttp
 import io.github.jsnjack.wristnav.route.BRouterRouter
 import io.github.jsnjack.wristnav.route.FallbackRouter
 import io.github.jsnjack.wristnav.route.OsrmRouter
 import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.ValhallaRouter
 import io.github.jsnjack.wristnav.search.PhotonSearch
 import io.github.jsnjack.wristnav.share.LinkResolver
@@ -73,7 +75,7 @@ class Navigator(private val context: Context) {
         watch = watch,
         scope = scope,
         nextId = settings::nextId,
-        config = { settings.values.value.session() },
+        config = { mode -> settings.values.value.session(mode) },
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
@@ -254,7 +256,19 @@ class Navigator(private val context: Context) {
         }
         mutableHere.value = start
         mutableSearch.value = SearchState()
-        session.plan(start, place)
+        session.plan(start, place, settings.values.value.travelMode)
+    }
+
+    /**
+     * Walk or cycle from now on. A route on the screen, or one that failed,
+     * is planned again for the new mode; a walk in progress keeps its own.
+     */
+    fun setMode(mode: TravelMode) {
+        if (settings.values.value.travelMode == mode) return
+        settings.update { it.copy(travelMode = mode) }
+        val now = state.value
+        val place = now.place ?: return
+        if (now.phase == Phase.IDLE || now.phase == Phase.PLANNING || now.phase == Phase.PREVIEW) choose(place)
     }
 
     /** Sends the planned route and keeps the app running while the walk lasts. */

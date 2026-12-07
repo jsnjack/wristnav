@@ -14,14 +14,14 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * Walking routes from the public OSRM foot server that FOSSGIS runs for
- * openstreetmap.org (docs/routing.md): the fallback when Valhalla fails.
+ * Walking and cycling routes from the public OSRM foot and bike servers that
+ * FOSSGIS runs for openstreetmap.org (docs/routing.md).
  * Free and without a key, for light use with an identifying User-Agent.
  */
 class OsrmRouter(private val http: Http) : Router {
-    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
+    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         val response = try {
-            http.get(Osrm.url(from, to, bearing))
+            http.get(Osrm.url(from, to, bearing, mode))
         } catch (e: IOException) {
             throw RouteException(RouteException.Reason.NETWORK, "OSRM unreachable", e)
         }
@@ -31,8 +31,9 @@ class OsrmRouter(private val http: Http) : Router {
 }
 
 object Osrm {
-    // The server routes on foot whatever profile the path names.
-    private const val BASE = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/"
+    // Each server routes for one profile, whatever profile the path names.
+    private const val FOOT = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/"
+    private const val BIKE = "https://routing.openstreetmap.de/routed-bike/route/v1/bike/"
 
     /** Only roads within this many degrees of the walker's heading count for the start. */
     private const val BEARING_RANGE = 60
@@ -43,10 +44,11 @@ object Osrm {
      */
     const val MAX_SNAP_METRES = 1_000.0
 
-    fun url(from: LatLon, to: LatLon, bearing: Int?): String {
+    fun url(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): String {
+        val base = if (mode == TravelMode.CYCLE) BIKE else FOOT
         val coordinates = String.format(Locale.ROOT, "%.6f,%.6f;%.6f,%.6f", from.lon, from.lat, to.lon, to.lat)
         val bearings = if (bearing != null) "&bearings=${Math.floorMod(bearing, 360)},$BEARING_RANGE;" else ""
-        return "$BASE$coordinates?alternatives=false&geometries=polyline6&overview=false&steps=true$bearings"
+        return "$base$coordinates?alternatives=false&geometries=polyline6&overview=false&steps=true$bearings"
     }
 
     /**

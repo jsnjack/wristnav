@@ -2,6 +2,11 @@
 
 ## Who does what
 
+Wristnav is built for two uses: walking in town or out in nature, and riding
+a city bike in town at about 25 km/h. The mode is chosen on the phone for each
+route (Walk or Cycle) and reaches the watch in `cfg`. The words "walker" and
+"walk" below cover a rider and a ride too.
+
 The watch guides. It matches GPS fixes to the route, gives the turn alerts,
 decides when the walker is off route, records the walk and draws the map. The
 phone plans: it finds routes, downloads streets, and answers the watch's
@@ -16,15 +21,18 @@ behind to 40 ahead of the last match. When that is more than the off-route
 distance away, it also searches the rest of the route, so a shortcut that
 rejoins the route further on is followed.
 
-| Rule | Value | Where |
-|------|-------|-------|
-| Off route | farther than 30 m for 10 s (phone settings, sent as `cfg`) | `Guidance.update` |
-| First turn alert | 50 m before the turn (setting), two short buzzes | `checkTurns` |
-| Second turn alert | 12 m before the turn, three buzzes | `TURN_NOW_METRES` |
-| Turn passed | 2 m beyond it | `PASSED_METRES` |
-| Missed turn | at the turn but farther than half the off-route distance (15 m) from the route: "Turn back", three buzzes once | `Guidance.checkMissed` |
-| Arrival | 20 m before the end, one long buzz | `ARRIVE_METRES` |
-| Reroute requests | at most one every 20 s while off route | `NavController.REROUTE_INTERVAL_SECONDS` |
+A bike at 25 km/h covers 7 m a second, five times a walker's pace, so a ride
+alerts earlier and notices a wrong way sooner:
+
+| Rule | Walking | Cycling | Where |
+|------|---------|---------|-------|
+| Off route | farther than 30 m for 10 s | farther than 30 m for 5 s | phone settings, sent as `cfg`; `Guidance.update` |
+| First turn alert, two short buzzes | 50 m before the turn (36 s) | 120 m before (17 s) | phone settings, `cfg`; `checkTurns` |
+| Second turn alert, three buzzes | 12 m before (9 s) | 35 m before (5 s) | `TURN_NOW_METRES`, `RIDE_TURN_NOW_METRES` |
+| Turn passed | 2 m beyond it | the same | `PASSED_METRES` |
+| Missed turn | at the turn but farther than half the off-route distance (15 m) from the route: "Turn back", three buzzes once | the same | `Guidance.checkMissed` |
+| Arrival, one long buzz | 20 m before the end | 30 m before | `ARRIVE_METRES`, `RIDE_ARRIVE_METRES` |
+| Reroute requests | at most one every 20 s while off route | the same | `NavController.REROUTE_INTERVAL_SECONDS` |
 
 While off route the watch counts the metres walked since leaving the route.
 When a new route arrives it shows "New route +X m": the metres walked off the
@@ -45,21 +53,21 @@ street. After a missed turn it shows a U-turn arrow, "Turn back" and the
 distance back to the turn, until the walker returns or the off-route wait
 ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
 the phone ("Back to route: 40 m", with a dashed line to the route). The bottom
-strip shows the distance and time left at 5 km/h, the phone icon and the
-recording dot.
+strip shows the distance and time left (at 5 km/h walking, 25 km/h cycling),
+the phone icon and the recording dot.
 
 | Button | Action |
 |--------|--------|
-| UP / DOWN | zoom in / out (0.35 to 1.6 px per metre, remembered) |
-| BACK | switch between the map and the data page (timer, distance, pace, heart rate); on the waiting page, exit |
-| START | start, pause or resume recording the walk |
-| hold UP | menu: Save walk, Discard walk, Stop navigation, Exit (saves the walk) |
+| UP / DOWN | zoom in / out (0.35 to 1.6 px per metre), remembered separately for walking (default 0.75, about 250 m ahead) and cycling (default 0.5, about 370 m ahead) |
+| BACK | switch between the map and the data page (timer, distance, pace or, cycling, speed in km/h, heart rate); on the waiting page, exit |
+| START | start, pause or resume recording: a walk (`SPORT_WALKING`) or, on a bike route, a ride (`SPORT_CYCLING`) |
+| hold UP | menu: Save walk, Discard walk, Stop navigation, Exit (saves the walk); "ride" for a ride |
 
 Without a route the watch shows a waiting page that says to share a place on
 the phone, with "BACK: exit". BACK exits only there: while navigating it
 switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
-with "START: save walk". BACK returns to the map; the next route closes the
+with "START: save walk" (or ride). BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
 
 ## The session on the phone (`NavigationSession.kt`)
@@ -103,10 +111,10 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you walking to?", the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
-| PLANNING | the place and "Finding a walking route…" with a spinner |
-| PREVIEW | the place; distance, walking time and turns; whether the streets are ready; the watch's status; **Send to watch** |
-| NAVIGATING | "On your watch", the route's distance and walking time (the new route's after a reroute), a failed reroute, the watch's status, **Reroute now** and **Stop** |
+| IDLE | "Where are you going?", the Walk/Cycle switch, the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
+| PLANNING | the place, the switch and "Finding a route…" with a spinner |
+| PREVIEW | the place; the switch; distance, time (walk at the server's estimate, ride at 25 km/h) and turns; whether the streets are ready; the watch's status; **Send to watch** |
+| NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), a failed reroute, the watch's status, **Reroute now** and **Stop** |
 | ARRIVED | "You have arrived" and **Done** |
 
 The map shows the walker (blue dot), the route (magenta, as on the watch) and
@@ -119,6 +127,11 @@ A tap or a long press on the map picks that point as the destination, except
 during a walk; while the keyboard is open a tap only closes it. A pin appears
 at once, Photon names the point after what is there (`Navigator.pick`,
 [sharing.md](sharing.md)), and the route is planned as for a search.
+
+The Walk/Cycle switch is kept in Settings and used for every new route. A
+change while a route is planning or on preview, or after a plan failed,
+plans the same place again for the new mode (`Navigator.setMode`); a walk on
+the watch keeps its mode, and its reroutes use it too.
 
 `make phone-screenshots` renders every state into `bin/phone-shots` with
 Robolectric and Roborazzi (`screenshots/ScreenshotTest.kt`). MapLibre's

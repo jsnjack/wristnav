@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import io.github.jsnjack.wristnav.nav.SessionConfig
 import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.watch.WatchConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,11 +14,29 @@ data class SettingsValues(
     val offRouteMetres: Int = 30,
     val offRouteSeconds: Int = 10,
     val alertMetres: Int = 50,
+    /**
+     * A bike at 25 km/h covers 7 m a second, five times a walker's pace, so a
+     * ride alerts earlier (17 s before the turn) and notices a wrong way sooner.
+     */
+    val rideAlertMetres: Int = 120,
+    val rideOffRouteSeconds: Int = 5,
     val streetRadius: Int = 150,
     /** The routing services, in the order they are tried. */
     val routeOrder: List<Provider> = Provider.DEFAULT_ORDER,
+    /** Walk or cycle, chosen on the main screen, for the next route. */
+    val travelMode: TravelMode = TravelMode.WALK,
 ) {
-    fun session() = SessionConfig(WatchConfig(offRouteMetres, offRouteSeconds, alertMetres, autoReroute), streetRadius)
+    fun session(mode: TravelMode): SessionConfig {
+        val ride = mode == TravelMode.CYCLE
+        val watch = WatchConfig(
+            offRouteMetres = offRouteMetres,
+            offRouteSeconds = if (ride) rideOffRouteSeconds else offRouteSeconds,
+            alertMetres = if (ride) rideAlertMetres else alertMetres,
+            autoReroute = autoReroute,
+            mode = mode,
+        )
+        return SessionConfig(watch, streetRadius)
+    }
 }
 
 /** The settings and the id counter, in app-private preferences. */
@@ -39,6 +58,9 @@ class Settings(context: Context) {
             putInt(OFF_ROUTE_METRES, next.offRouteMetres)
             putInt(OFF_ROUTE_SECONDS, next.offRouteSeconds)
             putInt(ALERT_METRES, next.alertMetres)
+            putInt(RIDE_ALERT_METRES, next.rideAlertMetres)
+            putInt(RIDE_OFF_ROUTE_SECONDS, next.rideOffRouteSeconds)
+            putString(TRAVEL_MODE, next.travelMode.name)
             putInt(STREET_RADIUS, next.streetRadius)
             putString(ROUTE_ORDER, Provider.formatOrder(next.routeOrder))
         }
@@ -57,6 +79,9 @@ class Settings(context: Context) {
         offRouteMetres = prefs.getInt(OFF_ROUTE_METRES, 30),
         offRouteSeconds = prefs.getInt(OFF_ROUTE_SECONDS, 10),
         alertMetres = prefs.getInt(ALERT_METRES, 50),
+        rideAlertMetres = prefs.getInt(RIDE_ALERT_METRES, 120),
+        rideOffRouteSeconds = prefs.getInt(RIDE_OFF_ROUTE_SECONDS, 5),
+        travelMode = TravelMode.parse(prefs.getString(TRAVEL_MODE, null)),
         streetRadius = prefs.getInt(STREET_RADIUS, 150),
         routeOrder = Provider.parseOrder(prefs.getString(ROUTE_ORDER, null)),
     )
@@ -66,6 +91,9 @@ class Settings(context: Context) {
         const val OFF_ROUTE_METRES = "off_route_metres"
         const val OFF_ROUTE_SECONDS = "off_route_seconds"
         const val ALERT_METRES = "alert_metres"
+        const val RIDE_ALERT_METRES = "ride_alert_metres"
+        const val RIDE_OFF_ROUTE_SECONDS = "ride_off_route_seconds"
+        const val TRAVEL_MODE = "travel_mode"
         const val STREET_RADIUS = "street_radius"
         const val ROUTE_ORDER = "route_order"
         const val NEXT_ID = "next_id"

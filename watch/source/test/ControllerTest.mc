@@ -107,3 +107,30 @@ function controllerShowsArrivalUntilBack(logger as Logger) as Boolean {
     Test.assert(!c.showsArrival());
     return true;
 }
+
+(:test)
+function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
+    Application.Storage.deleteValue("zoom");
+    Application.Storage.deleteValue("zoom.ride");
+    var c = new NavController();
+    var ride = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    ride["cfg"] = [30, 5, 120, 1, 1];
+    c.onMessage(ride);
+    Test.assert(c.riding);
+    Test.assertEqual(c.guidance.alertMetres, 120.0f);
+    Test.assertEqual(c.guidance.offRouteSeconds, 5);
+    Test.assertEqual(c.guidance.turnNowMetres, 35.0f);
+    Test.assertEqual(c.scale(), 0.5f);
+    Test.assertEqual(c.activityWord(), "ride");
+    // Riding keeps its own zoom; a walk goes back to the walking one.
+    Test.assert(c.zoom(false));
+    Test.assertEqual(c.scale(), 0.35f);
+    c.onMessage(Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(!c.riding);
+    Test.assertEqual(c.scale(), 0.75f);
+    Test.assertEqual(c.guidance.turnNowMetres, 12.0f);
+    Test.assertEqual(c.activityWord(), "walk");
+    c.stopNavigation(false);
+    Application.Storage.deleteValue("zoom.ride");
+    return true;
+}

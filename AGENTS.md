@@ -7,8 +7,10 @@
 
 ## Overview
 
-Wristnav is walking navigation for a Garmin Forerunner 255. The Android app
-plans a walking route (BRouter, Valhalla and OSRM in the order set in
+Wristnav is walking and cycling navigation for a Garmin Forerunner 255, built
+for walks in town and in nature and for city-bike rides in town at about
+25 km/h (`TravelMode`, sent to the watch as `cfg[4]`). The Android app
+plans a route (BRouter, Valhalla and OSRM in the order set in
 Settings, each the fallback of the one before), takes the
 streets around it from OpenFreeMap's vector tiles, and sends both
 to the Connect IQ watch app. The watch draws a heading-up street view with the
@@ -46,7 +48,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
 android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
-    route/                 Router, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order)
+    route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch

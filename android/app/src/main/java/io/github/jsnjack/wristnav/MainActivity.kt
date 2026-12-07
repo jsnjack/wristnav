@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.ui.MainActions
 import io.github.jsnjack.wristnav.ui.MainScreen
@@ -54,6 +55,8 @@ class MainActivity : ComponentActivity() {
 
         override fun pick(point: LatLon) = withLocation { navigator.pick(point) }
 
+        override fun mode(mode: TravelMode) = navigator.setMode(mode)
+
         override fun send() = this@MainActivity.send()
 
         override fun cancel() = navigator.cancel()
@@ -88,7 +91,8 @@ class MainActivity : ComponentActivity() {
                     val search by navigator.search.collectAsStateWithLifecycle()
                     val watch by navigator.watch.state.collectAsStateWithLifecycle()
                     val here by navigator.here.collectAsStateWithLifecycle()
-                    MainScreen(MainUi(nav, search, watch, here), actions) { model, padding, onPick ->
+                    val values by navigator.settings.values.collectAsStateWithLifecycle()
+                    MainScreen(MainUi(nav, search, watch, here, values.travelMode), actions) { model, padding, onPick ->
                         RouteMap(model, padding, onPick, Modifier.fillMaxSize())
                     }
                 }

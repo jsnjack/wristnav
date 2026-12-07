@@ -114,3 +114,22 @@ function guidanceForgetsTheMissedTurnOnceTaken(logger as Logger) as Boolean {
     var next = g.upcomingTurn() as Turn;
     return next.code == TurnCode.ARRIVE;
 }
+
+(:test)
+function guidanceAlertsARiderSooner(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.alertMetres = 120.0f;
+    g.setRiding(true);
+    g.setRoute(Fixtures.lShapedRoute());
+    Test.assertEqual(g.update(0.0f, 70.0f, 0), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(0.0f, 85.0f, 1), GuidanceEvent.TURN_SOON);
+    Test.assertEqual(g.update(0.0f, 140.0f, 2), GuidanceEvent.NONE);
+    // 32 m before the turn: 5 s at 25 km/h. A walker feels it at 12 m.
+    Test.assertEqual(g.update(0.0f, 168.0f, 3), GuidanceEvent.TURN_NOW);
+    Test.assertEqual(g.update(100.0f, 200.0f, 4), GuidanceEvent.NONE);
+    // A rider arrives 28 m before the end, where a walker still has 8 m to go.
+    Test.assertEqual(g.update(172.0f, 200.0f, 5), GuidanceEvent.ARRIVED);
+    g.setRiding(false);
+    Test.assertEqual(g.turnNowMetres, 12.0f);
+    return g.hasArrived;
+}

@@ -77,7 +77,27 @@ enum class Provider {
     }
 }
 
-/** A walking route: its points, the turns along them, and the provider's totals. */
+/**
+ * How the route is travelled. Every server has a profile for each mode
+ * (docs/routing.md), and the watch tunes its alerts to it (docs/navigation.md).
+ */
+enum class TravelMode(
+    /** The speed for a route's time when the servers' own guess is too slow, in metres per second. */
+    val speed: Double,
+) {
+    /** On foot, in town or out in nature. */
+    WALK(5.0 / 3.6),
+
+    /** A city bike in town, at about 25 km/h. */
+    CYCLE(25.0 / 3.6),
+    ;
+
+    companion object {
+        fun parse(name: String?): TravelMode = entries.firstOrNull { it.name == name } ?: WALK
+    }
+}
+
+/** A route to walk or ride: its points, the turns along them, and the provider's totals. */
 data class WalkRoute(
     val points: List<LatLon>,
     val turns: List<Turn>,
@@ -88,6 +108,15 @@ data class WalkRoute(
     /** The turns a walker acts on, without the arrival. */
     val turnCount: Int
         get() = turns.count { it.code != TurnCode.ARRIVE }
+
+    /**
+     * The route with a time for [mode]. The servers time a bike ride at
+     * 12–22 km/h; a city bike in town averages about 25, so a ride is timed
+     * at [TravelMode.speed]. A walk keeps the server's time, which counts
+     * slopes and steps.
+     */
+    fun timedFor(mode: TravelMode): WalkRoute =
+        if (mode == TravelMode.CYCLE) copy(durationSeconds = distanceMetres / mode.speed) else this
 
     companion object {
         /** Ends the turn list with exactly one arrival at the last point. */
@@ -101,7 +130,7 @@ class RouteException(val reason: Reason, message: String, cause: Throwable? = nu
     enum class Reason {
         NETWORK,
         NO_ROUTE,
-        /** Farther than the service routes on foot. */
+        /** Farther than the service routes. */
         TOO_FAR,
         /** The service asks to slow down (HTTP 429). */
         LIMIT_REACHED,
@@ -109,9 +138,9 @@ class RouteException(val reason: Reason, message: String, cause: Throwable? = nu
     }
 }
 
-/** Finds a walking route; [bearing] is the walker's heading in degrees, when known. */
-fun interface Router {
-    suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute
+/** Finds a route; [bearing] is the walker's or rider's heading in degrees, when known. */
+interface Router {
+    suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): WalkRoute
 }
 
 /**
@@ -124,11 +153,11 @@ fun interface Router {
 class FallbackRouter(private val routers: () -> List<Router>) : Router {
     constructor(vararg routers: Router) : this({ routers.toList() })
 
-    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
+    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         val errors = ArrayList<RouteException>()
         for (router in routers()) {
             try {
-                return router.route(from, to, bearing)
+                return router.route(from, to, bearing, mode)
             } catch (e: RouteException) {
                 if (e.reason == RouteException.Reason.TOO_FAR) throw e
                 errors.add(e)

@@ -4,6 +4,7 @@ import io.github.jsnjack.wristnav.Fixtures.GRID
 import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
@@ -61,7 +62,7 @@ class ProtocolTest {
         assertArrayEquals(byteArrayOf(0, 0, 0, 0, 0, 0, 0, 200.toByte(), 0, 200.toByte(), 0, 200.toByte()), bytes)
         assertEquals(listOf(listOf(1, 2, "Lindenstraat"), listOf(2, 8, "")), message["turns"])
         assertEquals("Café De Haven, a very long name ", message["dest"])
-        assertEquals(listOf(30, 10, 50, 0), message["cfg"])
+        assertEquals(listOf(30, 10, 50, 0, 0), message["cfg"])
     }
 
     @Test
@@ -92,5 +93,12 @@ class ProtocolTest {
         assertNull(Protocol.parse(mapOf("t" to "dance")))
         assertNull(Protocol.parse(mapOf("t" to "reroute", "id" to 1, "lat" to 52.0)))
         assertNull(Protocol.parse(mapOf("t" to "reroute", "id" to 1, "lat" to 200.0, "lon" to 4.0)))
+    }
+
+    @Test
+    fun aRideGetsItsOwnAlertAndOffRouteTime() {
+        val values = SettingsValues()
+        assertEquals(listOf(30, 10, 50, 1, 0), values.session(TravelMode.WALK).watch.toList())
+        assertEquals(listOf(30, 5, 120, 1, 1), values.session(TravelMode.CYCLE).watch.toList())
     }
 }

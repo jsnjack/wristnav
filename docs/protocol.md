@@ -41,7 +41,9 @@ the doubles exactly, so the phone always sends the same values.
   always the arrival at the last point. Names are cut to 32 characters.
 - `dest`: the destination name, cut to 32 characters.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
-  reroute 1/0]` from the phone's settings.
+  reroute 1/0, mode]` from the phone's settings, with the off-route seconds and
+  first alert of the route's mode. Mode is 0 on foot and 1 by bike; it came in
+  0.5, and a watch app reads a four-value `cfg` from an older phone as a walk.
 - `data`: base64 of up to 2,400 bytes of the street set. The watch keeps the
   chunks of the newest `sid` and switches to the set once all `of` chunks are
   in, in any order. Each chunk decodes on its own.

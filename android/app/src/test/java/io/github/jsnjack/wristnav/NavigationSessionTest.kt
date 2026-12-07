@@ -11,6 +11,7 @@ import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.WatchChannel
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetKind
 import io.github.jsnjack.wristnav.streets.StreetSource
@@ -52,10 +53,12 @@ class NavigationSessionTest {
     private class FakeRouter(vararg answers: Any) : Router {
         val results = ArrayDeque<Any>(answers.toList())
         val calls = ArrayList<Triple<LatLon, LatLon, Int?>>()
+        val modes = ArrayList<TravelMode>()
         var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
+        override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
             calls.add(Triple(from, to, bearing))
+            modes.add(mode)
             gate?.await()
             return when (val next = results.removeFirst()) {
                 is RouteException -> throw next
@@ -149,6 +152,21 @@ class NavigationSessionTest {
         h.watch.sent.clear()
         h.session.onWatchMessage(WatchMessage.Hello(routeId, -1))
         assertEquals(listOf("streets"), h.watch.types())
+    }
+
+    @Test
+    fun aRideKeepsItsModeForReroutesAndTellsTheWatch() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute(north = 180.0, east = 190.0)), scope = scope)
+        assertTrue(h.session.plan(start, place, TravelMode.CYCLE))
+        h.session.streetsJob?.join()
+        assertEquals(TravelMode.CYCLE, h.state.mode)
+        val route = h.state.route!!
+        assertEquals(route.distanceMetres / (25 / 3.6), route.durationSeconds, 1e-9)
+        h.session.send()
+        assertEquals(listOf(30, 10, 50, 1, 1), h.watch.sent.first { it["t"] == "route" }["cfg"])
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 85))
+        assertEquals(listOf(TravelMode.CYCLE, TravelMode.CYCLE), h.router.modes)
+        assertEquals(TravelMode.CYCLE, h.state.mode)
     }
 
     @Test

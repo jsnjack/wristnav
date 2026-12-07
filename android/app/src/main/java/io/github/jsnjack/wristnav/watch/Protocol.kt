@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav.watch
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.geo.Simplify
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.WalkRoute
 import java.util.Base64
@@ -15,8 +16,11 @@ data class WatchConfig(
     val offRouteSeconds: Int = 10,
     val alertMetres: Int = 50,
     val autoReroute: Boolean = true,
+    /** The fifth value, 0 on foot and 1 by bike; a watch app before 0.5 reads only the first four. */
+    val mode: TravelMode = TravelMode.WALK,
 ) {
-    fun toList(): List<Int> = listOf(offRouteMetres, offRouteSeconds, alertMetres, if (autoReroute) 1 else 0)
+    fun toList(): List<Int> =
+        listOf(offRouteMetres, offRouteSeconds, alertMetres, if (autoReroute) 1 else 0, if (mode == TravelMode.CYCLE) 1 else 0)
 }
 
 /** Messages from the watch app (docs/protocol.md). */

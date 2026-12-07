@@ -84,12 +84,6 @@ fun SettingsScreen(
                 Choice(stringResource(R.string.off_route_distance), listOf(20, 30, 50), values.offRouteMetres, "m") { v ->
                     onChange { it.copy(offRouteMetres = v) }
                 }
-                Choice(stringResource(R.string.off_route_time), listOf(5, 10, 20), values.offRouteSeconds, "s") { v ->
-                    onChange { it.copy(offRouteSeconds = v) }
-                }
-                Choice(stringResource(R.string.turn_alert), listOf(30, 50, 100), values.alertMetres, "m") { v ->
-                    onChange { it.copy(alertMetres = v) }
-                }
                 Choice(stringResource(R.string.street_radius), listOf(100, 150, 250), values.streetRadius, "m") { v ->
                     onChange { it.copy(streetRadius = v) }
                 }
@@ -98,6 +92,27 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            Section(stringResource(R.string.section_walk)) {
+                Choice(stringResource(R.string.off_route_time), listOf(5, 10, 20), values.offRouteSeconds, "s") { v ->
+                    onChange { it.copy(offRouteSeconds = v) }
+                }
+                Choice(stringResource(R.string.turn_alert), listOf(30, 50, 100), values.alertMetres, "m") { v ->
+                    onChange { it.copy(alertMetres = v) }
+                }
+            }
+            Section(stringResource(R.string.section_ride)) {
+                Text(
+                    stringResource(R.string.ride_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Choice(stringResource(R.string.off_route_time), listOf(3, 5, 10), values.rideOffRouteSeconds, "s") { v ->
+                    onChange { it.copy(rideOffRouteSeconds = v) }
+                }
+                Choice(stringResource(R.string.turn_alert), listOf(80, 120, 200), values.rideAlertMetres, "m") { v ->
+                    onChange { it.copy(rideAlertMetres = v) }
+                }
             }
             Section(stringResource(R.string.section_routes)) {
                 Text(

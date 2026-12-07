@@ -12,10 +12,12 @@ import io.github.jsnjack.wristnav.route.OsrmRouter
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.Valhalla
 import io.github.jsnjack.wristnav.route.ValhallaRouter
+import io.github.jsnjack.wristnav.route.WalkRoute
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -65,6 +67,34 @@ class RouteTest {
         assertTrue(url, url.startsWith("https://brouter.de/brouter?lonlats=4.892600,52.373100%7C4.900300,52.379100&profile=hiking-mountain&"))
         assertTrue(url, url.endsWith("&direction=270"))
         assertTrue(!BRouter.url(from, to, null).contains("direction"))
+    }
+
+    @Test
+    fun aRideAsksEveryServerForItsBikeProfile() {
+        val brouter = BRouter.url(from, to, null, TravelMode.CYCLE)
+        assertTrue(brouter, brouter.contains("&profile=trekking&"))
+        val valhalla = URLDecoder.decode(Valhalla.url(from, to, null, TravelMode.CYCLE).substringAfter("json="), "UTF-8")
+        assertTrue(valhalla, valhalla.contains(""""costing":"bicycle","costing_options":{"bicycle":{"bicycle_type":"City","cycling_speed":25}}"""))
+        assertTrue(URLDecoder.decode(Valhalla.url(from, to, null), "UTF-8").contains(""""costing":"pedestrian""""))
+        val osrm = Osrm.url(from, to, null, TravelMode.CYCLE)
+        assertTrue(osrm, osrm.startsWith("https://routing.openstreetmap.de/routed-bike/route/v1/bike/4.892600,52.373100;"))
+        assertTrue(Osrm.url(from, to, null).startsWith("https://routing.openstreetmap.de/routed-foot/"))
+    }
+
+    @Test
+    fun aRideIsTimedAtACityBikesSpeedAndAWalkKeepsTheServersTime() {
+        val route = Fixtures.lRoute()
+        assertEquals(route, route.timedFor(TravelMode.WALK))
+        assertEquals(route.distanceMetres / (25 / 3.6), route.timedFor(TravelMode.CYCLE).durationSeconds, 1e-9)
+    }
+
+    @Test
+    fun fallbackRouterPassesTheModeOn() = runBlocking {
+        val modes = ArrayList<TravelMode>()
+        val router = FallbackRouter(failing(RouteException.Reason.SERVICE_DOWN), answering { modes.add(it); Fixtures.lRoute() })
+        router.route(from, to, null, TravelMode.CYCLE)
+        router.route(from, to, null)
+        assertEquals(listOf(TravelMode.CYCLE, TravelMode.WALK), modes)
     }
 
     @Test
@@ -206,7 +236,7 @@ class RouteTest {
         val router = FallbackRouter(
             failing(RouteException.Reason.SERVICE_DOWN),
             failing(RouteException.Reason.NO_ROUTE),
-            Router { _, _, _ -> good },
+            answering { good },
         )
         assertEquals(good, router.route(from, to, null))
     }
@@ -214,7 +244,7 @@ class RouteTest {
     @Test
     fun fallbackRouterReadsTheOrderForEveryRoute() = runBlocking {
         val asked = ArrayList<String>()
-        fun named(name: String) = Router { _, _, _ -> asked.add(name); Fixtures.lRoute() }
+        fun named(name: String) = answering { asked.add(name); Fixtures.lRoute() }
         var order = listOf(named("a"), named("b"))
         val router = FallbackRouter { order }
         router.route(from, to, null)
@@ -248,12 +278,16 @@ class RouteTest {
         // No server makes a walk shorter, so "too far" asks no other.
         var askedNext = false
         assertReason(RouteException.Reason.TOO_FAR) {
-            FallbackRouter(failing(RouteException.Reason.TOO_FAR), Router { _, _, _ -> askedNext = true; Fixtures.lRoute() }).route(from, to, null)
+            FallbackRouter(failing(RouteException.Reason.TOO_FAR), answering { askedNext = true; Fixtures.lRoute() }).route(from, to, null)
         }
         assertTrue(!askedNext)
     }
 
-    private fun failing(reason: RouteException.Reason) = Router { _, _, _ -> throw RouteException(reason, reason.name) }
+    private fun failing(reason: RouteException.Reason) = answering { throw RouteException(reason, reason.name) }
+
+    private fun answering(answer: suspend (TravelMode) -> WalkRoute) = object : Router {
+        override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode) = answer(mode)
+    }
 
     private fun assertReason(reason: RouteException.Reason, block: suspend () -> Unit) {
         try {

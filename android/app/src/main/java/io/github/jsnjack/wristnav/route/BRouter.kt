@@ -16,18 +16,18 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * Walking routes from the public BRouter server (brouter.de), run by
- * BRouter's author and used by wahoo-share (docs/routing.md). Free and
- * without a key.
+ * Walking and cycling routes from the public BRouter server (brouter.de),
+ * run by BRouter's author and used by wahoo-share (docs/routing.md). Free
+ * and without a key.
  */
 class BRouterRouter(private val http: Http) : Router {
-    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?): WalkRoute {
+    override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         // BRouter has no limit of its own and takes seconds for a long route.
         if (Geometry.metres(from, to) > BRouter.MAX_METRES) {
             throw RouteException(RouteException.Reason.TOO_FAR, "BRouter: more than 100 km away")
         }
         val response = try {
-            http.get(BRouter.url(from, to, bearing))
+            http.get(BRouter.url(from, to, bearing, mode))
         } catch (e: IOException) {
             throw RouteException(RouteException.Reason.NETWORK, "BRouter unreachable", e)
         }
@@ -43,6 +43,9 @@ object BRouter {
     /** BRouter's walking profile; "hiking-beta" gives no turn instructions. */
     const val PROFILE = "hiking-mountain"
 
+    /** Its touring-bike profile: cycleways and quiet streets, paved or good tracks; right for a city bike. */
+    const val BIKE_PROFILE = "trekking"
+
     /** The same limit as Valhalla's: farther places fail without a request. */
     const val MAX_METRES = 100_000.0
 
@@ -52,12 +55,13 @@ object BRouter {
     /** Its answers to a place with no path near it, or no path between the two. */
     private val NO_ROUTE = listOf("not mapped", "no track found", "island", "datafile")
 
-    fun url(from: LatLon, to: LatLon, bearing: Int?): String {
+    fun url(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): String {
         // %7C is "|", which BRouter puts between positions.
         val positions = String.format(Locale.ROOT, "%.6f,%.6f%%7C%.6f,%.6f", from.lon, from.lat, to.lon, to.lat)
         // "direction" is a preference for the start; "heading" would force it.
         val direction = if (bearing != null) "&direction=${Math.floorMod(bearing, 360)}" else ""
-        return "$BASE?lonlats=$positions&profile=$PROFILE&alternativeidx=0&format=geojson&timode=2$direction"
+        val profile = if (mode == TravelMode.CYCLE) BIKE_PROFILE else PROFILE
+        return "$BASE?lonlats=$positions&profile=$profile&alternativeidx=0&format=geojson&timode=2$direction"
     }
 
     /** The failure a 4xx answer describes in its plain-text message. */

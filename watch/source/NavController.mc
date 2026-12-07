@@ -19,12 +19,16 @@ class NavController {
     const MIN_HEADING_SPEED = 0.8f;
     //! Map scales in pixels per metre; DOWN moves left, UP moves right.
     const ZOOMS = [0.35f, 0.5f, 0.75f, 1.1f, 1.6f] as Array<Float>;
+    //! A walker sees about 250 m ahead; a rider about 370 m, which is 50 s at 25 km/h.
     const DEFAULT_ZOOM = 2;
+    const DEFAULT_RIDE_ZOOM = 1;
 
     const KEY_ROUTE = "route";
     const KEY_STREETS = "streets";
     const KEY_STREET_CHUNK = "streets.";
+    //! Walking and riding keep their own zoom.
     const KEY_ZOOM = "zoom";
+    const KEY_RIDE_ZOOM = "zoom.ride";
 
     public var guidance as Guidance = new Guidance();
     public var track as Track = new Track();
@@ -38,6 +42,9 @@ class NavController {
     public var heading as Float = 0.0f;
     public var rerouting as Boolean = false;
     public var autoReroute as Boolean = true;
+    //! The route is for a bike (the fifth "cfg" value): earlier alerts, its
+    //! own zoom, speed instead of pace, and a ride recording.
+    public var riding as Boolean = false;
     public var zoomIndex as Number = DEFAULT_ZOOM;
     public var toast as String? = null;
     //! Set by the demo build, which has no phone.
@@ -59,10 +66,7 @@ class NavController {
 
     //! Starts GPS and the phone link, and restores the last route.
     function start() as Void {
-        var zoom = Application.Storage.getValue(KEY_ZOOM);
-        if (zoom instanceof Number && zoom >= 0 && zoom < ZOOMS.size()) {
-            zoomIndex = zoom;
-        }
+        loadZoom();
         restore();
         _link = new PhoneLink(method(:onMessage));
         Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
@@ -97,8 +101,24 @@ class NavController {
             return false;
         }
         zoomIndex = next;
-        Application.Storage.setValue(KEY_ZOOM, zoomIndex);
+        Application.Storage.setValue(riding ? KEY_RIDE_ZOOM : KEY_ZOOM, zoomIndex);
         return true;
+    }
+
+    //! Reads the zoom kept for walking or riding.
+    private function loadZoom() as Void {
+        var zoom = Application.Storage.getValue(riding ? KEY_RIDE_ZOOM : KEY_ZOOM);
+        if (zoom instanceof Number && zoom >= 0 && zoom < ZOOMS.size()) {
+            zoomIndex = zoom;
+        } else {
+            zoomIndex = riding ? DEFAULT_RIDE_ZOOM : DEFAULT_ZOOM;
+        }
+    }
+
+    //! "walk" or "ride": the recording, or the route when nothing records yet.
+    function activityWord() as String {
+        var ride = recorder.hasSession() ? recorder.isRide() : riding;
+        return ride ? "ride" : "walk";
     }
 
     function isPhoneConnected() as Boolean {
@@ -127,10 +147,11 @@ class NavController {
         _arrivalDismissed = true;
     }
 
-    //! Saves the recorded walk, from the menu or the arrival page.
-    function saveWalk() as Void {
+    //! Saves the recorded walk or ride, from the menu or the arrival page.
+    function saveRecording() as Void {
+        var word = activityWord();
         recorder.save();
-        showToast("Walk saved");
+        showToast(Format.capital(word) + " saved");
     }
 
     //! Says hello whenever the phone connects, so it can resend a route the
@@ -148,7 +169,7 @@ class NavController {
 
     //! Starts, pauses or resumes recording, from the START button.
     function toggleRecording() as Void {
-        showToast(recorder.toggle() ? "Recording" : "Paused");
+        showToast(recorder.toggle(riding) ? "Recording" : "Paused");
         Buzz.short();
     }
 
@@ -253,6 +274,13 @@ class NavController {
             guidance.offRouteSeconds = config[1] as Number;
             guidance.alertMetres = (config[2] as Number).toFloat();
             autoReroute = (config[3] as Number) != 0;
+            // A phone before 0.5 sends four values, always for a walk.
+            var ride = config.size() >= 5 && (config[4] as Number) == 1;
+            if (ride != riding) {
+                riding = ride;
+                loadZoom();
+            }
+            guidance.setRiding(ride);
         }
         var wasOff = guidance.isOffRoute || rerouting;
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
