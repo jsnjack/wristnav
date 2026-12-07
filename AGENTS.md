@@ -176,6 +176,7 @@ and the APK to the install page (`make publish-apk` retries that step).
 
 | Read this | Before working on |
 |-----------|-------------------|
+| [docs/setup.md](docs/setup.md) | setting up a new machine, or a build or simulator that fails before any code runs |
 | [docs/protocol.md](docs/protocol.md) | any message between phone and watch, ids, chunking, the grid |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session and screen on the phone |
 | [docs/routing.md](docs/routing.md) | BRouter, Valhalla and OSRM, their order, turn mapping, snapping, errors |

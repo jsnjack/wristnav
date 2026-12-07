@@ -158,11 +158,13 @@ make phone-screenshots  # the phone screens, rendered on the JVM -> bin/phone-sh
 make logs           # the phone app's log (tag Wristnav)
 ```
 
-Prerequisites (the Makefile prints the install command when one is missing):
+Prerequisites (the Makefile prints the install command when one is missing).
+To set up a new machine step by step, including the files to copy from an
+existing one, follow [docs/setup.md](docs/setup.md).
 
-- **Connect IQ SDK 8.4.0** with the fr255 device, installed with Garmin's SDK
-  Manager into `~/.Garmin/ConnectIQ`. Another SDK can be chosen with
-  `make SDK=…`.
+- **Connect IQ SDK 8.4.0** in `~/.Garmin/ConnectIQ/Sdks`, and the fr255
+  device files in `~/.Garmin/ConnectIQ/Devices`. The simulator accepts only
+  8.4.0, so the Makefile builds with it; `make SDK=…` chooses another.
 - **A Connect IQ developer key** to sign the watch app. `CIQ_KEY` defaults to
   the watchface repository's key, `~/workspace/watchface/developer_key`. To make
   one:
@@ -225,6 +227,7 @@ commit.
 | File | About |
 |------|-------|
 | [AGENTS.md](AGENTS.md) | the layout, commands and rules for working on the code |
+| [docs/setup.md](docs/setup.md) | setting up a new machine: SDK, device files, keys, simulator, Android |
 | [docs/protocol.md](docs/protocol.md) | the messages between phone and watch |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens, the session on the phone |
 | [docs/routing.md](docs/routing.md) | BRouter, Valhalla, OSRM, their order, errors and fallback |
