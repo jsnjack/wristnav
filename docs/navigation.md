@@ -51,6 +51,11 @@ the walker left it.
 The track keeps a point every 8 m and at most 400 points, dropping every other
 point when full. The GPS heading is used above 0.8 m/s; slower, the last
 heading is kept. When the GPS gives no heading, it comes from the last movement.
+A GPS course wanders by a few degrees from fix to fix, so on the route (within
+15 m) the map faces along the matched segment while the course is within 30°
+of it, and turns only where the route turns. Elsewhere, or when the course
+differs more (a wrong way, a U-turn), each fix turns the map half way to the
+course (`NavController.steerHeading`).
 
 ## Screens and buttons
 
@@ -103,7 +108,8 @@ as it can (`NavController.updatePosition`, `MapView`):
 
 - A fix redraws the screen only when the map would move 1.5 px or turn 2°,
   or the guidance changed (the next turn, off route, "Turn back", arrival,
-  rerouting), or a toast is showing. At 0.75 px per metre a walker's map
+  rerouting), or a toast is showing. On the route the map faces along it, so
+  GPS course noise does not turn it; at 0.75 px per metre a walker's map
   redraws about every other second, and standing at a traffic light costs
   no drawing. The data page and the arrival page redraw on every fix, since
   their timers run.

@@ -21,6 +21,14 @@ class NavController {
     const FIRST_HELLO_MS = 1000;
     //! GPS heading is noisy at a standstill; below this speed the last one is kept.
     const MIN_HEADING_SPEED = 0.8f;
+    //! On the route, the map faces along the matched segment while the GPS
+    //! course is within SNAP_RADIANS (30°) of it and the walker within
+    //! SNAP_METRES of the route: it turns only where the route turns.
+    //! Otherwise each fix moves the heading HEADING_SMOOTHING of the way to
+    //! the GPS course (docs/navigation.md, "Battery").
+    const SNAP_METRES = 15.0f;
+    const SNAP_RADIANS = 0.524f;
+    const HEADING_SMOOTHING = 0.5f;
     //! Besides GPS, drawing the map is most of the app's work, so a fix redraws
     //! it only when the view moved this many pixels or turned this far (2°),
     //! or the screen says something new (docs/navigation.md, "Battery").
@@ -62,6 +70,7 @@ class NavController {
     public var y as Float = 0.0f;
     //! Direction of travel in radians clockwise from north.
     public var heading as Float = 0.0f;
+    private var _hasHeading as Boolean = false;
     public var rerouting as Boolean = false;
     public var autoReroute as Boolean = true;
     //! The route is for a bike (the fifth "cfg" value): earlier alerts, its
@@ -307,12 +316,12 @@ class NavController {
         y = local[1];
         hasFix = true;
         gpsReady = true;
-        if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
-            heading = headingRadians;
-        }
         _lastFixTime = time;
         track.add(x, y);
         var event = guidance.update(x, y, time);
+        if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
+            steerHeading(headingRadians);
+        }
         handle(event, time);
         var asked = requestRerouteIfDue(time);
         if (!asked && event == GuidanceEvent.NONE && !changedOnScreen()) {
@@ -324,6 +333,44 @@ class NavController {
         _drawnState = guidanceState();
         WatchUi.requestUpdate();
         return true;
+    }
+
+    //! Turns the map for a GPS course. Raw courses wander by a few degrees
+    //! from fix to fix, and every 2° redraws the whole screen.
+    private function steerHeading(course as Float) as Void {
+        var route = guidance.route;
+        if (route != null && !guidance.isOffRoute && guidance.offset <= SNAP_METRES) {
+            var i = guidance.segment;
+            var dx = route.xs[i + 1] - route.xs[i];
+            var dy = route.ys[i + 1] - route.ys[i];
+            if (dx != 0.0f || dy != 0.0f) {
+                var along = Math.atan2(dx, dy).toFloat();
+                if (angleBetween(course, along).abs() <= SNAP_RADIANS) {
+                    heading = along;
+                    _hasHeading = true;
+                    return;
+                }
+            }
+        }
+        heading = _hasHeading ? heading + HEADING_SMOOTHING * angleBetween(heading, course) : course;
+        if (heading > Math.PI) {
+            heading -= 2.0f * Math.PI;
+        } else if (heading < -Math.PI) {
+            heading += 2.0f * Math.PI;
+        }
+        _hasHeading = true;
+    }
+
+    //! The turn from direction a to direction b, in radians from -π to π.
+    static function angleBetween(a as Float, b as Float) as Float {
+        var d = b - a;
+        while (d > Math.PI) {
+            d -= 2.0f * Math.PI;
+        }
+        while (d < -Math.PI) {
+            d += 2.0f * Math.PI;
+        }
+        return d;
     }
 
     //! True when the screen would differ from the last redraw after a fix:

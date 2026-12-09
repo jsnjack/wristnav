@@ -1,5 +1,6 @@
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.System;
 import Toybox.Test;
 
@@ -226,14 +227,47 @@ function controllerRedrawsOnlyWhenTheScreenChanges(logger as Logger) as Boolean 
         Test.assertEqual(drawn, fixes[i][2] as Boolean);
     }
     var here = grid.toDegrees(0.0f, 13.0f);
-    // Turning 1 degree does not redraw; 5 degrees does.
-    Test.assert(!c.updatePosition(here[0], here[1], 0.017f, 1.4f, 20));
-    Test.assert(c.updatePosition(here[0], here[1], 0.087f, 1.4f, 21));
+    // On the route a GPS course 5° off it leaves the map facing along it;
+    // 40° off turns the map half way, which redraws.
+    Test.assert(!c.updatePosition(here[0], here[1], 0.087f, 1.4f, 20));
+    Test.assert(c.updatePosition(here[0], here[1], 0.7f, 1.4f, 21));
     // The data page's timer runs, so it redraws on every fix.
     c.showData = true;
-    Test.assert(c.updatePosition(here[0], here[1], 0.087f, 1.4f, 22));
+    Test.assert(c.updatePosition(here[0], here[1], 0.7f, 1.4f, 22));
     c.stopNavigation(false);
     return true;
+}
+
+//! GPS courses wander by a few degrees from fix to fix. On the route the map
+//! faces along it and turns only where the route turns; off it, the map
+//! follows the course half way on each fix.
+(:test)
+function controllerKeepsTheMapSteadyOnTheRoute(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]], [[1, TurnCode.RIGHT, ""], [2, TurnCode.ARRIVE, ""]]));
+    var grid = c.projection as Geo.Projection;
+    var noise = [0.1f, -0.15f, 0.05f, -0.2f] as Array<Float>;
+    for (var i = 0; i < noise.size(); i++) {
+        var p = grid.toDegrees(1.0f, 20.0f + 2 * i);
+        c.updatePosition(p[0], p[1], noise[i], 1.4f, i);
+        Test.assertEqual(c.heading, 0.0f);
+    }
+    // Round the corner: the map faces east along the second segment.
+    var p = grid.toDegrees(50.0f, 201.0f);
+    c.updatePosition(p[0], p[1], 1.4f, 1.4f, 10);
+    Test.assert(Fixtures.near(c.heading, Math.PI / 2, 0.001f));
+    // 60 m off the route: half way from east to the course of north-east.
+    p = grid.toDegrees(60.0f, 260.0f);
+    c.updatePosition(p[0], p[1], 0.785f, 1.4f, 11);
+    Test.assert(Fixtures.near(c.heading, (Math.PI / 2 + 0.785f) / 2, 0.001f));
+    // Across north: from 10° west of north to 10° east comes out at north.
+    c.heading = -0.175f;
+    c.updatePosition(p[0], p[1], 0.175f, 1.4f, 12);
+    Test.assert(Fixtures.near(c.heading, 0.0f, 0.001f));
+    c.heading = 3.0f;
+    c.updatePosition(p[0], p[1], -3.0f, 1.4f, 13);
+    return Fixtures.near(c.heading.abs(), Math.PI, 0.01f);
 }
 
 (:test)
