@@ -20,6 +20,7 @@ import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.Valhalla
 import io.github.jsnjack.wristnav.route.ValhallaRouter
 import io.github.jsnjack.wristnav.route.WalkRoute
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -332,6 +333,18 @@ class RouteTest {
             answering { good },
         )
         assertEquals(good, router.route(from, to, null))
+    }
+
+    @Test
+    fun fallbackRouterSkipsAServerThatHangs() = runBlocking {
+        val good = Fixtures.lRoute(provider = Provider.OSRM)
+        val hanging = answering { delay(60_000); Fixtures.lRoute() }
+        val started = System.nanoTime()
+        assertEquals(good, FallbackRouter(limitMs = 100) { listOf(hanging, answering { good }) }.route(from, to, null))
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000)
+        // The last server has nothing to fall back to, so it may take longer.
+        val slow = answering { delay(300); good }
+        assertEquals(good, FallbackRouter(limitMs = 100) { listOf(slow) }.route(from, to, null))
     }
 
     @Test

@@ -4,7 +4,12 @@ The phone asks three public routing servers for a walking or cycling route,
 one after another, in the order set in Settings → Route servers (`FallbackRouter` in
 `route/Route.kt`, `Provider.DEFAULT_ORDER`): by default BRouter, the server
 wahoo-share uses, then Valhalla, then OSRM. The next one answers when one
-fails for any reason. All three are free, need no account or key, and route
+fails for any reason, or has not answered within 8 s (`FallbackRouter.LIMIT_MS`):
+a server that hangs would otherwise hold a reroute for up to 30 s, the
+HTTP connect and read timeouts. The last server in the order has nothing to
+fall back to and gets those timeouts in full. A request given up this way is
+closed at once (`UrlConnectionHttp` disconnects when its coroutine is
+cancelled), so at most two requests for one route are open at a time. All three are free, need no account or key, and route
 on OpenStreetMap data, the same data the watch's streets come from, so the
 route line sits on the drawn streets.
 
@@ -171,10 +176,10 @@ Each router throws a `RouteException` with one reason:
 | NO_ROUTE | BRouter "not mapped", "no track found" or "island"; Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "No route to that place was found." |
 | TOO_FAR | more than 100 km in a straight line (BRouter); Valhalla 154 (more than 100 km) | "That place is too far for the watch (more than 30 km)." |
 | LIMIT_REACHED | HTTP 429 | "The routing servers are busy. Try again in a minute." |
-| SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse | "The routing servers are not answering. Try again in a minute." |
+| SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse, no answer within 8 s | "The routing servers are not answering. Try again in a minute." |
 
-A failed reroute shows "The last reroute failed; the watch asks again in 20
-seconds." and keeps the walk going.
+A failed reroute shows "The last reroute failed; the watch asks again within
+2 minutes." and keeps the walk going.
 
 TOO_FAR stops `FallbackRouter` at once, since no other server makes the walk
 shorter. When every server fails, it reports the first NO_ROUTE, because that

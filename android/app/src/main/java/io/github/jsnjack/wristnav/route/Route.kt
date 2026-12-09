@@ -1,6 +1,7 @@
 package io.github.jsnjack.wristnav.route
 
 import io.github.jsnjack.wristnav.geo.LatLon
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Turn codes shared with the watch (watch/source/Route.mc, docs/protocol.md). */
 enum class TurnCode(val code: Int) {
@@ -171,18 +172,24 @@ interface Router {
 /**
  * Tries the [routers] in order, read for each route so a new order in
  * Settings counts at once, and returns the first route found. An outage or a
- * busy server therefore still gives a route. "Too far" stops at once, since
- * no server makes the walk shorter. When all fail, the first "no route" wins,
- * because it is about the walk, not the service; otherwise the last error.
+ * busy server therefore still gives a route. A server that has not answered
+ * within [limitMs] counts as down, so one that hangs delays a reroute by
+ * 8 s instead of up to 30 s; the last has nothing to fall back to and gets
+ * the HTTP timeouts in full. "Too far" stops at once, since no server makes
+ * the walk shorter. When all fail, the first "no route" wins, because it is
+ * about the walk, not the service; otherwise the last error.
  */
-class FallbackRouter(private val routers: () -> List<Router>) : Router {
-    constructor(vararg routers: Router) : this({ routers.toList() })
+class FallbackRouter(private val limitMs: Long = LIMIT_MS, private val routers: () -> List<Router>) : Router {
+    constructor(vararg routers: Router) : this(LIMIT_MS, { routers.toList() })
 
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         val errors = ArrayList<RouteException>()
-        for (router in routers()) {
+        val list = routers()
+        for ((i, router) in list.withIndex()) {
             try {
-                return router.route(from, to, bearing, mode)
+                if (i == list.lastIndex) return router.route(from, to, bearing, mode)
+                return withTimeoutOrNull(limitMs) { router.route(from, to, bearing, mode) }
+                    ?: throw RouteException(RouteException.Reason.SERVICE_DOWN, "no answer within $limitMs ms")
             } catch (e: RouteException) {
                 if (e.reason == RouteException.Reason.TOO_FAR) throw e
                 errors.add(e)
@@ -191,6 +198,11 @@ class FallbackRouter(private val routers: () -> List<Router>) : Router {
         throw errors.firstOrNull { it.reason == RouteException.Reason.NO_ROUTE }
             ?: errors.lastOrNull()
             ?: RouteException(RouteException.Reason.SERVICE_DOWN, "no routing service")
+    }
+
+    companion object {
+        /** A server that takes longer than this counts as down, unless it is the last. */
+        const val LIMIT_MS = 8_000L
     }
 }
 

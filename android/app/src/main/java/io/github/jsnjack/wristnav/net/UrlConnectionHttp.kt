@@ -1,6 +1,10 @@
 package io.github.jsnjack.wristnav.net
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
@@ -9,7 +13,9 @@ import java.net.URL
 
 /**
  * [Http] over HttpURLConnection, on the IO dispatcher. Requests give up after
- * [connectTimeoutMs] to connect and [readTimeoutMs] without data.
+ * [connectTimeoutMs] to connect and [readTimeoutMs] without data, and at once
+ * when the calling coroutine is cancelled (such as by FallbackRouter's time
+ * limit).
  */
 class UrlConnectionHttp(
     private val userAgent: String,
@@ -37,9 +43,39 @@ class UrlConnectionHttp(
         followRedirects: Boolean,
         // Reads a successful body itself, for binary answers; the text body is then empty.
         readBody: ((InputStream) -> Unit)? = null,
-    ): HttpResponse = withContext(Dispatchers.IO) {
+    ): HttpResponse = coroutineScope {
         val connection = URL(url).openConnection() as? HttpURLConnection
             ?: throw IOException("not an HTTP URL")
+        // HttpURLConnection blocks its thread and does not notice a cancelled
+        // coroutine; closing the connection from another thread ends the call.
+        val canceller = launch(Dispatchers.IO) {
+            try {
+                awaitCancellation()
+            } finally {
+                connection.disconnect()
+            }
+        }
+        try {
+            exchange(connection, method, body, contentType, headers, followRedirects, readBody)
+        } catch (e: IOException) {
+            // The closed connection fails the call; a cancelled caller wants
+            // to hear that it was cancelled, not about the socket.
+            ensureActive()
+            throw e
+        } finally {
+            canceller.cancel()
+        }
+    }
+
+    private suspend fun exchange(
+        connection: HttpURLConnection,
+        method: String,
+        body: String?,
+        contentType: String?,
+        headers: Map<String, String>,
+        followRedirects: Boolean,
+        readBody: ((InputStream) -> Unit)?,
+    ): HttpResponse = withContext(Dispatchers.IO) {
         try {
             connection.requestMethod = method
             connection.connectTimeout = connectTimeoutMs
