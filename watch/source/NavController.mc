@@ -34,6 +34,14 @@ class NavController {
     //! or the screen says something new (docs/navigation.md, "Battery").
     const REDRAW_PIXELS = 1.5f;
     const REDRAW_RADIANS = 0.035f;
+    //! While the next turn lies beyond the top of the map (more than
+    //! TURN_OFF_MAP_PIXELS ahead of the walker), the map waits for a bigger
+    //! move: nothing near a turn is on screen to keep up with.
+    const FAR_REDRAW_PIXELS = 3.0f;
+    const TURN_OFF_MAP_PIXELS = 110.0f;
+    //! Standing still, GPS fixes wander a few metres; the map follows only a
+    //! move this big. The walker may lag this much when setting off.
+    const STILL_METRES = 4.0f;
     //! Map scales in pixels per metre; DOWN moves left, UP moves right.
     const ZOOMS = [0.35f, 0.5f, 0.75f, 1.1f, 1.6f] as Array<Float>;
     //! A walker sees about 250 m ahead; a rider about 370 m, which is 50 s at 25 km/h.
@@ -86,6 +94,9 @@ class NavController {
     private var _link as PhoneLink? = null;
     private var _phoneTimer as Timer.Timer? = null;
     private var _wasConnected as Boolean = false;
+    //! The phone link as the last check saw it, so a frame need not ask the
+    //! system; null before the first check.
+    private var _phoneConnected as Boolean? = null;
     private var _toastUntil as Number = 0;
     //! The time of the last fix, in the clock updatePosition was given.
     private var _lastFixTime as Number = 0;
@@ -178,7 +189,11 @@ class NavController {
 
     function isPhoneConnected() as Boolean {
         var forced = phoneOverride;
-        return forced != null ? forced : PhoneLink.isConnected();
+        if (forced != null) {
+            return forced;
+        }
+        var known = _phoneConnected;
+        return known != null ? known : PhoneLink.isConnected();
     }
 
     //! The toast text while it should be shown, else null.
@@ -242,6 +257,7 @@ class NavController {
     function checkPhone() as Void {
         clearExpiredToast(now());
         var connected = PhoneLink.isConnected();
+        _phoneConnected = connected;
         if (connected && !_wasConnected) {
             sendHello();
         }
@@ -324,7 +340,7 @@ class NavController {
         }
         handle(event, time);
         var asked = requestRerouteIfDue(time);
-        if (!asked && event == GuidanceEvent.NONE && !changedOnScreen()) {
+        if (!asked && event == GuidanceEvent.NONE && !changedOnScreen(speed)) {
             return false;
         }
         _drawnX = x;
@@ -376,7 +392,7 @@ class NavController {
     //! True when the screen would differ from the last redraw after a fix:
     //! the map moved or turned visibly, the guidance changed, or a page with
     //! a running timer or a toast is showing.
-    private function changedOnScreen() as Boolean {
+    private function changedOnScreen(speed as Float) as Boolean {
         if (showData || showsArrival() || (toast != null && now() <= _toastUntil) || guidanceState() != _drawnState) {
             return true;
         }
@@ -384,7 +400,18 @@ class NavController {
         if (turned > Math.PI) {
             turned = 2.0f * Math.PI - turned;
         }
-        return turned >= REDRAW_RADIANS || Geo.distance(_drawnX, _drawnY, x, y) * scale() >= REDRAW_PIXELS;
+        if (turned >= REDRAW_RADIANS) {
+            return true;
+        }
+        var moved = Geo.distance(_drawnX, _drawnY, x, y);
+        if (speed < MIN_HEADING_SPEED) {
+            return moved >= STILL_METRES;
+        }
+        var pixels = REDRAW_PIXELS;
+        if (!guidance.isOffRoute && guidance.distanceToNextTurn() * scale() > TURN_OFF_MAP_PIXELS) {
+            pixels = FAR_REDRAW_PIXELS;
+        }
+        return moved * scale() >= pixels;
     }
 
     //! The guidance facts the screens show that a small move does not change.
@@ -400,10 +427,14 @@ class NavController {
             System.println("phone: ignored a message without a type");
             return;
         }
+        if (type.equals("streets")) {
+            // A chunk changes nothing on screen; a complete set redraws once
+            // it is indexed (indexStreets).
+            addStreetChunk(message);
+            return;
+        }
         if (type.equals("route")) {
             applyRouteMessage(message, true);
-        } else if (type.equals("streets")) {
-            addStreetChunk(message);
         } else if (type.equals("locate")) {
             // "Reroute now" on the phone.
             showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");
@@ -412,6 +443,7 @@ class NavController {
             showToast("Navigation ended");
         } else {
             System.println("phone: ignored message type " + type);
+            return;
         }
         WatchUi.requestUpdate();
     }

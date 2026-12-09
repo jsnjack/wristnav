@@ -109,8 +109,10 @@ as it can (`NavController.updatePosition`, `MapView`):
 - A fix redraws the screen only when the map would move 1.5 px or turn 2°,
   or the guidance changed (the next turn, off route, "Turn back", arrival,
   rerouting), or a toast is showing. On the route the map faces along it, so
-  GPS course noise does not turn it; at 0.75 px per metre a walker's map
-  redraws about every other second, and standing at a traffic light costs
+  GPS course noise does not turn it. While the next turn lies beyond the top
+  of the map (110 px ahead), a move must reach 3 px; standing still (under
+  0.8 m/s), GPS wander must reach 4 m. At 0.75 px per metre a walker's map
+  redraws about every other second near a turn and every third far from one, and standing at a traffic light costs
   no drawing. The data page and the arrival page redraw on every fix, since
   their timers run.
 - Each drawing reads only what can be on the screen: the grid box around the
@@ -122,6 +124,9 @@ as it can (`NavController.updatePosition`, `MapView`):
   ([streets.md](streets.md)), because a call that runs too long closes the
   app.
 - The waiting page redraws once, when GPS becomes ready.
+- A street chunk from the phone redraws nothing; a complete set redraws once
+  it is indexed. A frame reads the phone link from the last 5-second check
+  instead of asking the system.
 
 The phone does no periodic work: it reads its position only when it plans,
 sends to the watch only when there is something new, and retries a failed

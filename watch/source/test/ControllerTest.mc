@@ -212,7 +212,8 @@ function controllerRedrawsOnlyWhenTheScreenChanges(logger as Logger) as Boolean 
     Test.assert(c.gpsReady);
     Test.assert(!c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 0.0f, 1));
 
-    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]],
+    // The turn 100 m ahead is on the map, so the finest threshold applies.
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 100], [200, 100]],
         [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.ARRIVE, ""]]));
     var grid = c.projection as Geo.Projection;
     // "Route received" would keep the screen redrawing until it goes.
@@ -234,6 +235,33 @@ function controllerRedrawsOnlyWhenTheScreenChanges(logger as Logger) as Boolean 
     // The data page's timer runs, so it redraws on every fix.
     c.showData = true;
     Test.assert(c.updatePosition(here[0], here[1], 0.7f, 1.4f, 22));
+    c.stopNavigation(false);
+    return true;
+}
+
+//! Standing still, the map ignores GPS wander under 4 m; walking towards a
+//! turn that is off the top of the map, it waits for a 3 px move.
+(:test)
+function controllerSkipsSmallRedraws(logger as Logger) as Boolean {
+    Application.Storage.deleteValue("zoom");
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 600], [200, 600]], [[1, TurnCode.RIGHT, ""], [2, TurnCode.ARRIVE, ""]]));
+    c.toast = null;
+    var grid = c.projection as Geo.Projection;
+    var p = grid.toDegrees(0.0f, 10.0f);
+    Test.assert(c.updatePosition(p[0], p[1], 0.0f, 1.4f, 0));
+    // At a standstill: 3 m of wander does not redraw, 5 m does.
+    p = grid.toDegrees(0.0f, 13.0f);
+    Test.assert(!c.updatePosition(p[0], p[1], 0.0f, 0.2f, 1));
+    p = grid.toDegrees(0.0f, 15.0f);
+    Test.assert(c.updatePosition(p[0], p[1], 0.0f, 0.2f, 2));
+    // Walking, with the turn 580 m ahead (435 px at 0.75 px per metre): 3 m
+    // (2.25 px) does not redraw, 2 m more (3.75 px from the last drawing) does.
+    p = grid.toDegrees(0.0f, 18.0f);
+    Test.assert(!c.updatePosition(p[0], p[1], 0.0f, 1.4f, 3));
+    p = grid.toDegrees(0.0f, 20.0f);
+    Test.assert(c.updatePosition(p[0], p[1], 0.0f, 1.4f, 4));
     c.stopNavigation(false);
     return true;
 }
