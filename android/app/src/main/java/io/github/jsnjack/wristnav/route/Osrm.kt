@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -87,7 +88,7 @@ object Osrm {
                     if (points.isEmpty()) points.add(geometry.first())
                     // Each step starts where the last one ended; the arrival repeats one point.
                     for (point in geometry.drop(1)) if (point != points.last()) points.add(point)
-                    turnFor(step)?.let { turns.add(Turn(index, it, step.name())) }
+                    turnFor(step)?.let { turns.add(Turn(index, it, nameFor(step))) }
                 }
             }
             if (points.size < 2) throw RouteException(RouteException.Reason.NO_ROUTE, "OSRM route has no line")
@@ -106,6 +107,7 @@ object Osrm {
     /**
      * The turn a step starts with, or null when the walker just carries on:
      * the departure, straight on, and bends where the street only changes name.
+     * A roundabout is always a turn, STRAIGHT when its modifier says so.
      */
     private fun turnFor(step: JsonObject): TurnCode? {
         val maneuver = step["maneuver"]?.jsonObject ?: return null
@@ -114,6 +116,7 @@ object Osrm {
         return when {
             type == "arrive" -> TurnCode.ARRIVE
             type == "depart" || type == "notification" -> null
+            type in ROUNDABOUTS -> code ?: TurnCode.STRAIGHT
             code == null || code == TurnCode.STRAIGHT -> null
             (type == "continue" || type == "new name") &&
                 (code == TurnCode.SLIGHT_LEFT || code == TurnCode.SLIGHT_RIGHT) -> null
@@ -121,5 +124,16 @@ object Osrm {
         }
     }
 
+    /** The street a step leads into; at a roundabout, the exit to take first. */
+    private fun nameFor(step: JsonObject): String {
+        val maneuver = step["maneuver"]?.jsonObject
+        val type = maneuver?.get("type")?.jsonPrimitive?.contentOrNull
+        if (type !in ROUNDABOUTS) return step.name()
+        return Turn.roundaboutName(maneuver?.get("exit")?.jsonPrimitive?.intOrNull ?: 0, step.name())
+    }
+
     private fun JsonObject.name(): String = this["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+    /** Step types that go round a roundabout; "exit" counts the exits from the way in. */
+    private val ROUNDABOUTS = setOf("roundabout", "rotary", "roundabout turn")
 }

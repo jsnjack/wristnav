@@ -133,3 +133,19 @@ function guidanceAlertsARiderSooner(logger as Logger) as Boolean {
     Test.assertEqual(g.turnNowMetres, 12.0f);
     return g.hasArrived;
 }
+
+//! A roundabout taken straight through comes from the phone as STRAIGHT
+//! ("Exit 2") and buzzes like any other turn (docs/routing.md).
+(:test)
+function guidanceAlertsAtAStraightRoundabout(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.route([[0, 0], [0, 200], [0, 400]],
+        [[1, TurnCode.STRAIGHT, "Exit 2"], [2, TurnCode.ARRIVE, ""]]));
+    Test.assertEqual(g.update(0.0f, 100.0f, 0), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(0.0f, 155.0f, 1), GuidanceEvent.TURN_SOON);
+    Test.assertEqual(g.update(0.0f, 190.0f, 2), GuidanceEvent.TURN_NOW);
+    Test.assertEqual((g.upcomingTurn() as Turn).name, "Exit 2");
+    // Straight on past the roundabout is on the route, not a missed turn.
+    Test.assertEqual(g.update(0.0f, 210.0f, 3), GuidanceEvent.NONE);
+    return !g.missedTurn && !g.isOffRoute;
+}

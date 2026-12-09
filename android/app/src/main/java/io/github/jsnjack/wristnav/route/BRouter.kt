@@ -111,17 +111,22 @@ object BRouter {
             val command = hint.getOrNull(1)?.jsonPrimitive?.intOrNull ?: continue
             val angle = hint.getOrNull(4)?.jsonPrimitive?.doubleOrNull ?: 0.0
             val code = turnFor(command, angle) ?: continue
-            val next = Hint(index[at], code, angle)
+            val roundabout = command == ROUNDABOUT || command == ROUNDABOUT_LEFT
+            val exit = hint.getOrNull(2)?.jsonPrimitive?.intOrNull ?: 0
+            val next = Hint(index[at], code, angle, if (roundabout) Turn.roundaboutName(exit, "") else null)
             val last = kept.lastOrNull()
             if (last != null && along[next.index] - along[last.index] < MERGE_METRES) {
                 kept.removeAt(kept.size - 1)
                 val sum = last.angle + next.angle
-                TurnCode.fromAngle(sum)?.let { kept.add(Hint(last.index, it, sum)) }
+                // A jog next to a roundabout is still the roundabout.
+                val roundaboutName = last.roundabout ?: next.roundabout
+                val merged = if (roundaboutName != null) TurnCode.atRoundabout(sum) else TurnCode.fromAngle(sum)
+                merged?.let { kept.add(Hint(last.index, it, sum, roundaboutName)) }
             } else {
                 kept.add(next)
             }
         }
-        val turns = kept.filter { it.index in 1 until points.size - 1 }.map { Turn(it.index, it.code, "") }
+        val turns = kept.filter { it.index in 1 until points.size - 1 }.map { Turn(it.index, it.code, it.roundabout.orEmpty()) }
         return WalkRoute(
             points = points,
             turns = WalkRoute.withArrival(points, turns),
@@ -144,7 +149,7 @@ object BRouter {
         9, 18 -> TurnCode.SLIGHT_RIGHT
         10, 11, 15 -> TurnCode.U_TURN
         // Roundabouts: the angle from the way in to the way out.
-        13, 14 -> TurnCode.fromAngle(angle)
+        ROUNDABOUT, ROUNDABOUT_LEFT -> TurnCode.atRoundabout(angle)
         // Continue, off route, beeline.
         else -> null
     }
@@ -153,7 +158,12 @@ object BRouter {
     private fun number(element: kotlinx.serialization.json.JsonElement?): Double? =
         element?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
 
-    private class Hint(val index: Int, val code: TurnCode, val angle: Double)
+    /** [roundabout] is the name of a roundabout turn ("Exit 2"), null for any other. */
+    private class Hint(val index: Int, val code: TurnCode, val angle: Double, val roundabout: String?)
+
+    /** BRouter's roundabout commands: RNDB, and RNLB where traffic keeps left. */
+    private const val ROUNDABOUT = 13
+    private const val ROUNDABOUT_LEFT = 14
 
     /** 5 km/h, for an answer without a total time. */
     private const val WALKING_SPEED = 5.0 / 3.6

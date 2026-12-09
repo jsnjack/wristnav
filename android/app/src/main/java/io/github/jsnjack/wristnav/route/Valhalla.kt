@@ -43,6 +43,10 @@ object Valhalla {
     private const val TOO_FAR = 154
     private val NO_ROUTE = setOf(170, 171, 442, 443)
 
+    /** Maneuver types for entering a roundabout (with `roundabout_exit_count`) and leaving it. */
+    private const val ROUNDABOUT_ENTER = 26
+    private const val ROUNDABOUT_EXIT = 27
+
     fun url(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): String {
         val heading = if (bearing != null) ""","heading":${Math.floorMod(bearing, 360)},"heading_tolerance":$HEADING_TOLERANCE""" else ""
         val costing = when (mode) {
@@ -98,9 +102,17 @@ object Valhalla {
                 }
                 val maneuvers = leg["maneuvers"]!!.jsonArray.map { it.jsonObject }
                 for ((i, maneuver) in maneuvers.withIndex()) {
-                    val code = turnFor(maneuver, maneuvers.getOrNull(i + 1)) ?: continue
+                    val next = maneuvers.getOrNull(i + 1)
+                    val code = turnFor(maneuver, next) ?: continue
                     val at = maneuver.int("begin_shape_index").coerceIn(0, shape.size - 1)
-                    turns.add(Turn(index[at], code, maneuver.streetName()))
+                    val name = if (maneuver.int("type") == ROUNDABOUT_ENTER) {
+                        // The way out names the street; the way in names the roundabout.
+                        val out = next?.takeIf { it.int("type") == ROUNDABOUT_EXIT }?.streetName().orEmpty()
+                        Turn.roundaboutName(maneuver.int("roundabout_exit_count"), out)
+                    } else {
+                        maneuver.streetName()
+                    }
+                    turns.add(Turn(index[at], code, name))
                 }
             }
             if (points.size < 2) throw RouteException(RouteException.Reason.NO_ROUTE, "Valhalla route has no line")
@@ -120,7 +132,8 @@ object Valhalla {
     /**
      * The turn a maneuver asks for, or null when the walker carries on: the
      * start, "continue", "keep straight", lifts and stairs. A roundabout is one
-     * turn, from the heading into it to the heading out of its exit.
+     * turn, from the heading into it to the heading out of its exit, and
+     * STRAIGHT when the two are in line.
      */
     private fun turnFor(maneuver: JsonObject, next: JsonObject?): TurnCode? = when (maneuver.int("type")) {
         4, 5, 6 -> TurnCode.ARRIVE
@@ -133,10 +146,10 @@ object Valhalla {
         16 -> TurnCode.SLIGHT_LEFT
         18, 20, 23, 37 -> TurnCode.SLIGHT_RIGHT
         19, 21, 24, 38 -> TurnCode.SLIGHT_LEFT
-        26 -> {
+        ROUNDABOUT_ENTER -> {
             val into = maneuver.double("bearing_before")
-            val out = next?.takeIf { it.int("type") == 27 }?.double("bearing_after")
-            if (into != null && out != null) TurnCode.fromAngle(out - into) else null
+            val out = next?.takeIf { it.int("type") == ROUNDABOUT_EXIT }?.double("bearing_after")
+            TurnCode.atRoundabout(if (into != null && out != null) out - into else null)
         }
         else -> null
     }

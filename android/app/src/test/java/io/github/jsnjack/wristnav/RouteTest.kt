@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav
 import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.Fixtures.osrmStep
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.geo.Polyline
 import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.route.BRouter
 import io.github.jsnjack.wristnav.route.BRouterRouter
@@ -216,6 +217,62 @@ class RouteTest {
             OsrmRouter(FakeHttp(HttpResponse(200, """{"code":"NoRoute","routes":[]}"""))).route(from, to, null)
         }
         assertReason(RouteException.Reason.LIMIT_REACHED) { OsrmRouter(FakeHttp(HttpResponse(429, ""))).route(from, to, null) }
+    }
+
+    /**
+     * A roundabout taken straight through is a decision point all the same,
+     * so every server's roundabout becomes a turn with its exit number. The
+     * answers follow each server's documented format; the fixtures from
+     * Amsterdam have no roundabout.
+     */
+    @Test
+    fun brouterRoundaboutsAlwaysAlertWithTheExit() {
+        val line = (0..6).joinToString(",") { "[4.9041,${52.3676 + it * 0.0005}]" }
+        fun parse(vararg hints: String) = BRouter.parse(
+            """{"features":[{"geometry":{"coordinates":[$line]},"properties":{"voicehints":[${hints.joinToString(",")}]}}]}""",
+        ).turns.dropLast(1)
+        assertEquals(listOf(Turn(2, TurnCode.STRAIGHT, "Exit 2")), parse("[2,13,2,100.0,8]"))
+        assertEquals(listOf(Turn(2, TurnCode.RIGHT, "Exit 1")), parse("[2,13,1,100.0,85]"))
+        // Where traffic keeps left (RNLB), and with no exit number.
+        assertEquals(listOf(Turn(3, TurnCode.SLIGHT_LEFT, "")), parse("[3,14,0,100.0,-40]"))
+        // A jog right next to it stays part of the roundabout, even when the two cancel out.
+        assertEquals(listOf(Turn(2, TurnCode.STRAIGHT, "Exit 3")), parse("[2,5,0,1.0,30]", "[2,13,3,100.0,-30]"))
+    }
+
+    @Test
+    fun valhallaRoundaboutsAlwaysAlertWithTheExitAndTheStreet() {
+        val shape = Polyline.encode((0..6).map { at(0.0, it * 50.0) }, 6).replace("\\", "\\\\")
+        fun parse(enter: String, exit: String) = Valhalla.parse(
+            """{"trip":{"summary":{"length":0.3,"time":200},"legs":[{"shape":"$shape","maneuvers":[
+              {"type":1,"begin_shape_index":0},
+              {"type":26,"begin_shape_index":2,"street_names":["Hoofddorpplein"],$enter},
+              {"type":27,"begin_shape_index":3,"street_names":["Haarlemmermeerstraat"],$exit},
+              {"type":4,"begin_shape_index":6}]}]}}""",
+        ).turns
+        assertEquals(
+            listOf(Turn(2, TurnCode.STRAIGHT, "Exit 2 · Haarlemmermeerstraat"), Turn(6, TurnCode.ARRIVE, "")),
+            parse(""""roundabout_exit_count":2,"bearing_before":0""", """"bearing_after":5"""),
+        )
+        assertEquals(
+            TurnCode.LEFT to "Exit 3 · Haarlemmermeerstraat",
+            parse(""""roundabout_exit_count":3,"bearing_before":0""", """"bearing_after":270""").first().let { it.code to it.name },
+        )
+    }
+
+    @Test
+    fun osrmRoundaboutsAlwaysAlertWithTheExit() {
+        val body = Fixtures.osrmResponse(
+            listOf(
+                osrmStep("depart", null, "Kade", listOf(at(0.0, 0.0), at(0.0, 100.0))),
+                osrmStep("roundabout", "straight", "Lindenstraat", listOf(at(0.0, 100.0), at(0.0, 200.0)), exit = 2),
+                osrmStep("rotary", "right", "", listOf(at(0.0, 200.0), at(100.0, 200.0)), exit = 4),
+                osrmStep("arrive", null, "", listOf(at(100.0, 200.0), at(100.0, 200.0))),
+            ),
+        )
+        assertEquals(
+            listOf(Turn(1, TurnCode.STRAIGHT, "Exit 2 · Lindenstraat"), Turn(2, TurnCode.RIGHT, "Exit 4"), Turn(3, TurnCode.ARRIVE, "")),
+            Osrm.parse(body).turns,
+        )
     }
 
     @Test

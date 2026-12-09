@@ -31,10 +31,11 @@ object Fixtures {
         )
     }
 
-    fun osrmStep(type: String, modifier: String?, name: String, points: List<LatLon>): String {
+    fun osrmStep(type: String, modifier: String?, name: String, points: List<LatLon>, exit: Int? = null): String {
         val mod = if (modifier != null) ""","modifier":"$modifier"""" else ""
+        val exitNumber = if (exit != null) ""","exit":$exit""" else ""
         val geometry = Polyline.encode(points, 6).replace("\\", "\\\\")
-        return """{"geometry":"$geometry","name":"$name","maneuver":{"type":"$type"$mod}}"""
+        return """{"geometry":"$geometry","name":"$name","maneuver":{"type":"$type"$mod$exitNumber}}"""
     }
 
     fun osrmResponse(steps: List<String>, distance: Double = 500.0, duration: Double = 360.0): String =

@@ -67,13 +67,21 @@ route point. Commands (`btools.router.VoiceHint`) map to turn codes:
 | 5, 6, 7 | right, slight right, sharp right | RIGHT, SLIGHT_RIGHT, SHARP_RIGHT |
 | 8, 17 / 9, 18 | keep or exit left / right | SLIGHT_LEFT / SLIGHT_RIGHT |
 | 10, 11, 15 | U-turns | U_TURN |
-| 13, 14 | roundabout | from the angle |
+| 13, 14 | roundabout (14 where traffic keeps left) | from the angle, STRAIGHT when the way out is in line with the way in |
 | 1, 12, 16 | continue, off route, beeline | none |
+
+A roundabout is always a decision point, so it is always a turn: one taken
+straight through is STRAIGHT rather than no turn (`TurnCode.atRoundabout`),
+and its name on the watch is the exit to take, "Exit 2", from the hint's exit
+number (`Turn.roundaboutName`). Valhalla's roundabouts are named the same way
+from `roundabout_exit_count`, followed by the street of the way out ("Exit 2 ·
+Overtoom"), and OSRM's from the step's `exit`.
 
 BRouter reports every bend at a junction, so a crossing that is offset by a
 few metres comes as "left, then right 4 m later". Turns closer than 10 m
 (`MERGE_METRES`) become one turn from their summed angles, or none when they
-cancel out; otherwise the watch would buzz twice for one crossing.
+cancel out (but a roundabout stays a turn); otherwise the watch would buzz
+twice for one crossing.
 
 BRouter has no street names, so the watch shows none with its routes. It also
 has no distance limit (Amsterdam to Paris took 12.8 s and 534 km), so the app
@@ -103,7 +111,7 @@ turn codes:
 | 12, 13 | U-turn | U_TURN |
 | 18, 20, 23, 37 | ramp, exit, keep or merge right | SLIGHT_RIGHT |
 | 19, 21, 24, 38 | ramp, exit, keep or merge left | SLIGHT_LEFT |
-| 26 | roundabout | from the heading into it to the heading out of its exit (27) |
+| 26 | roundabout | from the heading into it to the heading out of its exit (27), STRAIGHT when the two are in line |
 | 4, 5, 6 | destination | ARRIVE |
 | others | start, continue, keep straight, lift, stairs, ferry | none |
 
@@ -124,7 +132,10 @@ do not include the maneuver locations.
 
 A step becomes a turn on the watch unless it is the departure, a notification,
 straight on, or a slight bend on a `continue` or `new name` step (where the
-road just curves). The arrival is always the last turn. Modifiers map to turn
+road just curves). A `roundabout`, `rotary` or `roundabout turn` step is always
+a turn, STRAIGHT when its modifier says so. OSRM documents that a roundabout's
+modifier describes the way in, so its arrow may not show the way out; no
+fixture has checked this yet. The arrival is always the last turn. Modifiers map to turn
 codes with `TurnCode.fromModifier`.
 
 ### Snapping

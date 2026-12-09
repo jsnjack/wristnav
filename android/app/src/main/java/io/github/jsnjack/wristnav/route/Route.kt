@@ -43,11 +43,27 @@ enum class TurnCode(val code: Int) {
                 else -> U_TURN
             }
         }
+
+        /**
+         * The turn at a roundabout, from the way in to the way out ([degrees],
+         * null when unknown). A roundabout is always a decision point, so a
+         * way out in line with the way in is STRAIGHT rather than no turn.
+         */
+        fun atRoundabout(degrees: Double?): TurnCode = degrees?.let(::fromAngle) ?: STRAIGHT
     }
 }
 
 /** An instruction at route point [index], leading into the street [name]. */
-data class Turn(val index: Int, val code: TurnCode, val name: String)
+data class Turn(val index: Int, val code: TurnCode, val name: String) {
+    companion object {
+        /**
+         * The name a roundabout turn shows on the watch: the exit to take
+         * (counted from the way in; 0 when unknown), then the street.
+         */
+        fun roundaboutName(exit: Int, street: String): String =
+            listOfNotNull(if (exit > 0) "Exit $exit" else null, street.ifEmpty { null }).joinToString(" · ")
+    }
+}
 
 /** The free routing services (docs/routing.md); none needs a key. */
 enum class Provider {
