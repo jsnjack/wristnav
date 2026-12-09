@@ -4,6 +4,7 @@ import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.Point
 import io.github.jsnjack.wristnav.geo.Simplify
+import io.github.jsnjack.wristnav.route.TravelMode
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
@@ -33,58 +34,107 @@ object StreetEncoder {
         val size: Int get() = 2 + 4 * points.size
     }
 
-    fun encode(ways: List<Way>, grid: Grid, route: List<Point>, radius: Int): ByteArray =
-        toBytes(records(ways, grid, route, radius))
+    /** The records for the watch, and whether streets were left out or shortened to fit. */
+    data class StreetSet(val records: List<Record>, val trimmed: Boolean) {
+        fun toBytes(): ByteArray = toBytes(records)
+    }
 
-    fun records(ways: List<Way>, grid: Grid, route: List<Point>, radius: Int): List<Record> {
+    /**
+     * Within the corridor, how much farther from the route a street of each
+     * kind may be and still rank with a main street, when not everything
+     * fits. By bike, paths rank with minor streets, since cycleways are paths.
+     */
+    private const val MINOR_METRES = 20.0
+    private const val PATH_METRES = 40.0
+    private const val RIDE_PATH_METRES = 20.0
+
+    /** Streets this close to a turn rank as if on the route: they show the junction. */
+    private const val TURN_METRES = 50.0
+
+    fun encode(
+        ways: List<Way>,
+        grid: Grid,
+        route: List<Point>,
+        radius: Int,
+        turns: List<Point> = emptyList(),
+        mode: TravelMode = TravelMode.WALK,
+    ): StreetSet = pack(ways, grid, route, radius, turns, mode)
+
+    fun records(ways: List<Way>, grid: Grid, route: List<Point>, radius: Int, turns: List<Point> = emptyList()): List<Record> =
+        pack(ways, grid, route, radius, turns, TravelMode.WALK).records
+
+    private fun pack(ways: List<Way>, grid: Grid, route: List<Point>, radius: Int, turns: List<Point>, mode: TravelMode): StreetSet {
         val corridor = Simplify.indices(route, 10.0).map { route[it] }
-        val pieces = ways.flatMap { way -> clip(way.kind, densify(way.points.map(grid::toPoint)), corridor, radius + MARGIN) }
-        for (tolerance in TOLERANCES) {
-            val records = pieces.flatMap { (kind, points) -> pack(kind, points, tolerance) }
-            if (records.sumOf { it.size } <= MAX_BYTES) return drawOrder(records)
+        val measured = ways.map { way ->
+            val points = densify(way.points.map(grid::toPoint))
+            Measured(way.kind, points, points.map { Geometry.distanceToLine(it, corridor) })
         }
-        // Still too big for the watch: main streets first, then minor streets,
-        // then paths, each nearest the route first, until the set is full. A
-        // record that does not fit is skipped, so smaller ones still fill the
-        // rest; a long ride keeps the cycleways along its route.
-        val ranked = pieces.map { (kind, points) -> Ranked(kind, points, points.minOf { Geometry.distanceToLine(it, corridor) }) }
-            .sortedWith(compareBy({ it.kind.code }, { it.distance }))
+        val limit = radius + MARGIN
+        val pieces = measured.flatMap { it.clip(Double.NEGATIVE_INFINITY, limit) }
+        for (tolerance in TOLERANCES) {
+            val records = pieces.flatMap { pack(it.kind, it.points, tolerance) }
+            if (records.sumOf { it.size } <= MAX_BYTES) return StreetSet(drawOrder(records), trimmed = false)
+        }
+        // Still too big for the watch. Each street splits into the part near
+        // the route (half the radius) and the rest, and the parts that matter
+        // most go first until the set is full: nearest the route, main streets
+        // before minor ones before paths, and everything at a turn. So cross
+        // streets get shorter before whole streets go, and a long ride keeps
+        // its cycleways and every junction. A record that does not fit is
+        // skipped, so smaller ones still fill the rest.
+        val inner = radius / 2.0 + MARGIN
+        val parts = measured.flatMap { it.clip(Double.NEGATIVE_INFINITY, inner) + it.clip(inner, limit) }
+        val pathMetres = if (mode == TravelMode.CYCLE) RIDE_PATH_METRES else PATH_METRES
+        val ranked = parts.map { part ->
+            val atTurn = turns.any { turn -> part.points.any { Geometry.distance(it, turn) <= TURN_METRES } }
+            val near = if (atTurn) 0.0 else part.distance
+            part to near + when (part.kind) {
+                StreetKind.MAIN -> 0.0
+                StreetKind.MINOR -> MINOR_METRES
+                StreetKind.PATH -> pathMetres
+            }
+        }.sortedBy { it.second }
         val kept = ArrayList<Record>()
         var total = 0
-        for (piece in ranked) {
-            for (record in pack(piece.kind, piece.points, TOLERANCES.last())) {
+        for ((part, _) in ranked) {
+            for (record in pack(part.kind, part.points, TOLERANCES.last())) {
                 if (total + record.size > MAX_BYTES) continue
                 kept.add(record)
                 total += record.size
             }
         }
-        return drawOrder(kept)
+        return StreetSet(drawOrder(kept), trimmed = true)
     }
 
-    /** A piece of street and how close it comes to the route, in metres. */
-    private class Ranked(val kind: StreetKind, val points: List<Point>, val distance: Double)
+    /** A street's points, each with its distance from the route. */
+    private class Measured(val kind: StreetKind, val points: List<Point>, val distances: List<Double>) {
+        /**
+         * The runs of points whose distance is above [from] and at most [to],
+         * each with one point beyond at both ends so it meets its neighbours.
+         */
+        fun clip(from: Double, to: Double): List<Piece> {
+            val pieces = ArrayList<Piece>()
+            var i = 0
+            while (i < points.size) {
+                if (distances[i] <= from || distances[i] > to) {
+                    i++
+                    continue
+                }
+                val start = i
+                while (i < points.size && distances[i] > from && distances[i] <= to) i++
+                val first = maxOf(0, start - 1)
+                val last = minOf(points.size - 1, i)
+                if (last > first) pieces.add(Piece(kind, points.subList(first, last + 1), distances.subList(start, i).min()))
+            }
+            return pieces
+        }
+    }
+
+    /** A run of a street within the corridor, and how close it comes to the route. */
+    private class Piece(val kind: StreetKind, val points: List<Point>, val distance: Double)
 
     /** Paths first and main streets last, so the watch draws main streets on top. */
     private fun drawOrder(records: List<Record>) = records.sortedByDescending { it.kind.code }
-
-    /** The runs of a way that lie within [limit] of the corridor, each with one point beyond at both ends. */
-    private fun clip(kind: StreetKind, points: List<Point>, corridor: List<Point>, limit: Double): List<Pair<StreetKind, List<Point>>> {
-        val inside = points.map { Geometry.distanceToLine(it, corridor) <= limit }
-        val pieces = ArrayList<Pair<StreetKind, List<Point>>>()
-        var i = 0
-        while (i < points.size) {
-            if (!inside[i]) {
-                i++
-                continue
-            }
-            val start = i
-            while (i < points.size && inside[i]) i++
-            val from = maxOf(0, start - 1)
-            val to = minOf(points.size - 1, i)
-            if (to > from) pieces.add(kind to points.subList(from, to + 1))
-        }
-        return pieces
-    }
 
     private fun densify(points: List<Point>): List<Point> {
         val out = ArrayList<Point>(points.size)

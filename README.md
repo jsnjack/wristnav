@@ -123,7 +123,7 @@ shows a notification with **Stop** and **Reroute now**.
 Settings on the phone (the gear in the search bar) hold the order of the
 route servers (BRouter, Valhalla, OSRM), automatic rerouting (on), when you count as off route (30 m, for 10 s walking
 and 5 s cycling), the first turn alert (50 m walking, 120 m cycling), how
-far around the route streets are drawn (150 m), and whether the watch saves
+far around the route streets are drawn (150 m walking, 100 m cycling), and whether the watch saves
 battery with GPS alone (off: it adds other satellite systems where they help).
 
 ## Services

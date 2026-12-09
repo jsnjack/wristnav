@@ -100,9 +100,6 @@ fun SettingsScreen(
                 Choice(stringResource(R.string.off_route_distance), listOf(20, 30, 50), values.offRouteMetres, "m") { v ->
                     onChange { it.copy(offRouteMetres = v) }
                 }
-                Choice(stringResource(R.string.street_radius), listOf(100, 150, 250), values.streetRadius, "m") { v ->
-                    onChange { it.copy(streetRadius = v) }
-                }
                 Text(
                     stringResource(R.string.settings_apply),
                     style = MaterialTheme.typography.bodySmall,
@@ -116,6 +113,9 @@ fun SettingsScreen(
                 Choice(stringResource(R.string.turn_alert), listOf(30, 50, 100), values.alertMetres, "m") { v ->
                     onChange { it.copy(alertMetres = v) }
                 }
+                Choice(stringResource(R.string.street_radius), listOf(100, 150, 250), values.streetRadius, "m") { v ->
+                    onChange { it.copy(streetRadius = v) }
+                }
             }
             Section(stringResource(R.string.section_ride)) {
                 Text(
@@ -128,6 +128,9 @@ fun SettingsScreen(
                 }
                 Choice(stringResource(R.string.turn_alert), listOf(80, 120, 200), values.rideAlertMetres, "m") { v ->
                     onChange { it.copy(rideAlertMetres = v) }
+                }
+                Choice(stringResource(R.string.street_radius), listOf(100, 150, 250), values.rideStreetRadius, "m") { v ->
+                    onChange { it.copy(rideStreetRadius = v) }
                 }
             }
             Section(stringResource(R.string.section_routes)) {

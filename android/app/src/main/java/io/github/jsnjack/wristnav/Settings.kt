@@ -21,6 +21,11 @@ data class SettingsValues(
     val rideAlertMetres: Int = 120,
     val rideOffRouteSeconds: Int = 5,
     val streetRadius: Int = 150,
+    /**
+     * A ride covers more ground for the same 32 KB of streets, and a rider
+     * needs the streets at the route more than those a block away.
+     */
+    val rideStreetRadius: Int = 100,
     /** The routing services, in the order they are tried. */
     val routeOrder: List<Provider> = Provider.DEFAULT_ORDER,
     /** Walk or cycle, chosen on the main screen, for the next route. */
@@ -38,7 +43,7 @@ data class SettingsValues(
             mode = mode,
             gpsOnly = gpsOnly,
         )
-        return SessionConfig(watch, streetRadius)
+        return SessionConfig(watch, if (ride) rideStreetRadius else streetRadius)
     }
 }
 
@@ -65,6 +70,7 @@ class Settings(context: Context) {
             putInt(RIDE_OFF_ROUTE_SECONDS, next.rideOffRouteSeconds)
             putString(TRAVEL_MODE, next.travelMode.name)
             putInt(STREET_RADIUS, next.streetRadius)
+            putInt(RIDE_STREET_RADIUS, next.rideStreetRadius)
             putString(ROUTE_ORDER, Provider.formatOrder(next.routeOrder))
             putBoolean(GPS_ONLY, next.gpsOnly)
         }
@@ -87,6 +93,7 @@ class Settings(context: Context) {
         rideOffRouteSeconds = prefs.getInt(RIDE_OFF_ROUTE_SECONDS, 5),
         travelMode = TravelMode.parse(prefs.getString(TRAVEL_MODE, null)),
         streetRadius = prefs.getInt(STREET_RADIUS, 150),
+        rideStreetRadius = prefs.getInt(RIDE_STREET_RADIUS, 100),
         routeOrder = Provider.parseOrder(prefs.getString(ROUTE_ORDER, null)),
         gpsOnly = prefs.getBoolean(GPS_ONLY, false),
     )
@@ -100,6 +107,7 @@ class Settings(context: Context) {
         const val RIDE_OFF_ROUTE_SECONDS = "ride_off_route_seconds"
         const val TRAVEL_MODE = "travel_mode"
         const val STREET_RADIUS = "street_radius"
+        const val RIDE_STREET_RADIUS = "ride_street_radius"
         const val ROUTE_ORDER = "route_order"
         const val GPS_ONLY = "gps_only"
         const val NEXT_ID = "next_id"

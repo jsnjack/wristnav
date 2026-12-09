@@ -68,18 +68,26 @@ real tile around Dam Square, cut down to its transportation layer.
 
 1. Densify each way to a point every 25 m, so a long straight street that
    crosses the corridor without a node inside it is still found.
-2. Clip to the corridor: the street radius plus 40 m around the route
+2. Clip to the corridor: the street radius (Settings: 150 m walking, 100 m
+   cycling, since a ride covers more ground for the same 32 KB and a rider
+   needs the streets at the route most) plus 40 m around the route
    (simplified at 10 m for speed). Each
    piece keeps one point beyond each end, so streets run off the screen
    instead of stopping short.
 3. Simplify with Douglas–Peucker, 2 m tolerance.
 4. Split pieces over 255 points (one count byte per record).
 5. If the set is over 32,000 bytes, simplify again at 4 m, then 8 m. If it is
-   still too big, fill the set with main streets, then minor streets, then
-   paths, each nearest the route first; a record that does not fit is
-   skipped and smaller ones still fill the rest. A long ride used to lose all
-   its paths, cycleways included (a 9.9 km ride kept 14.5 KB); now it keeps
-   the ones along its route.
+   still too big, it is trimmed (`StreetSet.trimmed`): each street splits
+   into the part within half the radius and the rest, and the parts fill the
+   set in order of distance from the route, a minor street counting 20 m
+   farther than a main one and a path 40 m (20 m by bike, since cycleways
+   are paths). Any part within 50 m of a turn counts as on the route, so
+   every junction keeps its streets. Cross streets thus get shorter before
+   whole streets go. A record that does not fit is skipped and smaller ones
+   still fill the rest. In a test city of nine copies of the Dam tile, a
+   13 km ride at 250 m used to keep no paths at all and fewer streets at its
+   turns than at 100 m; now it keeps about 11 KB of paths and the same
+   junctions (`StreetsTest.aDenseCityKeepsPathsAndJunctionsAtAnyRadius`).
 
 The watch keeps the set in `Application.Storage`. Indexed, a 32 KB set takes
 about 200 KB of the FR255's memory (see below), which leaves room for the

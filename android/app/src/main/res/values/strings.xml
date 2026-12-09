@@ -80,7 +80,7 @@
     <string name="turn_alert">First turn alert</string>
     <string name="section_walk">When walking</string>
     <string name="section_ride">When cycling</string>
-    <string name="ride_help">A bike covers ground five times faster than a walker, so it gets its own alert and a shorter wait.</string>
+    <string name="ride_help">A bike covers ground five times faster than a walker, so it gets its own alert, a shorter wait and streets closer to the route.</string>
     <string name="street_radius">Streets around the route</string>
     <string name="settings_apply">Changes reach the watch with the next route.</string>
 

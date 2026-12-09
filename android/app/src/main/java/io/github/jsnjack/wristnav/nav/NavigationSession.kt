@@ -8,6 +8,7 @@ import io.github.jsnjack.wristnav.geo.Simplify
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.streets.StreetSource
@@ -225,7 +226,8 @@ class NavigationSession(
                     val ways = streetSource.fetch(route.points, radius)
                     withContext(Dispatchers.Default) {
                         val cover = route.points.map(currentGrid::toPoint)
-                        cover to StreetEncoder.encode(ways, currentGrid, cover, radius)
+                        val turns = route.turns.filter { it.code != TurnCode.ARRIVE }.map { cover[it.index] }
+                        cover to StreetEncoder.encode(ways, currentGrid, cover, radius, turns, mode).toBytes()
                     }
                 } catch (e: StreetsException) {
                     null

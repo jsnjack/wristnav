@@ -2,9 +2,13 @@ package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.Fixtures.GRID
 import io.github.jsnjack.wristnav.Fixtures.at
+import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.Point
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.streets.StreetKind
+import io.github.jsnjack.wristnav.streets.Tile
+import io.github.jsnjack.wristnav.streets.VectorTile
 import io.github.jsnjack.wristnav.streets.Way
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,6 +85,62 @@ class StreetsTest {
         val paths = records.filter { it.kind == StreetKind.PATH }.map { record -> record.points.minOf { it.first } }
         assertEquals(near.size, paths.count { it < 60 })
         assertTrue(paths.count { it > 60 } in 1 until far.size)
+    }
+
+    /**
+     * Nine copies of the real streets around Dam Square, side by side, make a
+     * dense city 4.6 km wide; a 13 km ride snakes through it in four legs.
+     * Far over budget at any radius, the set still keeps paths (cycleways
+     * among them) and the streets at each turn and along the whole route.
+     * Before streets were ranked, a 250 m radius dropped every path and kept
+     * fewer streets at the turns than a 100 m one.
+     */
+    @Test
+    fun aDenseCityKeepsPathsAndJunctionsAtAnyRadius() {
+        val dam = VectorTile.streets(javaClass.getResource("/tiles/openfreemap-dam-14-8414-5384.pbf")!!.readBytes(), Tile(8414, 5384))
+        val points = dam.flatMap { way -> way.points.map(GRID::toPoint) }
+        val (left, bottom) = points.minOf { it.x } to points.minOf { it.y }
+        val (width, height) = points.maxOf { it.x } - left to points.maxOf { it.y } - bottom
+        val city = (0 until 9).flatMap { copy ->
+            dam.map { way ->
+                Way(way.kind, way.points.map { GRID.toPoint(it) }.map { GRID.toLatLon(Point(it.x + copy % 3 * width, it.y + copy / 3 * height)) })
+            }
+        }
+        val corners = (0 until 4).flatMap { leg ->
+            val y = bottom + 300 + leg * 1000.0
+            val ends = listOf(left + 200, left + 3 * width - 200)
+            (if (leg % 2 == 0) ends else ends.reversed()).map { Point(it, y) }
+        }
+        val ride = corners.zipWithNext().flatMap { (a, b) ->
+            val n = (Geometry.distance(a, b) / 20).toInt()
+            (0 until n).map { Point(a.x + (b.x - a.x) * it / n, a.y + (b.y - a.y) * it / n) }
+        } + corners.last()
+        val turns = corners.subList(1, corners.size - 1)
+
+        fun near(record: StreetEncoder.Record, p: Point, metres: Double) =
+            Geometry.distanceToLine(p, record.points.map { Point(it.first.toDouble(), it.second.toDouble()) }) < metres
+        fun encode(radius: Int, mode: TravelMode) = StreetEncoder.encode(city, GRID, ride, radius, turns, mode)
+        fun StreetEncoder.StreetSet.pathBytes() = records.filter { it.kind == StreetKind.PATH }.sumOf { it.size }
+        fun StreetEncoder.StreetSet.atTurns() = turns.map { turn -> records.count { near(it, turn, 30.0) } }
+        fun StreetEncoder.StreetSet.bare() = ride.filterIndexed { i, _ -> i % 10 == 0 }.count { p -> records.none { near(it, p, 20.0) } }
+
+        val narrow = encode(100, TravelMode.CYCLE)
+        val wide = encode(250, TravelMode.CYCLE)
+        for (set in listOf(narrow, wide)) {
+            assertTrue(set.trimmed)
+            assertTrue(set.records.sumOf { it.size } in StreetEncoder.MAX_BYTES - 500..StreetEncoder.MAX_BYTES)
+            assertTrue("${set.pathBytes()}", set.pathBytes() > StreetEncoder.MAX_BYTES / 4)
+        }
+        assertTrue("${wide.atTurns()} ${narrow.atTurns()}", wide.atTurns().zip(narrow.atTurns()).all { (w, n) -> w >= n })
+        assertTrue("${wide.bare()} ${narrow.bare()}", wide.bare() <= narrow.bare())
+        // By bike paths rank with minor streets, so more of them stay.
+        assertTrue(wide.pathBytes() > encode(250, TravelMode.WALK).pathBytes())
+    }
+
+    @Test
+    fun aSetThatFitsIsNotTrimmed() {
+        val ways = listOf(Way(StreetKind.MINOR, listOf(at(-50.0, 100.0), at(50.0, 100.0))))
+        assertTrue(!StreetEncoder.encode(ways, GRID, route, 150).trimmed)
     }
 
     @Test
