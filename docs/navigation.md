@@ -153,7 +153,7 @@ satellite systems (`NavController.enableGps`): by default SatIQ, with which
 the watch adds Galileo, GLONASS, BeiDou and the second band (L5) only where
 the sky is hard to read, such as between tall buildings, and otherwise stays
 on one band. Fewer false off-route alarms and reroutes in a city centre are
-worth the extra power there. The phone's "Save battery: GPS only" setting (the sixth `cfg`
+worth the extra power there. The phone's "GPS only" setting (the sixth `cfg`
 value) asks for GPS alone, Connect IQ's default and the cheapest. A watch
 without SatIQ, such as the FR255, uses all systems on both bands (L1 and
 L5), or on L1 where it has one band; one that cannot choose gets the

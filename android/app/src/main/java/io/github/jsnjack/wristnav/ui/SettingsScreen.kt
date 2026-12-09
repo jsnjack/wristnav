@@ -124,11 +124,6 @@ fun SettingsScreen(
                 }
             }
             Section(stringResource(R.string.section_ride)) {
-                Text(
-                    stringResource(R.string.ride_help),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Choice(stringResource(R.string.off_route_time), listOf(3, 5, 10), values.rideOffRouteSeconds, "s") { v ->
                     onChange { it.copy(rideOffRouteSeconds = v) }
                 }

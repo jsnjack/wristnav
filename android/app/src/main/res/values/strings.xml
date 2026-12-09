@@ -9,24 +9,24 @@
     <string name="version">Phone app %1$s</string>
     <string name="watch_version">Watch app %1$s</string>
     <string name="watch_version_old">Watch app before 0.6</string>
-    <string name="watch_version_unknown">Watch app: not seen yet. Open Wristnav on the watch.</string>
+    <string name="watch_version_unknown">Watch app: not seen yet</string>
 
     <string name="your_watch">Your watch</string>
     <string name="watch_starting">Looking for your watch…</string>
     <string name="watch_no_garmin_connect">Install Garmin Connect and pair your watch with it.</string>
-    <string name="watch_update_garmin_connect">Update Garmin Connect to talk to your watch.</string>
-    <string name="watch_sdk_error">Garmin Connect is not answering. Open it once, then come back.</string>
+    <string name="watch_update_garmin_connect">Update Garmin Connect.</string>
+    <string name="watch_sdk_error">Garmin Connect is not answering. Open it, then come back.</string>
     <string name="watch_none">No watch is paired in Garmin Connect.</string>
     <string name="watch_disconnected">%1$s is not connected</string>
     <string name="watch_connected">%1$s is connected</string>
-    <string name="watch_app_mismatch">The watch app is %1$s and this app %2$s. Copy wristnav.prg from the %2$s release to the watch, or it may fail.</string>
-    <string name="watch_app_older">The watch app is older than this app (%1$s). Copy wristnav.prg from the %1$s release to the watch, or it may fail.</string>
+    <string name="watch_app_mismatch">Watch app %1$s, phone app %2$s: update the watch app.</string>
+    <string name="watch_app_older">The watch app is older than %1$s: update it.</string>
 
     <string name="search_hint">Search a place or address</string>
     <string name="searching">Searching…</string>
     <string name="finding_place">Finding the place…</string>
     <string name="start_title">Where are you going?</string>
-    <string name="share_tip">Search above, tap the map, or share a place from Google Maps to Wristnav.</string>
+    <string name="share_tip">Search, tap the map, or share a place from Google Maps.</string>
     <string name="planning">Finding a route…</string>
     <string name="mode_walk">Walk</string>
     <string name="mode_cycle">Cycle</string>
@@ -43,18 +43,17 @@
         <item quantity="one">reroute</item>
         <item quantity="other">reroutes</item>
     </plurals>
-    <string name="streets_loading">Downloading the streets for the watch…</string>
-    <string name="streets_ready">Streets ready for the watch</string>
-    <string name="streets_trimmed">Streets ready; some far from the route are left out to fit the watch</string>
+    <string name="streets_loading">Loading streets…</string>
+    <string name="streets_ready">Streets ready</string>
+    <string name="streets_trimmed">Streets ready, trimmed to fit the watch</string>
     <string name="route_from">Route from %1$s</string>
-    <string name="delivery_sending">Sending the route to the watch…</string>
+    <string name="delivery_sending">Sending to the watch…</string>
     <string name="delivery_route">On the watch: route ✓</string>
     <string name="delivery_route_streets">On the watch: route ✓ · streets %1$d/%2$d</string>
-    <string name="streets_failed">Streets not available yet; trying again. The watch shows the route meanwhile.</string>
+    <string name="streets_failed">Streets failed; retrying.</string>
     <string name="send_to_watch">Send to watch</string>
 
     <string name="on_watch_label">ON YOUR WATCH</string>
-    <string name="on_watch_text">Open Wristnav on the watch if it asks. Nothing is recorded unless you press START on the watch. Keep the phone with you for automatic rerouting.</string>
     <string name="action_reroute_now">Reroute now</string>
     <string name="action_stop">Stop</string>
     <string name="stop_navigation">Stop</string>
@@ -65,37 +64,36 @@
     <string name="arrived_title">You have arrived</string>
 
     <string name="problem_not_found">Nothing found with that name.</string>
-    <string name="problem_no_location">Your position is unknown. Allow location and turn it on, then try again.</string>
-    <string name="problem_search_failed">Place search is not answering. Check the internet connection and try again.</string>
-    <string name="problem_suggestions_down">Suggestions are not working right now. Press Search to look it up.</string>
-    <string name="problem_link_failed">That link could not be opened. Check the internet connection and try again.</string>
+    <string name="problem_no_location">Location is off or not allowed.</string>
+    <string name="problem_search_failed">Search is not answering. Try again.</string>
+    <string name="problem_suggestions_down">No suggestions right now. Press Search.</string>
+    <string name="problem_link_failed">Could not open that link.</string>
     <string name="problem_no_network">No internet connection.</string>
-    <string name="problem_no_route">No route to that place was found.</string>
-    <string name="problem_limit">The routing servers are busy. Try again in a minute.</string>
-    <string name="problem_service_down">The routing servers are not answering. Try again in a minute.</string>
-    <string name="problem_too_far">That place is too far for the watch (more than 30 km).</string>
-    <string name="problem_reroute_failed">The last reroute failed; the watch asks again within 2 minutes.</string>
+    <string name="problem_no_route">No route found.</string>
+    <string name="problem_limit">Routing servers are busy. Try again in a minute.</string>
+    <string name="problem_service_down">Routing servers are not answering. Try again in a minute.</string>
+    <string name="problem_too_far">Too far: the limit is 30 km.</string>
+    <string name="problem_reroute_failed">Reroute failed; the watch will ask again.</string>
 
     <string name="section_watch">On the watch</string>
     <string name="auto_reroute">Automatic reroute</string>
-    <string name="auto_reroute_help">A new route when you leave this one; needs the phone nearby.</string>
-    <string name="gps_only">Save battery: GPS only</string>
-    <string name="gps_only_help">Off, the watch adds other satellite systems and the second band where they help (SatIQ), for fewer false off-route alarms among tall buildings.</string>
-    <string name="off_route_distance">Off route when farther from it than</string>
+    <string name="auto_reroute_help">When you leave the route</string>
+    <string name="gps_only">GPS only</string>
+    <string name="gps_only_help">Less battery, less accuracy</string>
+    <string name="off_route_distance">Off route beyond</string>
     <string name="off_route_time">Off route after</string>
     <string name="turn_alert">First turn alert</string>
     <string name="section_walk">When walking</string>
     <string name="section_ride">When cycling</string>
-    <string name="ride_help">A bike covers ground five times faster than a walker, so it gets its own alert, a shorter wait and streets closer to the route.</string>
     <string name="street_radius">Streets around the route</string>
     <string name="watch_colours">Watch colours</string>
     <string name="colours_auto">Auto</string>
     <string name="colours_dark">Dark</string>
     <string name="colours_light">Light</string>
-    <string name="settings_apply">Changes reach the watch with the next route.</string>
+    <string name="settings_apply">Applies from the next route.</string>
 
     <string name="section_routes">Route servers</string>
-    <string name="routes_help">Wristnav asks the first; when it fails, the next one answers.</string>
+    <string name="routes_help">Tried in this order.</string>
     <string name="route_brouter">BRouter</string>
     <string name="route_brouter_text">brouter.de, hiking and trekking-bike profiles</string>
     <string name="route_valhalla">Valhalla</string>
@@ -109,12 +107,12 @@
     <string name="service_routes">Routes</string>
     <string name="service_routes_text">BRouter, Valhalla and OSRM, in the order above</string>
     <string name="service_search">Search</string>
-    <string name="service_search_text">Photon by komoot, with Android\'s own search as fallback</string>
+    <string name="service_search_text">Photon; Nominatim when it is down</string>
     <string name="service_map">Map</string>
     <string name="service_map_text">OpenFreeMap, drawn with MapLibre</string>
     <string name="service_streets">Streets for the watch</string>
     <string name="service_streets_text">OpenFreeMap, the same tiles as the map</string>
-    <string name="services_note">Map data © OpenStreetMap contributors. The start, the destination and your position at a reroute go to the routing servers; searches go to Photon with your position rounded to about 1 km.</string>
+    <string name="services_note">Map data © OpenStreetMap contributors</string>
 
     <string name="channel_navigation">Navigation</string>
     <string name="notification_title">Navigating to %1$s</string>
@@ -123,5 +121,5 @@
         <item quantity="one">Rerouted %1$d× · new route %2$s</item>
         <item quantity="other">Rerouted %1$d× · new route %2$s</item>
     </plurals>
-    <string name="notification_problem">Rerouting failed; the watch asks again shortly.</string>
+    <string name="notification_problem">Reroute failed; the watch will ask again.</string>
 </resources>

@@ -488,7 +488,6 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onStop: () -> Unit) {
             if (nav.reroutes > 0) Stat(nav.reroutes.toString(), pluralStringResource(R.plurals.stat_reroutes, nav.reroutes))
         }
     }
-    Text(stringResource(R.string.on_watch_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     StreetsLine(nav.streets, nav.mode, nav.streetsTrimmed)
     DeliveryLine(nav.delivery)
     nav.problem?.let { ProblemCard(problemText(it)) }

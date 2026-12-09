@@ -184,13 +184,13 @@ Each router throws a `RouteException` with one reason:
 | Reason | Cause | The app says |
 |--------|-------|--------------|
 | NETWORK | no connection, timeout | "No internet connection." |
-| NO_ROUTE | BRouter "not mapped", "no track found" or "island"; Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "No route to that place was found." |
-| TOO_FAR | more than 100 km in a straight line (BRouter); Valhalla 154 (more than 100 km) | "That place is too far for the watch (more than 30 km)." |
-| LIMIT_REACHED | HTTP 429 | "The routing servers are busy. Try again in a minute." |
-| SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse, no answer within 8 s | "The routing servers are not answering. Try again in a minute." |
+| NO_ROUTE | BRouter "not mapped", "no track found" or "island"; Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "No route found." |
+| TOO_FAR | more than 100 km in a straight line (BRouter); Valhalla 154 (more than 100 km) | "Too far: the limit is 30 km." |
+| LIMIT_REACHED | HTTP 429 | "Routing servers are busy. Try again in a minute." |
+| SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse, no answer within 8 s | "Routing servers are not answering. Try again in a minute." |
 
-A failed reroute shows "The last reroute failed; the watch asks again within
-2 minutes." and keeps the walk going.
+A failed reroute shows "Reroute failed; the watch will ask again." and keeps
+the walk going; the watch asks again within 2 minutes.
 
 TOO_FAR stops `FallbackRouter` at once, since no other server makes the walk
 shorter. When every server fails, it reports the first NO_ROUTE, because that
