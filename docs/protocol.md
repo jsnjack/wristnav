@@ -38,7 +38,13 @@ the doubles exactly, so the phone always sends the same values.
   simplifies the route to at most 800 points (Douglas–Peucker, from 1.5 m up),
   always keeping the turn points.
 - `turns`: a list of `[point index, turn code, street name]`. The last entry is
-  always the arrival at the last point. Names are cut to 32 characters.
+  always the arrival at the last point. Names are cut to 32 characters. A turn
+  at a roundabout adds two numbers, `[…, exit, clockwise]`: the exit to take,
+  counted from the way in (0 when the router gives none), and 1 where traffic
+  goes round clockwise (it keeps left), else 0. Its name already starts with
+  the exit ("Exit 2 · Overtoom"), so a watch app before 0.9, which reads only
+  the first three, still shows it. The two numbers came in 0.9; the watch draws
+  a ring for them.
 - `dest`: the destination name, cut to 32 characters.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
   reroute 1/0, mode]` from the phone's settings, with the off-route seconds and

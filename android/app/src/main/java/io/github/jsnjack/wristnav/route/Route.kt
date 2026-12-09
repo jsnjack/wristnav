@@ -53,8 +53,17 @@ enum class TurnCode(val code: Int) {
     }
 }
 
-/** An instruction at route point [index], leading into the street [name]. */
-data class Turn(val index: Int, val code: TurnCode, val name: String) {
+/**
+ * A roundabout turn: the [exit] to take, counted from the way in (0 when
+ * unknown), and whether traffic goes round [clockwise], as where it keeps left.
+ */
+data class Roundabout(val exit: Int, val clockwise: Boolean = false)
+
+/**
+ * An instruction at route point [index], leading into the street [name];
+ * [roundabout] is set for a turn at a roundabout, which the watch draws as one.
+ */
+data class Turn(val index: Int, val code: TurnCode, val name: String, val roundabout: Roundabout? = null) {
     companion object {
         /**
          * The name a roundabout turn shows on the watch: the exit to take

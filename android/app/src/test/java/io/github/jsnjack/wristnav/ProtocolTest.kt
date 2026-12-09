@@ -4,6 +4,7 @@ import io.github.jsnjack.wristnav.Fixtures.GRID
 import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.Roundabout
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
@@ -64,6 +65,20 @@ class ProtocolTest {
         assertEquals(listOf(listOf(1, 2, "Lindenstraat"), listOf(2, 8, "")), message["turns"])
         assertEquals("Café De Haven, a very long name ", message["dest"])
         assertEquals(listOf(30, 10, 50, 0, 0), message["cfg"])
+    }
+
+    /** A roundabout turn adds its exit and 1 when traffic goes round clockwise; others stay three long. */
+    @Test
+    fun roundaboutTurnsCarryTheirExitAndDirection() {
+        val points = listOf(at(0.0, 0.0), at(0.0, 100.0), at(0.0, 200.0), at(100.0, 200.0))
+        val turns = listOf(
+            Turn(1, TurnCode.STRAIGHT, "Exit 2", Roundabout(2)),
+            Turn(2, TurnCode.LEFT, "Exit 1 · Kade", Roundabout(1, clockwise = true)),
+            Turn(3, TurnCode.ARRIVE, ""),
+        )
+        val route = Protocol.watchRoute(WalkRoute(points, turns, 300.0, 200.0, Provider.BROUTER), GRID)
+        val message = Protocol.routeMessage(1, 1, GRID, route, "Kade", WatchConfig(30, 10, 50, false))
+        assertEquals(listOf(listOf(1, 0, "Exit 2", 2, 0), listOf(2, 6, "Exit 1 · Kade", 1, 1), listOf(3, 8, "")), message["turns"])
     }
 
     @Test

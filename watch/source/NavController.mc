@@ -537,7 +537,8 @@ class NavController {
         for (var i = 0; i < turns.size(); i++) {
             var turn = turns[i];
             if (!(turn instanceof Array) || turn.size() < 3 || !(turn[0] instanceof Number)
-                    || !(turn[1] instanceof Number) || !(turn[2] instanceof String)) {
+                    || !(turn[1] instanceof Number) || !(turn[2] instanceof String)
+                    || (turn.size() >= 5 && (!(turn[3] instanceof Number) || !(turn[4] instanceof Number)))) {
                 return false;
             }
         }

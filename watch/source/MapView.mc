@@ -461,7 +461,7 @@ class MapView extends WatchUi.View {
         var font = Graphics.FONT_MEDIUM;
         var groupWidth = 34 + 8 + dc.getTextWidthInPixels(distance, font);
         var left = CX - groupWidth / 2;
-        Draw.turnArrow(dc, turn.code, left + 17, 36, 30, Graphics.COLOR_WHITE);
+        Draw.turnSign(dc, turn, left + 17, 36, 30, Graphics.COLOR_WHITE);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 42, 36, font, distance, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         var name = turn.code == TurnCode.ARRIVE ? route.destination : turn.name;
@@ -510,7 +510,7 @@ class MapView extends WatchUi.View {
             var label = Format.distance(_c.guidance.distanceToNextTurn()) + "  " + turn.name;
             var width = 22 + 8 + dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
             var left = CX - width / 2;
-            Draw.turnArrow(dc, turn.code, left + 11, 36, 20, Graphics.COLOR_WHITE);
+            Draw.turnSign(dc, turn, left + 11, 36, 20, Graphics.COLOR_WHITE);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(left + 30, 36, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }

@@ -58,7 +58,10 @@ The map is heading-up. The walker sits low on the screen (y = 184) to show
 more ahead, and in the middle while off route. The route ahead is magenta,
 the walked track light blue dots, main streets light grey, minor streets dark
 grey, paths thin. The top banner shows the next turn's arrow, distance and
-street. After a missed turn it shows a U-turn arrow, "Turn back" and the
+street. At a roundabout the arrow is a ring (`Draw.roundabout`): a thin
+circle, with a thick line from below, round it the way traffic goes, and out
+in the exit's direction; the street line starts with the exit ("Exit 2 ·
+Overtoom"). After a missed turn it shows a U-turn arrow, "Turn back" and the
 distance back to the turn, until the walker returns or the off-route wait
 ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
 the phone ("Back to route: 40 m", with a dashed line to the route). The bottom

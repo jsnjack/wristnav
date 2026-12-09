@@ -96,7 +96,14 @@ object Protocol {
             "lat0" to grid.origin.lat,
             "lon0" to grid.origin.lon,
             "pts" to Base64.getEncoder().encodeToString(bytes),
-            "turns" to route.turns.map { listOf(it.index, it.code.code, it.name) },
+            "turns" to route.turns.map { turn ->
+                val ring = turn.roundabout
+                if (ring == null) {
+                    listOf(turn.index, turn.code.code, turn.name)
+                } else {
+                    listOf(turn.index, turn.code.code, turn.name, ring.exit, if (ring.clockwise) 1 else 0)
+                }
+            },
             "dest" to destination.take(MAX_NAME),
             "cfg" to config.toList(),
         )

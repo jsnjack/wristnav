@@ -1,0 +1,62 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "creator": "BRouter-1.7.11-beta",
+        "name": "brouter_trekking_0",
+        "track-length": "195",
+        "filtered ascend": "0",
+        "plain-ascend": "-2",
+        "total-time": "24",
+        "total-energy": "2391",
+        "cost": "493",
+        "voicehints": [
+          [2,13,3,141.0,-127],
+          [16,2,0,4.0,-87],
+          [18,3,0,1.0,-42]
+        ],
+        "messages": [
+          ["Longitude", "Latitude", "Elevation", "Distance", "CostPerKm", "ElevCost", "TurnCost", "NodeCost", "InitialCost", "WayTags", "NodeTags", "Time", "Energy"],
+          ["7594596", "51976395", "65", "0", "5650", "0", "0", "0", "0", "reversedirection=yes highway=secondary surface=asphalt bicycle=use_sidepath", "", "0", "13"],
+          ["7595038", "51976640", "64", "42", "5150", "0", "8", "0", "0", "highway=secondary surface=asphalt bicycle=use_sidepath oneway=yes cycleway:right=unknown cycleway:left=no", "highway=crossing crossing=marked", "5", "562"],
+          ["7595302", "51976636", "64", "19", "1050", "0", "0", "0", "0", "highway=path surface=paving_stones foot=designated bicycle=designated junction=roundabout", "highway=crossing crossing=marked", "7", "795"],
+          ["7595388", "51976681", "64", "8", "1050", "0", "0", "0", "0", "highway=path surface=paving_stones foot=designated bicycle=designated junction=roundabout", "highway=crossing crossing=marked", "8", "894"],
+          ["7595432", "51976785", "64", "12", "1050", "0", "0", "0", "0", "highway=path surface=paving_stones foot=designated bicycle=designated junction=roundabout", "", "10", "1046"],
+          ["7595567", "51976890", "64", "15", "1050", "0", "9", "0", "0", "highway=cycleway foot=designated bicycle=designated oneway=no", "", "12", "1242"],
+          ["7596391", "51977474", "62", "87", "1050", "0", "8", "0", "0", "highway=path surface=paving_stones foot=designated bicycle=designated oneway=yes", "", "22", "2242"],
+          ["7596347", "51977499", "62", "4", "1050", "0", "86", "0", "0", "reversedirection=yes highway=path surface=paving_stones foot=designated bicycle=designated", "highway=crossing estimated_crossing_class=1", "22", "2289"],
+          ["7596274", "51977540", "62", "7", "1050", "0", "0", "0", "0", "reversedirection=yes highway=path surface=paving_stones foot=designated bicycle=designated", "highway=crossing estimated_crossing_class=1", "23", "2378"],
+          ["7596273", "51977540", "62", "1", "1050", "0", "0", "0", "0", "reversedirection=yes highway=path surface=paving_stones foot=designated bicycle=designated", "", "23", "2391"]
+        ],
+        "times": [0.131,1.518,5.622,6.611,6.862,7.705,7.949,8.318,8.939,9.568,10.462,11.11,12.428,13.502,19.847,21.144,22.42,22.895,23.783,23.911]
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [7.594596, 51.976395, 65.0],
+          [7.594731, 51.976441, 64.75],
+          [7.595038, 51.976640, 64.75],
+          [7.595148, 51.976613, 64.25],
+          [7.595181, 51.976613, 64.25],
+          [7.595281, 51.976628, 64.0],
+          [7.595302, 51.976636, 64.0],
+          [7.595340, 51.976648, 64.0],
+          [7.595388, 51.976681, 64.0],
+          [7.595423, 51.976724, 64.0],
+          [7.595432, 51.976785, 64.0],
+          [7.595465, 51.976822, 64.0],
+          [7.595567, 51.976890, 64.0],
+          [7.595653, 51.976935, 64.0],
+          [7.596220, 51.977307, 62.5],
+          [7.596285, 51.977397, 62.25],
+          [7.596391, 51.977474, 62.0],
+          [7.596347, 51.977499, 62.0],
+          [7.596274, 51.977540, 62.25],
+          [7.596273, 51.977540, 62.25]
+        ]
+      }
+    }
+  ]
+}

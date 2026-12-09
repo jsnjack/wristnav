@@ -105,14 +105,14 @@ object Valhalla {
                     val next = maneuvers.getOrNull(i + 1)
                     val code = turnFor(maneuver, next) ?: continue
                     val at = maneuver.int("begin_shape_index").coerceIn(0, shape.size - 1)
-                    val name = if (maneuver.int("type") == ROUNDABOUT_ENTER) {
+                    if (maneuver.int("type") == ROUNDABOUT_ENTER) {
                         // The way out names the street; the way in names the roundabout.
                         val out = next?.takeIf { it.int("type") == ROUNDABOUT_EXIT }?.streetName().orEmpty()
-                        Turn.roundaboutName(maneuver.int("roundabout_exit_count"), out)
+                        val ring = Roundabout(maxOf(0, maneuver.int("roundabout_exit_count")), clockwise(maneuver))
+                        turns.add(Turn(index[at], code, Turn.roundaboutName(ring.exit, out), ring))
                     } else {
-                        maneuver.streetName()
+                        turns.add(Turn(index[at], code, maneuver.streetName()))
                     }
-                    turns.add(Turn(index[at], code, name))
                 }
             }
             if (points.size < 2) throw RouteException(RouteException.Reason.NO_ROUTE, "Valhalla route has no line")
@@ -153,6 +153,20 @@ object Valhalla {
         }
         else -> null
     }
+
+    /**
+     * Valhalla does not say which way traffic goes round, but the turn onto
+     * the ring does: right where traffic keeps right (+52° and +68° on the
+     * Münster fixtures), left where it keeps left.
+     */
+    private fun clockwise(enter: JsonObject): Boolean {
+        val into = enter.double("bearing_before") ?: return false
+        val onto = enter.double("bearing_after") ?: return false
+        return ((onto - into) % 360 + 540) % 360 - 180 < -CLOCKWISE_DEGREES
+    }
+
+    /** A turn onto a ring farther left than this means traffic goes round clockwise. */
+    private const val CLOCKWISE_DEGREES = 20.0
 
     private fun JsonObject.int(key: String): Int = this[key]?.jsonPrimitive?.intOrNull ?: -1
 

@@ -24,8 +24,14 @@ class Turn {
     public var along as Float;
     //! One of the TurnCode values.
     public var code as Number;
-    //! The street the turn leads into; empty when it has no name.
+    //! The street the turn leads into; empty when it has no name. At a
+    //! roundabout the phone puts the exit first: "Exit 2 · Overtoom".
     public var name as String;
+    //! At a roundabout, the exit to take counted from the way in (0 when
+    //! unknown); -1 for any other turn.
+    public var exit as Number = -1;
+    //! At a roundabout, true when traffic goes round clockwise (where it keeps left).
+    public var clockwise as Boolean = false;
 
     function initialize(index as Number, along as Float, code as Number, name as String) {
         self.index = index;
@@ -49,7 +55,8 @@ class Route {
     public var turns as Array<Turn>;
     public var destination as String;
 
-    //! Builds a route from grid points and [point index, turn code, street name] triples.
+    //! Builds a route from grid points and [point index, turn code, street name]
+    //! triples; a roundabout turn adds [exit, 1 when clockwise].
     function initialize(id as Number, streetsId as Number, xs as Array<Float>, ys as Array<Float>,
             turnData as Array<Array>, destination as String) {
         self.id = id;
@@ -81,7 +88,12 @@ class Route {
             } else if (index >= n) {
                 index = n - 1;
             }
-            turns.add(new Turn(index, cum[index], entry[1] as Number, entry[2] as String));
+            var turn = new Turn(index, cum[index], entry[1] as Number, entry[2] as String);
+            if (entry.size() >= 5) {
+                turn.exit = entry[3] as Number;
+                turn.clockwise = (entry[4] as Number) == 1;
+            }
+            turns.add(turn);
         }
     }
 

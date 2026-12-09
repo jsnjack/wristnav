@@ -279,6 +279,10 @@ function controllerDropsMalformedMessages(logger as Logger) as Boolean {
     route = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE]]);
     c.onMessage(route);
     Test.assert(c.guidance.route == null);
+    // A roundabout's exit must be a number too.
+    route = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.STRAIGHT, "Exit 2", "2", 0], [1, TurnCode.ARRIVE, ""]]);
+    c.onMessage(route);
+    Test.assert(c.guidance.route == null);
     c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(c.guidance.route != null);
     c.onMessage({"t" => "streets", "sid" => "4", "seq" => 0, "of" => 1, "data" => ""});

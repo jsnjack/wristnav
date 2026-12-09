@@ -94,9 +94,11 @@ object Osrm {
                         val into = step.bearing("bearing_before") ?: geometries.getOrNull(i - 1)?.lastBearing()
                         val out = exit?.bearing("bearing_after") ?: geometry.lastBearing()
                         val code = TurnCode.atRoundabout(if (into != null && out != null) out - into else null)
-                        turns.add(Turn(index, code, Turn.roundaboutName(step.exitNumber(), (exit ?: step).name())))
+                        val ring = Roundabout(step.exitNumber(), step.clockwise())
+                        turns.add(Turn(index, code, Turn.roundaboutName(ring.exit, (exit ?: step).name()), ring))
                     } else {
-                        turnFor(step)?.let { turns.add(Turn(index, it, nameFor(step))) }
+                        val ring = if (step.type() == "roundabout turn") Roundabout(step.exitNumber(), step.clockwise()) else null
+                        turnFor(step)?.let { turns.add(Turn(index, it, nameFor(step), ring)) }
                     }
                 }
             }
@@ -140,6 +142,9 @@ object Osrm {
     private fun JsonObject.name(): String = this["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
 
     private fun JsonObject.type(): String? = this["maneuver"]?.jsonObject?.get("type")?.jsonPrimitive?.contentOrNull
+
+    /** Where traffic keeps left ("driving_side"), it goes round clockwise. */
+    private fun JsonObject.clockwise(): Boolean = this["driving_side"]?.jsonPrimitive?.contentOrNull == "left"
 
     private fun JsonObject.exitNumber(): Int = this["maneuver"]?.jsonObject?.get("exit")?.jsonPrimitive?.intOrNull ?: 0
 

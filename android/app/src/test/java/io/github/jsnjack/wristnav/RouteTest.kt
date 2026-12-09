@@ -11,6 +11,7 @@ import io.github.jsnjack.wristnav.route.FallbackRouter
 import io.github.jsnjack.wristnav.route.Osrm
 import io.github.jsnjack.wristnav.route.OsrmRouter
 import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.Roundabout
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
 import io.github.jsnjack.wristnav.route.TravelMode
@@ -231,12 +232,12 @@ class RouteTest {
         fun parse(vararg hints: String) = BRouter.parse(
             """{"features":[{"geometry":{"coordinates":[$line]},"properties":{"voicehints":[${hints.joinToString(",")}]}}]}""",
         ).turns.dropLast(1)
-        assertEquals(listOf(Turn(2, TurnCode.STRAIGHT, "Exit 2")), parse("[2,13,2,100.0,8]"))
-        assertEquals(listOf(Turn(2, TurnCode.RIGHT, "Exit 1")), parse("[2,13,1,100.0,85]"))
+        assertEquals(listOf(Turn(2, TurnCode.STRAIGHT, "Exit 2", Roundabout(2))), parse("[2,13,2,100.0,8]"))
+        assertEquals(listOf(Turn(2, TurnCode.RIGHT, "Exit 1", Roundabout(1))), parse("[2,13,1,100.0,85]"))
         // Where traffic keeps left (RNLB), and with no exit number.
-        assertEquals(listOf(Turn(3, TurnCode.SLIGHT_LEFT, "")), parse("[3,14,0,100.0,-40]"))
+        assertEquals(listOf(Turn(3, TurnCode.SLIGHT_LEFT, "", Roundabout(0, clockwise = true))), parse("[3,14,0,100.0,-40]"))
         // A jog right next to it stays part of the roundabout, even when the two cancel out.
-        assertEquals(listOf(Turn(2, TurnCode.STRAIGHT, "Exit 3")), parse("[2,5,0,1.0,30]", "[2,13,3,100.0,-30]"))
+        assertEquals(listOf(Turn(2, TurnCode.STRAIGHT, "Exit 3", Roundabout(3))), parse("[2,5,0,1.0,30]", "[2,13,3,100.0,-30]"))
     }
 
     @Test
@@ -250,8 +251,13 @@ class RouteTest {
               {"type":4,"begin_shape_index":6}]}]}}""",
         ).turns
         assertEquals(
-            listOf(Turn(2, TurnCode.STRAIGHT, "Exit 2 · Haarlemmermeerstraat"), Turn(6, TurnCode.ARRIVE, "")),
+            listOf(Turn(2, TurnCode.STRAIGHT, "Exit 2 · Haarlemmermeerstraat", Roundabout(2)), Turn(6, TurnCode.ARRIVE, "")),
             parse(""""roundabout_exit_count":2,"bearing_before":0""", """"bearing_after":5"""),
+        )
+        // Turning left onto the ring: traffic keeps left and goes round clockwise.
+        assertEquals(
+            Roundabout(1, clockwise = true),
+            parse(""""roundabout_exit_count":1,"bearing_before":0,"bearing_after":300""", """"bearing_after":270""").first().roundabout,
         )
         assertEquals(
             TurnCode.LEFT to "Exit 3 · Haarlemmermeerstraat",
@@ -270,7 +276,11 @@ class RouteTest {
             ),
         )
         assertEquals(
-            listOf(Turn(1, TurnCode.STRAIGHT, "Exit 2 · Lindenstraat"), Turn(2, TurnCode.RIGHT, "Exit 4"), Turn(3, TurnCode.ARRIVE, "")),
+            listOf(
+                Turn(1, TurnCode.STRAIGHT, "Exit 2 · Lindenstraat", Roundabout(2)),
+                Turn(2, TurnCode.RIGHT, "Exit 4", Roundabout(4)),
+                Turn(3, TurnCode.ARRIVE, ""),
+            ),
             Osrm.parse(body).turns,
         )
     }
@@ -288,6 +298,17 @@ class RouteTest {
             listOf(TurnCode.STRAIGHT to "Exit 6", TurnCode.LEFT to "", TurnCode.ARRIVE to ""),
             turns.map { it.code to it.name },
         )
+        assertEquals(Roundabout(6), turns.first().roundabout)
+    }
+
+    /** Real bike routes through Münster roundabouts from BRouter and Valhalla, recorded 2026-12-09. */
+    @Test
+    fun brouterAndValhallaRoundaboutsFromRealAnswers() {
+        val brouter = BRouter.parse(resource("brouter-muenster-roundabout.json")).turns.first()
+        assertEquals(Turn(brouter.index, TurnCode.LEFT, "Exit 3", Roundabout(3)), brouter)
+        // In at 42°, out at 306°: a left at the third exit, traffic going round anticlockwise.
+        val valhalla = Valhalla.parse(resource("valhalla-muenster-roundabout.json")).turns.first()
+        assertEquals(Turn(valhalla.index, TurnCode.LEFT, "Exit 3 · Horstmarer Landweg", Roundabout(3)), valhalla)
     }
 
     @Test

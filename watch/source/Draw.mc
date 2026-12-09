@@ -12,6 +12,23 @@ module Draw {
     const SHAPE_SHARP = [[-0.35f, 0.9f], [-0.35f, -0.55f], [0.5f, 0.3f]];
     const SHAPE_U_TURN = [[0.4f, 0.9f], [0.4f, -0.45f], [-0.4f, -0.45f], [-0.4f, 0.45f]];
 
+    //! Where a roundabout's way out leaves the ring, by TurnCode: degrees
+    //! clockwise from straight ahead.
+    const RING_EXIT_DEGREES = [0, 45, 90, 135, 180, -135, -90, -45];
+    //! A U-turn at a roundabout leaves the ring this far short of the way in,
+    //! so its arrow does not cover the way in.
+    const RING_U_TURN_GAP = 25;
+
+    //! Draws the sign for a turn centred on (cx, cy), size pixels high: a ring
+    //! at a roundabout, otherwise the turn's arrow.
+    function turnSign(dc as Dc, turn as Turn, cx as Number, cy as Number, size as Number, color as Number) as Void {
+        if (turn.exit >= 0 && turn.code >= 0 && turn.code < RING_EXIT_DEGREES.size()) {
+            roundabout(dc, turn.code, turn.clockwise, cx, cy, size, color);
+        } else {
+            turnArrow(dc, turn.code, cx, cy, size, color);
+        }
+    }
+
     //! Draws the arrow for a TurnCode centred on (cx, cy), size pixels high.
     function turnArrow(dc as Dc, code as Number, cx as Number, cy as Number, size as Number, color as Number) as Void {
         if (code == TurnCode.ARRIVE) {
@@ -40,18 +57,61 @@ module Draw {
             xs[i] = cx + shape[i][0] * mirror * half;
             ys[i] = cy + shape[i][1] * half;
         }
+        var pen = (size * 0.15f).toNumber();
+        arrow(dc, xs, ys, pen < 3 ? 3 : pen, size * 0.32f, size * 0.27f, color);
+    }
+
+    //! A roundabout centred on (cx, cy), size pixels high: a thin ring, and a
+    //! thick arrow from below, round the ring the way traffic goes, and out
+    //! at the exit's direction for a TurnCode.
+    function roundabout(dc as Dc, code as Number, clockwise as Boolean, cx as Number, cy as Number, size as Number, color as Number) as Void {
+        var half = size / 2.0f;
+        var radius = 0.45f * half;
+        // Degrees clockwise from straight ahead; the way in is at 180, below.
+        var out = RING_EXIT_DEGREES[code] as Number;
+        if (code == TurnCode.U_TURN) {
+            out = clockwise ? 180 - RING_U_TURN_GAP : -180 + RING_U_TURN_GAP;
+        }
+        // Anticlockwise (traffic keeps right) the angle falls from 180,
+        // clockwise it rises: a right exit is a quarter round, or three.
+        var end = clockwise ? (out <= 180 ? out + 360 : out) : out;
+        var sweep = end - 180;
+        var steps = (sweep.abs() + 29) / 30;
+        if (steps < 1) {
+            steps = 1;
+        }
+        var n = steps + 3;
+        var xs = new Array<Float>[n];
+        var ys = new Array<Float>[n];
+        xs[0] = cx.toFloat();
+        ys[0] = cy + 0.95f * half;
+        for (var i = 0; i <= steps; i++) {
+            var a = Math.toRadians(180 + sweep * i / steps.toFloat());
+            xs[i + 1] = cx + radius * Math.sin(a).toFloat();
+            ys[i + 1] = cy - radius * Math.cos(a).toFloat();
+        }
+        var a = Math.toRadians(end);
+        xs[n - 1] = cx + 0.95f * half * Math.sin(a).toFloat();
+        ys[n - 1] = cy - 0.95f * half * Math.cos(a).toFloat();
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(1);
+        dc.drawCircle(cx, cy, radius.toNumber());
+        var pen = (size * 0.12f).toNumber();
+        arrow(dc, xs, ys, pen < 3 ? 3 : pen, size * 0.2f, size * 0.2f, color);
+    }
+
+    //! A thick line through the points, ending in an arrowhead.
+    function arrow(dc as Dc, xs as Array<Float>, ys as Array<Float>, pen as Number, headLength as Float, headWidth as Float, color as Number) as Void {
+        var n = xs.size();
         var dx = xs[n - 1] - xs[n - 2];
         var dy = ys[n - 1] - ys[n - 2];
         var len = Math.sqrt(dx * dx + dy * dy).toFloat();
         var ux = dx / len;
         var uy = dy / len;
-        var headLength = size * 0.32f;
-        var headWidth = size * 0.27f;
         var bx = xs[n - 1] - ux * headLength;
         var by = ys[n - 1] - uy * headLength;
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        var pen = (size * 0.15f).toNumber();
-        dc.setPenWidth(pen < 3 ? 3 : pen);
+        dc.setPenWidth(pen);
         for (var i = 0; i < n - 1; i++) {
             var ex = i == n - 2 ? bx : xs[i + 1];
             var ey = i == n - 2 ? by : ys[i + 1];

@@ -73,7 +73,9 @@ route point. Commands (`btools.router.VoiceHint`) map to turn codes:
 A roundabout is always a decision point, so it is always a turn: one taken
 straight through is STRAIGHT rather than no turn (`TurnCode.atRoundabout`),
 and its name on the watch is the exit to take, "Exit 2", from the hint's exit
-number (`Turn.roundaboutName`). Valhalla's roundabouts are named the same way
+number (`Turn.roundaboutName`). The turn also carries a `Roundabout` (the exit,
+and whether traffic goes round clockwise: command 14), which the watch draws
+as a ring with the way round to the exit (docs/protocol.md). Valhalla's roundabouts are named the same way
 from `roundabout_exit_count`, followed by the street of the way out ("Exit 2 ·
 Overtoom"), and OSRM's from the step's `exit`.
 
@@ -115,6 +117,10 @@ turn codes:
 | 4, 5, 6 | destination | ARRIVE |
 | others | start, continue, keep straight, lift, stairs, ferry | none |
 
+Valhalla does not say which way traffic goes round a roundabout, but the turn
+onto the ring does: right (bearing_after − bearing_before above −20°) where
+traffic keeps right and goes round anticlockwise, left where it keeps left.
+
 Valhalla gives `street_names` only for named ways; a footpath has none and the
 watch shows no name. Its errors arrive as HTTP 400 with an `error_code`: 154
 (too far) becomes TOO_FAR; 170, 171, 442 and 443 (no path, no road near a
@@ -144,7 +150,8 @@ right". So the turn comes from the step's `bearing_before` to the exit step's
 `bearing_after` (or, without them, from the bearings of the lines before and
 through the roundabout), its name from the exit step's street, and the exit
 step itself is no turn: one alert per roundabout. A `roundabout turn` (a small
-roundabout OSRM treats as a junction) keeps its modifier.
+roundabout OSRM treats as a junction) keeps its modifier. All three are drawn
+as a ring, going round clockwise where the step's `driving_side` is "left".
 
 ### Snapping
 

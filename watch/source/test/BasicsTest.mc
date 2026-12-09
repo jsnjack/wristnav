@@ -50,6 +50,20 @@ function routeFromMessageMeasuresDistances(logger as Logger) as Boolean {
     return true;
 }
 
+//! A roundabout turn carries its exit and the way traffic goes round; a
+//! route from a phone before 0.9 has neither and draws plain arrows.
+(:test)
+function routeReadsRoundabouts(logger as Logger) as Boolean {
+    var route = Fixtures.route([[0, 0], [0, 100], [0, 200], [100, 200]],
+        [[1, TurnCode.STRAIGHT, "Exit 2", 2, 0], [2, TurnCode.LEFT, "Exit 1 · Kade", 1, 1], [3, TurnCode.ARRIVE, ""]]);
+    Test.assertEqual(route.turns[0].exit, 2);
+    Test.assert(!route.turns[0].clockwise);
+    Test.assertEqual(route.turns[1].exit, 1);
+    Test.assert(route.turns[1].clockwise);
+    Test.assertEqual(route.turns[2].exit, -1);
+    return Fixtures.lShapedRoute().turns[0].exit == -1;
+}
+
 (:test)
 function streetsParseRecordsAndBounds(logger as Logger) as Boolean {
     var bytes = Fixtures.street(StreetKind.MAIN, [[-10, 0], [40, 300]]);
