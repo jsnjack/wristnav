@@ -90,6 +90,8 @@ class TileStreetsTest {
         assertEquals("https://t.example/planet", http.requests.first())
         assertTrue(http.requests.toString(), "https://t.example/planet/1/14/8414/5384.pbf" in http.requests)
         assertEquals(1273, ways.size)
+        // The tile list and the tiles may come from the disk cache.
+        assertEquals(http.requests, http.cached)
     }
 
     @Test

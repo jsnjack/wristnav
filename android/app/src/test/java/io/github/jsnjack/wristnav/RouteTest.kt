@@ -304,6 +304,20 @@ class RouteTest {
 
     /** Real bike routes through Münster roundabouts from BRouter and Valhalla, recorded 2026-12-09. */
     @Test
+    fun routeAnswersNeverComeFromTheCache() = runBlocking {
+        val brouter = FakeHttp(HttpResponse(200, resource("brouter-muenster-roundabout.json")))
+        val valhalla = FakeHttp(HttpResponse(200, resource("valhalla-muenster-roundabout.json")))
+        val osrm = FakeHttp(HttpResponse(200, resource("osrm-muenster-roundabout.json")))
+        val start = LatLon(51.976395, 7.594596)
+        val end = LatLon(51.97754, 7.596274)
+        BRouterRouter(brouter).route(start, end, null)
+        ValhallaRouter(valhalla).route(start, end, null)
+        OsrmRouter(osrm).route(start, end, null)
+        assertEquals(listOf(1, 1, 1), listOf(brouter, valhalla, osrm).map { it.requests.size })
+        assertTrue(listOf(brouter, valhalla, osrm).all { it.cached.isEmpty() })
+    }
+
+    @Test
     fun brouterAndValhallaRoundaboutsFromRealAnswers() {
         val brouter = BRouter.parse(resource("brouter-muenster-roundabout.json")).turns.first()
         assertEquals(Turn(brouter.index, TurnCode.LEFT, "Exit 3", Roundabout(3)), brouter)

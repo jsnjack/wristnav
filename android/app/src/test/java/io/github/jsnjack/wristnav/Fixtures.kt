@@ -50,8 +50,12 @@ class FakeHttp(vararg responses: HttpResponse) : Http {
     val headers = ArrayList<Map<String, String>>()
     var failWith: java.io.IOException? = null
 
-    override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean): HttpResponse {
+    /** The URLs asked for with the disk cache allowed. */
+    val cached = ArrayList<String>()
+
+    override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean, cache: Boolean): HttpResponse {
         requests.add(url)
+        if (cache) cached.add(url)
         this.headers.add(headers)
         failWith?.let { throw it }
         return queue.removeFirst()
@@ -68,8 +72,9 @@ class FakeHttp(vararg responses: HttpResponse) : Http {
     /** Answers binary requests, such as map tiles, by URL. */
     var bytes: (String) -> BytesResponse = { BytesResponse(404, ByteArray(0)) }
 
-    override suspend fun getBytes(url: String): BytesResponse {
+    override suspend fun getBytes(url: String, cache: Boolean): BytesResponse {
         requests.add(url)
+        if (cache) cached.add(url)
         failWith?.let { throw it }
         return bytes(url)
     }

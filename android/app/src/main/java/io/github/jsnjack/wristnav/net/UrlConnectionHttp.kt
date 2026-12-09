@@ -22,15 +22,15 @@ class UrlConnectionHttp(
     private val connectTimeoutMs: Int = 10_000,
     private val readTimeoutMs: Int = 20_000,
 ) : Http {
-    override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean): HttpResponse =
-        request(url, "GET", null, null, headers, followRedirects)
+    override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean, cache: Boolean): HttpResponse =
+        request(url, "GET", null, null, headers, followRedirects, cache)
 
     override suspend fun post(url: String, body: String, contentType: String, headers: Map<String, String>): HttpResponse =
-        request(url, "POST", body, contentType, headers, true)
+        request(url, "POST", body, contentType, headers, true, false)
 
-    override suspend fun getBytes(url: String): BytesResponse {
+    override suspend fun getBytes(url: String, cache: Boolean): BytesResponse {
         var bytes = ByteArray(0)
-        val response = request(url, "GET", null, null, emptyMap(), true) { stream -> bytes = stream.readBytes() }
+        val response = request(url, "GET", null, null, emptyMap(), true, cache) { stream -> bytes = stream.readBytes() }
         return BytesResponse(response.code, bytes)
     }
 
@@ -41,11 +41,14 @@ class UrlConnectionHttp(
         contentType: String?,
         headers: Map<String, String>,
         followRedirects: Boolean,
+        cache: Boolean,
         // Reads a successful body itself, for binary answers; the text body is then empty.
         readBody: ((InputStream) -> Unit)? = null,
     ): HttpResponse = coroutineScope {
         val connection = URL(url).openConnection() as? HttpURLConnection
             ?: throw IOException("not an HTTP URL")
+        // The installed HttpResponseCache answers only requests that allow it.
+        connection.useCaches = cache
         // HttpURLConnection blocks its thread and does not notice a cancelled
         // coroutine; closing the connection from another thread ends the call.
         val canceller = launch(Dispatchers.IO) {

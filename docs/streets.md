@@ -23,6 +23,14 @@ Zoom 14 is the highest zoom and the only one with footpaths; one tile is about
 server compresses it). An empty tile, such as open sea, is a valid tile of 85
 bytes with HTTP 200.
 
+Both come through a 100 MB disk cache (`HttpResponseCache`, installed in
+`WristnavApplication`), which follows OpenFreeMap's headers: the TileJSON
+keeps an hour, and a tile, whose URL names its build, ten years. So a walk
+in an area the phone has seen since the last weekly build downloads no
+tiles, and the streets after a reroute come sooner. Only requests that pass
+`cache = true` (`Http.get`, `Http.getBytes`) may come from the cache:
+router and search answers never do, so a route is always fresh.
+
 `VectorTile` reads the tile's protobuf itself (Mapbox Vector Tile 2.1) and
 keeps only the lines of the `transportation` layer, in the OpenMapTiles
 schema:

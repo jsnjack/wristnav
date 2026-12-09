@@ -44,7 +44,8 @@ class TileStreets(private val http: Http, private val tileJson: String = Tiles.T
     /** The tile URL, which names the current weekly build of the tiles. */
     private suspend fun template(): String {
         val response = try {
-            http.get(tileJson)
+            // OpenFreeMap allows an hour; a tile URL names its weekly build and keeps for years.
+            http.get(tileJson, cache = true)
         } catch (e: IOException) {
             throw StreetsException("the tile server is unreachable", e)
         }
@@ -54,7 +55,7 @@ class TileStreets(private val http: Http, private val tileJson: String = Tiles.T
 
     private suspend fun download(template: String, tile: Tile): List<Way> {
         val response = try {
-            http.getBytes(tile.url(template))
+            http.getBytes(tile.url(template), cache = true)
         } catch (e: IOException) {
             throw StreetsException("tile $tile failed", e)
         }
