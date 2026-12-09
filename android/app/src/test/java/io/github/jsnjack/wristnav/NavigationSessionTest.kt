@@ -9,9 +9,12 @@ import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.WatchChannel
+import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.route.Turn
+import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetKind
 import io.github.jsnjack.wristnav.streets.StreetSource
@@ -279,6 +282,38 @@ class NavigationSessionTest {
         h.session.stop()
         assertEquals("stop", h.watch.sent.last()["t"])
         assertEquals(Phase.IDLE, h.state.phase)
+    }
+
+    /**
+     * A shared place that replaces the walk ends it on the watch, and the new
+     * route keeps the old grid when it fits, so the watch carries its track
+     * on; a route beyond the old grid gets its own.
+     */
+    @Test
+    fun aReplacementWalkKeepsTheOldGridWhenItFits() = test { scope ->
+        fun line(x: Double, y: Double) = WalkRoute(
+            listOf(at(x, y), at(x, y + 300.0)), listOf(Turn(1, TurnCode.ARRIVE, "")), 300.0, 200.0, Provider.VALHALLA,
+        )
+        val h = Harness(FakeRouter(Fixtures.lRoute(), line(500.0, 500.0), line(50_000.0, 0.0)), scope = scope).planned()
+        h.session.send()
+        val first = h.watch.sent.first { it["t"] == "route" }
+        val origin = h.session.endForReplacement()
+        assertEquals("stop", h.watch.sent.last()["t"])
+        assertEquals(Phase.IDLE, h.state.phase)
+
+        assertTrue(h.session.plan(at(500.0, 500.0), place, origin = origin))
+        h.session.send()
+        val second = h.watch.sent.last { it["t"] == "route" }
+        assertEquals(first["lat0"] to first["lon0"], second["lat0"] to second["lon0"])
+
+        val origin2 = h.session.endForReplacement()
+        assertTrue(h.session.plan(at(50_000.0, 0.0), place, origin = origin2))
+        h.session.send()
+        val third = h.watch.sent.last { it["t"] == "route" }
+        assertNotEquals(first["lon0"], third["lon0"])
+        // Nothing navigating, nothing to replace.
+        h.session.stop()
+        assertEquals(null, h.session.endForReplacement())
     }
 
     /**

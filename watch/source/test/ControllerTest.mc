@@ -261,9 +261,32 @@ function controllerForgetsTheWalkWhenStopped(logger as Logger) as Boolean {
     c.stopNavigation(false);
     Test.assert(c.projection == null);
     Test.assert(!c.hasFix);
-    Test.assertEqual(c.track.xs.size(), 0);
     var q = grid.toDegrees(0.0f, 30.0f);
     Test.assert(!c.updatePosition(q[0], q[1], 0.0f, 1.4f, 2));
+    // The track does not grow, but stays for a walk that replaces this one.
+    return c.track.xs.size() == 1;
+}
+
+//! A walk the phone planned to replace a stopped one comes on the same grid
+//! and carries the track on; a walk on another grid starts a new track.
+(:test)
+function controllerKeepsTheTrackForAWalkOnTheSameGrid(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    var grid = c.projection as Geo.Projection;
+    var p = grid.toDegrees(0.0f, 10.0f);
+    c.updatePosition(p[0], p[1], 0.0f, 1.4f, 1);
+    p = grid.toDegrees(0.0f, 30.0f);
+    c.updatePosition(p[0], p[1], 0.0f, 1.4f, 2);
+    Test.assertEqual(c.track.xs.size(), 2);
+    c.onMessage({"t" => "stop"});
+    c.onMessage(Fixtures.routeMessage(2, [[0, 30], [300, 30]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assertEqual(c.track.xs.size(), 2);
+    c.stopNavigation(false);
+    var moved = Fixtures.routeMessage(3, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    moved["lat0"] = 52.4d;
+    c.onMessage(moved);
     return c.track.xs.size() == 0;
 }
 

@@ -98,8 +98,12 @@ class NavigationSession(
      * Finds a route from [start] for [mode] and shows it for the walker to
      * send. A walk in progress ends first, on the watch too: from here on the
      * phone no longer answers its hello or reroute requests.
+     *
+     * With an [origin] (the grid of a walk this one replaces, from
+     * [endForReplacement]), the route uses that grid when it fits, so the
+     * watch carries its track on (docs/navigation.md).
      */
-    suspend fun plan(start: LatLon, place: Place, mode: TravelMode = TravelMode.WALK): Boolean {
+    suspend fun plan(start: LatLon, place: Place, mode: TravelMode = TravelMode.WALK, origin: Grid? = null): Boolean {
         if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
         reset()
         val plan = ++planCount
@@ -111,8 +115,15 @@ class NavigationSession(
             return false
         }
         if (plan != planCount) return false
-        val newGrid = Grid(route.points.first())
-        val encoded = try {
+        val kept = origin?.let { old ->
+            try {
+                old to Protocol.watchRoute(route, old)
+            } catch (e: TooFarException) {
+                null
+            }
+        }
+        val newGrid = kept?.first ?: Grid(route.points.first())
+        val encoded = kept?.second ?: try {
             Protocol.watchRoute(route, newGrid)
         } catch (e: TooFarException) {
             mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR, mode = mode)
@@ -157,6 +168,16 @@ class NavigationSession(
     /** Asks the watch for its position, which comes back as a reroute request. */
     fun rerouteNow() {
         if (phase == Phase.NAVIGATING) watch.send(Protocol.locate())
+    }
+
+    /**
+     * Ends the walk on the phone and the watch, for a new one to replace it,
+     * and returns its grid for [plan] to reuse; null when nothing was navigating.
+     */
+    fun endForReplacement(): Grid? {
+        val old = if (phase == Phase.NAVIGATING) grid else null
+        stop()
+        return old
     }
 
     /** Ends navigation on the phone, and on the watch when it was navigating. */

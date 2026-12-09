@@ -2,6 +2,7 @@ package io.github.jsnjack.wristnav
 
 import android.content.Context
 import android.content.Intent
+import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
@@ -160,8 +161,9 @@ class Navigator(private val context: Context) {
     /**
      * Finds the destination in typed or shared text: a maps link, coordinates
      * or a name. Shared text goes straight to the best match ([pickFirst]).
+     * [origin] is the grid of a walk the new one replaces ([replaceWalk]).
      */
-    fun find(text: String, pickFirst: Boolean) {
+    fun find(text: String, pickFirst: Boolean, origin: Grid? = null) {
         job?.cancel()
         suggestJob?.cancel()
         session.cancel()
@@ -176,7 +178,7 @@ class Navigator(private val context: Context) {
                 }
             }
             when (input) {
-                is PlaceInput.Coordinates -> plan(Place(input.name ?: describe(input.position), input.position))
+                is PlaceInput.Coordinates -> plan(Place(input.name ?: describe(input.position), input.position), origin)
                 is PlaceInput.Query -> {
                     val results = try {
                         searchPlaces(input.text, broaden = pickFirst)
@@ -186,7 +188,7 @@ class Navigator(private val context: Context) {
                     }
                     when {
                         results.isEmpty() -> mutableSearch.value = SearchState(problem = SearchProblem.NOT_FOUND)
-                        pickFirst -> plan(results.first().let { if (input.name != null) it.copy(name = input.name) else it })
+                        pickFirst -> plan(results.first().let { if (input.name != null) it.copy(name = input.name) else it }, origin)
                         else -> mutableSearch.value = SearchState(suggestions = results)
                     }
                 }
@@ -249,12 +251,14 @@ class Navigator(private val context: Context) {
         }
     }
 
-    /** Ends the walk on the watch and plans the way to the held share instead. */
+    /**
+     * Ends the walk on the watch and plans the way to the held share instead,
+     * on the old walk's grid when it fits, so the watch keeps its track.
+     */
     fun replaceWalk() {
         val text = mutableHeldShare.value ?: return
         mutableHeldShare.value = null
-        session.stop()
-        find(text, pickFirst = true)
+        find(text, pickFirst = true, origin = session.endForReplacement())
     }
 
     /** Drops the held share; the walk goes on. */
@@ -291,7 +295,7 @@ class Navigator(private val context: Context) {
         }
     }
 
-    private suspend fun plan(place: Place) {
+    private suspend fun plan(place: Place, origin: Grid? = null) {
         mutableSearch.value = SearchState(busy = true, pin = place.position)
         val start = location.current()
         if (start == null) {
@@ -300,7 +304,7 @@ class Navigator(private val context: Context) {
         }
         mutableHere.value = start
         mutableSearch.value = SearchState()
-        session.plan(start, place, settings.values.value.travelMode)
+        session.plan(start, place, settings.values.value.travelMode, origin)
     }
 
     /**

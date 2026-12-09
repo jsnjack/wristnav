@@ -182,7 +182,10 @@ at once, Photon names the point after what is there (`Navigator.pick`,
 
 A place shared during a walk asks first, "Go to the shared place?"
 (`Navigator.share`, `heldShare`): "Go there" stops the walk on the watch and
-plans the new place; "Keep going", BACK or a tap outside drops the share. A
+plans the new place on the old walk's grid, when the new route fits in it
+(`NavigationSession.endForReplacement`), so the watch carries its track on
+into the new walk; "Keep going", BACK or a tap outside drops the share. A
+recording is not touched either way: it runs until the walker stops it. A
 share that waits while the walk ends is planned at once. Planning always ends
 a walk in progress on the watch too (`NavigationSession.plan` sends `stop`):
 the phone answers hello and reroute requests only while NAVIGATING, so a

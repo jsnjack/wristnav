@@ -48,6 +48,9 @@ class NavController {
     public var track as Track = new Track();
     public var recorder as Recorder = new Recorder();
     public var projection as Geo.Projection? = null;
+    //! The grid of a walk that was stopped; a new walk on the same grid, one
+    //! the phone planned to replace it, carries its track on.
+    private var _endedGrid as Geo.Projection? = null;
     //! The street set the map draws.
     public var streets as Streets? = null;
     //! A fix on the current route's grid; gpsReady is any fix, with or without a route.
@@ -247,16 +250,19 @@ class NavController {
 
     //! Ends navigation on the watch, and on the phone too when asked. The
     //! walk's grid goes too, so the waiting page neither grows the track nor
-    //! redraws on every fix.
+    //! redraws on every fix. The track stays for a walk that replaces this
+    //! one on the same grid (applyRouteMessage).
     function stopNavigation(tellPhone as Boolean) as Void {
         guidance.clear();
         streets = null;
         cancelStreets();
         rerouting = false;
         _chunkSetId = -1;
+        if (projection != null) {
+            _endedGrid = projection;
+        }
         projection = null;
         hasFix = false;
-        track.clear();
         Application.Storage.deleteValue(KEY_ROUTE);
         deleteStoredStreets(0);
         var link = _link;
@@ -375,13 +381,19 @@ class NavController {
         var lon0 = (message["lon0"] as Numeric).toDouble();
         var grid = projection;
         if (grid == null || !grid.hasOrigin(lat0, lon0)) {
-            // A new walk: the old track and streets belong to another grid.
+            // A new walk: the old streets belong to another grid, and so does
+            // the track, unless the phone kept the grid of the walk this one
+            // replaces (docs/navigation.md).
+            var ended = _endedGrid;
+            if (ended == null || !ended.hasOrigin(lat0, lon0)) {
+                track.clear();
+            }
             projection = new Geo.Projection(lat0, lon0);
-            track.clear();
             streets = null;
             cancelStreets();
             hasFix = false;
         }
+        _endedGrid = null;
         var route = Route.fromMessage(message);
         var config = message["cfg"];
         if (config instanceof Array && config.size() >= 4) {

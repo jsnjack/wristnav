@@ -22,7 +22,10 @@ about 32 km from its origin; the phone refuses longer routes (`TooFarException`)
 The origin stays fixed for the whole walk, across reroutes, so the track and
 the streets stay valid. The watch starts a new walk (and clears its track and
 streets) only when a route arrives with a different `lat0`/`lon0`; it compares
-the doubles exactly, so the phone always sends the same values.
+the doubles exactly, so the phone always sends the same values. A walk that
+replaces another (a place shared during a walk) keeps the old origin when it
+fits, and the watch, which keeps its track after `stop` without growing it,
+carries the track on into it.
 
 ## Phone to watch
 
