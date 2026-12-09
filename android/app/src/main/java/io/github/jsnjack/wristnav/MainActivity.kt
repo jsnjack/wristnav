@@ -84,8 +84,9 @@ class MainActivity : ComponentActivity() {
                 var settingsOpen by showSettings
                 if (settingsOpen) {
                     val values by navigator.settings.values.collectAsStateWithLifecycle()
+                    val watch by navigator.watch.state.collectAsStateWithLifecycle()
                     BackHandler { settingsOpen = false }
-                    SettingsScreen(values, BuildConfig.VERSION_NAME, navigator.settings::update) { settingsOpen = false }
+                    SettingsScreen(values, BuildConfig.VERSION_NAME, watch.app, navigator.settings::update) { settingsOpen = false }
                 } else {
                     val nav by navigator.state.collectAsStateWithLifecycle()
                     val search by navigator.search.collectAsStateWithLifecycle()

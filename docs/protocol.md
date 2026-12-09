@@ -87,7 +87,9 @@ monova's version: the APK through `-PappVersion`, the watch app through
 jungles read. The watch shows its version on the waiting page and sends it as
 `v` in every hello. When it differs from the phone app's, or is missing (a
 watch app before 0.6), the phone shows a warning under the watch's status and
-logs both versions.
+logs both versions. Settings shows the watch app's version under the phone
+app's, in red when they differ, from the last hello since the phone app
+started.
 
 Ids come from one counter on the phone (`Settings.nextId`) and never repeat
 across walks, so a route left on the watch from an earlier walk never matches.

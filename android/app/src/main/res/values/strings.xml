@@ -6,7 +6,10 @@
     <string name="cancel">Cancel</string>
     <string name="clear">Clear</string>
     <string name="done">Done</string>
-    <string name="version">Wristnav %1$s</string>
+    <string name="version">Phone app %1$s</string>
+    <string name="watch_version">Watch app %1$s</string>
+    <string name="watch_version_old">Watch app before 0.6</string>
+    <string name="watch_version_unknown">Watch app: not seen yet. Open Wristnav on the watch.</string>
 
     <string name="your_watch">Your watch</string>
     <string name="watch_starting">Looking for your watch…</string>

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.jsnjack.wristnav.SearchState
@@ -117,11 +118,26 @@ class ScreenshotTest {
     }
 
     @Test
-    fun settings() = capture("7-settings") { SettingsScreen(SettingsValues(), "0.2.0", onChange = {}, onBack = {}) }
+    fun settings() = capture("7-settings") {
+        SettingsScreen(SettingsValues(), "0.2.0", WatchLink.WatchApp("0.2.0"), onChange = {}, onBack = {})
+    }
+
+    @Test
+    fun settingsVersions() {
+        // A watch app from another release: its version shows in red.
+        compose.setContent {
+            Screen { SettingsScreen(SettingsValues(), "0.6.1", WatchLink.WatchApp("0.5.6"), onChange = {}, onBack = {}) }
+        }
+        compose.onNodeWithText("Watch app 0.5.6").performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("7-settings-versions"))
+    }
 
     @Test
     @Config(qualifiers = DARK)
-    fun settingsDark() = capture("7-settings-dark") { SettingsScreen(SettingsValues(), "0.2.0", onChange = {}, onBack = {}) }
+    fun settingsDark() = capture("7-settings-dark") {
+        SettingsScreen(SettingsValues(), "0.2.0", WatchLink.WatchApp("0.1.0"), onChange = {}, onBack = {})
+    }
 
     private fun previewUi(): MainUi {
         val route = Valhalla.parse(javaClass.getResource("/routes/valhalla-dam-centraal.json")!!.readText())

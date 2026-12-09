@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.jsnjack.wristnav.R
 import io.github.jsnjack.wristnav.SettingsValues
+import io.github.jsnjack.wristnav.WatchLink
 import io.github.jsnjack.wristnav.route.Provider
 
 /** The watch's guidance settings, the order of the routing services, and the free services the app uses. */
@@ -47,6 +48,8 @@ import io.github.jsnjack.wristnav.route.Provider
 fun SettingsScreen(
     values: SettingsValues,
     version: String,
+    /** The watch app as its last hello described it; null before one arrived. */
+    watchApp: WatchLink.WatchApp? = null,
     onChange: ((SettingsValues) -> SettingsValues) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -144,6 +147,21 @@ fun SettingsScreen(
                 stringResource(R.string.version, version),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            // The watch app updates only by a USB copy, so it can lag behind (docs/protocol.md).
+            Text(
+                when {
+                    watchApp == null -> stringResource(R.string.watch_version_unknown)
+                    watchApp.version == null -> stringResource(R.string.watch_version_old)
+                    else -> stringResource(R.string.watch_version, watchApp.version)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (watchApp != null && watchApp.version != version) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
             Spacer(Modifier.height(8.dp))
