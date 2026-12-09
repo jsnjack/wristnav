@@ -101,6 +101,10 @@ whenever it sees the phone connect again (it checks every 5 seconds), so a
 walk survives the phone going out of range. A chunk that arrives after the
 hello left the watch may still be sent twice; the watch ignores the copy.
 
+The phone shows what reached the watch (`Delivery`): a message counts once
+Connect IQ reports it delivered, and each hello replaces the count with what
+the watch says it holds, so a lost message never shows as delivered for long.
+
 The Connect IQ SDK itself can fail or shut down, as when Garmin Connect
 restarts. During a walk `WatchLink` then starts it again on its own, after
 5 s, 10 s, 20 s … up to every 2 minutes (`keepConnected`, `Backoff`), so the

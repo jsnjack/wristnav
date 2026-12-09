@@ -198,8 +198,8 @@ content follows the phase:
 |-------|-----------------|
 | IDLE | "Where are you going?", the Walk/Cycle switch, the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
 | PLANNING | the place, the switch and "Finding a route…" with a spinner |
-| PREVIEW | the place; the switch; distance, time (walk at the server's estimate, ride at 25 km/h) and turns; whether the streets are ready; the watch's status; **Send to watch** |
-| NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), a failed reroute, the watch's status, **Reroute now** and **Stop** |
+| PREVIEW | the place; the switch; distance, time (walk at the server's estimate, ride at 25 km/h) and turns; which server planned the route ("Route from BRouter"); whether the streets are ready, and when some were left out to fit the watch; the watch's status; **Send to watch** |
+| NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), the streets, what reached the watch ("On the watch: route ✓ · streets 7/11", `NavState.delivery`), a failed reroute, the watch's status, **Reroute now** and **Stop** |
 | ARRIVED | "You have arrived" and **Done** |
 
 The map shows the walker (blue dot), the route (magenta, as on the watch) and

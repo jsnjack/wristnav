@@ -87,12 +87,14 @@ import io.github.jsnjack.wristnav.SearchState
 import io.github.jsnjack.wristnav.WatchLink
 import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.Units
+import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
 
 /** Everything the main screen shows. */
@@ -444,7 +446,13 @@ private fun Preview(ui: MainUi, onMode: (TravelMode) -> Unit, onSend: () -> Unit
         Stat(Units.duration(route.durationSeconds), stringResource(timeLabel(ui.nav.mode)))
         Stat(route.turnCount.toString(), pluralStringResource(R.plurals.stat_turns, route.turnCount))
     }
-    StreetsLine(ui.nav.streets, ui.nav.mode)
+    // Which server answered: the order in Settings decides, and an outage moves on to the next.
+    Text(
+        stringResource(R.string.route_from, stringResource(providerName(route.provider))),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    StreetsLine(ui.nav.streets, ui.nav.mode, ui.nav.streetsTrimmed)
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     WatchStatus(ui.watch)
     Button(
@@ -481,7 +489,8 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onStop: () -> Unit) {
         }
     }
     Text(stringResource(R.string.on_watch_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    StreetsLine(nav.streets, nav.mode)
+    StreetsLine(nav.streets, nav.mode, nav.streetsTrimmed)
+    DeliveryLine(nav.delivery)
     nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -577,10 +586,10 @@ private fun Stat(value: String, label: String) {
 }
 
 @Composable
-private fun StreetsLine(status: StreetsStatus, mode: TravelMode) {
+private fun StreetsLine(status: StreetsStatus, mode: TravelMode, trimmed: Boolean) {
     val (text, color) = when (status) {
         StreetsStatus.NONE, StreetsStatus.LOADING -> stringResource(R.string.streets_loading) to MaterialTheme.colorScheme.onSurfaceVariant
-        StreetsStatus.READY -> stringResource(R.string.streets_ready) to MaterialTheme.colorScheme.primary
+        StreetsStatus.READY -> stringResource(if (trimmed) R.string.streets_trimmed else R.string.streets_ready) to MaterialTheme.colorScheme.primary
         StreetsStatus.FAILED -> stringResource(R.string.streets_failed) to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -588,6 +597,28 @@ private fun StreetsLine(status: StreetsStatus, mode: TravelMode) {
         Spacer(Modifier.width(8.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
     }
+}
+
+/** What has reached the watch: the route, and how many of the street chunks. */
+@Composable
+private fun DeliveryLine(delivery: Delivery) {
+    val text = when {
+        !delivery.route -> stringResource(R.string.delivery_sending)
+        delivery.of == 0 -> stringResource(R.string.delivery_route)
+        else -> stringResource(R.string.delivery_route_streets, delivery.chunks, delivery.of)
+    }
+    val done = delivery.route && delivery.chunks == delivery.of && delivery.of > 0
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun providerName(provider: Provider) = when (provider) {
+    Provider.BROUTER -> R.string.route_brouter
+    Provider.VALHALLA -> R.string.route_valhalla
+    Provider.OSRM -> R.string.route_osrm
 }
 
 @Composable

@@ -165,8 +165,8 @@ class WatchLink(private val context: Context) : WatchChannel {
         }
     }
 
-    override fun send(message: Map<String, Any>) {
-        queue.add(message, sending?.message)
+    override fun send(message: Map<String, Any>, onDelivered: () -> Unit) {
+        queue.add(message, sending?.message, onDelivered)
         next()
     }
 
@@ -224,6 +224,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         sending = null
         val type = outgoing.message["t"]
         if (status == ConnectIQ.IQMessageStatus.SUCCESS) {
+            outgoing.onDelivered()
             next()
             return
         }

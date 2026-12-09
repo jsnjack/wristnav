@@ -26,6 +26,7 @@ import io.github.jsnjack.wristnav.SearchState
 import io.github.jsnjack.wristnav.SettingsValues
 import io.github.jsnjack.wristnav.WatchLink
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
@@ -101,7 +102,7 @@ class ScreenshotTest {
 
     @Test
     fun navigating() = capture("4-navigating") {
-        Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.NAVIGATING, reroutes = 1)) })
+        Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.NAVIGATING, reroutes = 1, delivery = Delivery(true, 7, 11))) })
     }
 
     @Test

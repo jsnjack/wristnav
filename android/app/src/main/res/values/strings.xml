@@ -45,6 +45,11 @@
     </plurals>
     <string name="streets_loading">Downloading the streets for the watch…</string>
     <string name="streets_ready">Streets ready for the watch</string>
+    <string name="streets_trimmed">Streets ready; some far from the route are left out to fit the watch</string>
+    <string name="route_from">Route from %1$s</string>
+    <string name="delivery_sending">Sending the route to the watch…</string>
+    <string name="delivery_route">On the watch: route ✓</string>
+    <string name="delivery_route_streets">On the watch: route ✓ · streets %1$d/%2$d</string>
     <string name="streets_failed">Streets not available yet; trying again. The watch shows the route meanwhile.</string>
     <string name="send_to_watch">Send to watch</string>
 

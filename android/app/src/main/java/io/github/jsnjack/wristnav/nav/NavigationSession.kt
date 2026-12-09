@@ -49,13 +49,25 @@ data class NavState(
     val problem: Problem? = null,
     /** On foot or by bike, fixed when the route is planned; reroutes keep it. */
     val mode: TravelMode = TravelMode.WALK,
+    /** Streets were left out or shortened to fit the watch (StreetEncoder.StreetSet.trimmed). */
+    val streetsTrimmed: Boolean = false,
+    val delivery: Delivery = Delivery(),
 )
+
+/**
+ * What the watch has of the walk, as far as the phone knows: from Connect
+ * IQ's answers to each message and from the watch's hello. [route] is true
+ * once the current route reached it; [chunks] of the [of] chunks of the
+ * current street set have (0 of 0 before the streets are ready).
+ */
+data class Delivery(val route: Boolean = false, val chunks: Int = 0, val of: Int = 0)
 
 data class SessionConfig(val watch: WatchConfig = WatchConfig(), val streetRadius: Int = 150)
 
 /** Delivers messages to the watch app; delivery is best effort (docs/protocol.md). */
 interface WatchChannel {
-    fun send(message: Map<String, Any>)
+    /** Sends [message]; [onDelivered] runs if the watch app gets it. */
+    fun send(message: Map<String, Any>, onDelivered: () -> Unit = {})
 
     /** Asks the watch to open the app; it shows a prompt when the app is closed. */
     fun openApp()
@@ -88,6 +100,8 @@ class NavigationSession(
     private var streetsCover: List<Point> = emptyList()
     /** The street names from the last download, for naming turns (StreetNames). */
     private var streetNames: List<StreetNames.Line> = emptyList()
+    /** The chunks of the current street set the watch has. */
+    private val heldChunks = HashSet<Int>()
     private var rerouting = false
     private var planCount = 0
 
@@ -154,10 +168,17 @@ class NavigationSession(
         if (phase != Phase.NAVIGATING) return
         when (message) {
             is WatchMessage.Hello -> {
-                if (message.routeId != routeId) sendRoute()
+                val hasRoute = message.routeId == routeId
+                heldChunks.clear()
+                when {
+                    message.streetsId == streetsId -> heldChunks.addAll(0 until mutableState.value.delivery.of)
+                    message.partialStreetsId == streetsId -> heldChunks.addAll(message.heldChunks)
+                }
+                mutableState.update { it.copy(delivery = it.delivery.copy(route = hasRoute, chunks = heldChunks.size)) }
+                if (!hasRoute) sendRoute()
                 if (streetsBytes != null && message.streetsId != streetsId) {
                     // Chunks of this set that reached the watch before its hello need not travel again.
-                    sendStreets(if (message.partialStreetsId == streetsId) message.heldChunks else emptySet())
+                    sendStreets(heldChunks.toSet())
                 }
             }
             is WatchMessage.Reroute -> if (!rerouting) reroute(message)
@@ -200,7 +221,9 @@ class NavigationSession(
             if (phase != Phase.NAVIGATING) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
             routeId = nextId()
-            mutableState.update { it.copy(route = route, reroutes = it.reroutes + 1, problem = null) }
+            mutableState.update {
+                it.copy(route = route, reroutes = it.reroutes + 1, problem = null, delivery = it.delivery.copy(route = false))
+            }
             sendRoute()
             if (streetsJob?.isActive != true && !covers(route)) loadStreets()
         } catch (e: RouteException) {
@@ -231,8 +254,8 @@ class NavigationSession(
                     withContext(Dispatchers.Default) {
                         val cover = route.points.map(currentGrid::toPoint)
                         val turns = route.turns.filter { it.code != TurnCode.ARRIVE }.map { cover[it.index] }
-                        val bytes = StreetEncoder.encode(data.ways, currentGrid, cover, radius, turns, mode).toBytes()
-                        Triple(cover, bytes, StreetNames.onGrid(data.names, currentGrid))
+                        val set = StreetEncoder.encode(data.ways, currentGrid, cover, radius, turns, mode)
+                        Triple(cover, set, StreetNames.onGrid(data.names, currentGrid))
                     }
                 } catch (e: StreetsException) {
                     null
@@ -243,12 +266,21 @@ class NavigationSession(
                     retryDelay(attempt++)
                     continue
                 }
+                val bytes = result.second.toBytes()
                 streetsCover = result.first
-                streetsBytes = result.second
+                streetsBytes = bytes
                 streetNames = result.third
                 streetsId = nextId()
+                heldChunks.clear()
                 nameTurns()
-                mutableState.update { it.copy(streets = StreetsStatus.READY) }
+                val chunks = Protocol.streetMessages(streetsId, bytes).size
+                mutableState.update {
+                    it.copy(
+                        streets = StreetsStatus.READY,
+                        streetsTrimmed = result.second.trimmed,
+                        delivery = it.delivery.copy(chunks = 0, of = chunks),
+                    )
+                }
                 if (phase == Phase.NAVIGATING) sendStreets()
                 // A reroute during the download may have left the corridor.
                 if (covers(mutableState.value.route ?: route)) return@launch
@@ -291,13 +323,23 @@ class NavigationSession(
         val place = mutableState.value.place ?: return
         val currentGrid = grid ?: return
         val route = watchRoute ?: return
-        watch.send(Protocol.routeMessage(routeId, streetsId, currentGrid, route, place.name, config(mode).watch))
+        val id = routeId
+        watch.send(Protocol.routeMessage(id, streetsId, currentGrid, route, place.name, config(mode).watch)) {
+            if (id == routeId) mutableState.update { it.copy(delivery = it.delivery.copy(route = true)) }
+        }
     }
 
     /** Sends the street set, but for the chunk numbers in [held]. */
     private fun sendStreets(held: Set<Int> = emptySet()) {
         val bytes = streetsBytes ?: return
-        Protocol.streetMessages(streetsId, bytes).filter { it["seq"] !in held }.forEach(watch::send)
+        val id = streetsId
+        for (chunk in Protocol.streetMessages(id, bytes).filter { it["seq"] !in held }) {
+            watch.send(chunk) {
+                if (id == streetsId && heldChunks.add(chunk["seq"] as Int)) {
+                    mutableState.update { it.copy(delivery = it.delivery.copy(chunks = heldChunks.size)) }
+                }
+            }
+        }
     }
 
     private fun finish() {
@@ -322,6 +364,7 @@ class NavigationSession(
         streetsBytes = null
         streetsCover = emptyList()
         streetNames = emptyList()
+        heldChunks.clear()
         rerouting = false
     }
 

@@ -2,6 +2,7 @@ package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Phase
@@ -42,9 +43,17 @@ class NavigationSessionTest {
     private class RecordingWatch : WatchChannel {
         val sent = ArrayList<Map<String, Any>>()
         var opened = 0
+        private val receipts = ArrayList<() -> Unit>()
 
-        override fun send(message: Map<String, Any>) {
+        override fun send(message: Map<String, Any>, onDelivered: () -> Unit) {
             sent.add(message)
+            receipts.add(onDelivered)
+        }
+
+        /** The watch gets every message sent so far. */
+        fun deliver() {
+            receipts.forEach { it() }
+            receipts.clear()
         }
 
         override fun openApp() {
@@ -181,6 +190,43 @@ class NavigationSessionTest {
         h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(0.0, 0.0), 0))
         assertNotEquals(h.watch.sent[0]["id"], h.lastRouteId())
         assertEquals("Lindenstraat", firstTurnName(h.watch.sent.last { it["t"] == "route" }))
+    }
+
+    /** The phone shows what reached the watch: "route ✓ · streets 7/11". */
+    @Test
+    fun deliveryCountsWhatReachedTheWatch() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute()), scope = scope).planned()
+        val chunks = h.state.delivery.of
+        assertTrue(chunks > 0)
+        h.session.send()
+        assertEquals(Delivery(route = false, chunks = 0, of = chunks), h.state.delivery)
+        h.watch.deliver()
+        assertEquals(Delivery(route = true, chunks = chunks, of = chunks), h.state.delivery)
+        // A new route is not on the watch until it gets there.
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 85))
+        assertEquals(Delivery(route = false, chunks = chunks, of = chunks), h.state.delivery)
+        h.watch.deliver()
+        assertTrue(h.state.delivery.route)
+    }
+
+    /** A hello says what the watch holds, also after the phone app lost track. */
+    @Test
+    fun helloTellsWhatTheWatchHolds() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), FakeStreets(ways = crowded), scope).planned()
+        assertTrue(h.state.streetsTrimmed)
+        h.session.send()
+        val routeId = h.watch.sent[0]["id"] as Int
+        val streetsId = h.watch.sent[1]["sid"] as Int
+        val chunks = h.state.delivery.of
+        h.session.onWatchMessage(WatchMessage.Hello(routeId, streetsId))
+        assertEquals(Delivery(route = true, chunks = chunks, of = chunks), h.state.delivery)
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1, partialStreetsId = streetsId, heldChunks = setOf(0, 2)))
+        assertEquals(Delivery(route = false, chunks = 2, of = chunks), h.state.delivery)
+    }
+
+    /** More streets than fit the watch around the L-shaped route. */
+    private val crowded = (0 until 400).map { i ->
+        Way(StreetKind.MINOR, (0 until 100).map { at(i % 40 - 20.0 + if (it % 2 == 0) 0.0 else 10.0, it * 2.0) })
     }
 
     @Test

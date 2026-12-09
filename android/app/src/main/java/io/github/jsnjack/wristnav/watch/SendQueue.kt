@@ -9,8 +9,8 @@ package io.github.jsnjack.wristnav.watch
  * already waiting or on its way is not queued twice.
  */
 class SendQueue {
-    /** A message and how often it was tried. */
-    class Item(val message: Map<String, Any>) {
+    /** A message, how often it was tried, and what to do once the watch has it. */
+    class Item(val message: Map<String, Any>, val onDelivered: () -> Unit = {}) {
         var attempts = 0
     }
 
@@ -21,8 +21,11 @@ class SendQueue {
     /** The messages in the order they will go; for tests. */
     fun messages(): List<Map<String, Any>> = items.map { it.message }
 
-    /** Queues [message]; [sending] is the message on its way now, if any. */
-    fun add(message: Map<String, Any>, sending: Map<String, Any>? = null) {
+    /**
+     * Queues [message]; [sending] is the message on its way now, if any.
+     * [onDelivered] runs when the watch has it, never for a message dropped.
+     */
+    fun add(message: Map<String, Any>, sending: Map<String, Any>? = null, onDelivered: () -> Unit = {}) {
         when (message["t"]) {
             "route" -> items.removeAll { it.message["t"] == "route" }
             "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" }
@@ -31,7 +34,7 @@ class SendQueue {
                 if (sameChunk(message, sending) || items.any { sameChunk(message, it.message) }) return
             }
         }
-        insert(Item(message))
+        insert(Item(message, onDelivered))
     }
 
     /**
