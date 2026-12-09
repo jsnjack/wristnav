@@ -67,8 +67,11 @@ real tile around Dam Square, cut down to its transportation layer.
 3. Simplify with Douglas–Peucker, 2 m tolerance.
 4. Split pieces over 255 points (one count byte per record).
 5. If the set is over 32,000 bytes, simplify again at 4 m, then 8 m. If it is
-   still too big, leave out the paths, then add main streets before minor
-   ones until the set is full.
+   still too big, fill the set with main streets, then minor streets, then
+   paths, each nearest the route first; a record that does not fit is
+   skipped and smaller ones still fill the rest. A long ride used to lose all
+   its paths, cycleways included (a 9.9 km ride kept 14.5 KB); now it keeps
+   the ones along its route.
 
 The watch keeps the set in `Application.Storage`. Indexed, a 32 KB set takes
 about 200 KB of the FR255's memory (see below), which leaves room for the

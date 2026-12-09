@@ -43,20 +43,26 @@ object StreetEncoder {
             val records = pieces.flatMap { (kind, points) -> pack(kind, points, tolerance) }
             if (records.sumOf { it.size } <= MAX_BYTES) return drawOrder(records)
         }
-        // Still too big for the watch: leave out the paths, then main streets
-        // before minor ones until the set is full.
-        val records = pieces.filter { it.first != StreetKind.PATH }
-            .flatMap { (kind, points) -> pack(kind, points, TOLERANCES.last()) }
-            .sortedBy { it.kind.code }
+        // Still too big for the watch: main streets first, then minor streets,
+        // then paths, each nearest the route first, until the set is full. A
+        // record that does not fit is skipped, so smaller ones still fill the
+        // rest; a long ride keeps the cycleways along its route.
+        val ranked = pieces.map { (kind, points) -> Ranked(kind, points, points.minOf { Geometry.distanceToLine(it, corridor) }) }
+            .sortedWith(compareBy({ it.kind.code }, { it.distance }))
         val kept = ArrayList<Record>()
         var total = 0
-        for (record in records) {
-            if (total + record.size > MAX_BYTES) break
-            kept.add(record)
-            total += record.size
+        for (piece in ranked) {
+            for (record in pack(piece.kind, piece.points, TOLERANCES.last())) {
+                if (total + record.size > MAX_BYTES) continue
+                kept.add(record)
+                total += record.size
+            }
         }
         return drawOrder(kept)
     }
+
+    /** A piece of street and how close it comes to the route, in metres. */
+    private class Ranked(val kind: StreetKind, val points: List<Point>, val distance: Double)
 
     /** Paths first and main streets last, so the watch draws main streets on top. */
     private fun drawOrder(records: List<Record>) = records.sortedByDescending { it.kind.code }
