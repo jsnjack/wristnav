@@ -107,10 +107,10 @@ as it can (`NavController.updatePosition`, `MapView`):
   redraws about every other second, and standing at a traffic light costs
   no drawing. The data page and the arrival page redraw on every fix, since
   their timers run.
-- Each drawing reads only what can be on the screen: the square around the
-  round screen, centred ahead of the walker. Route and track segments wholly
-  beyond one side of it are skipped, and where the route lies more than
-  100 m beyond the square, `drawRoute` skips ahead along it to the first
+- Each drawing reads only what can be on the screen: the grid box around the
+  visible map, the round screen between the banner and the bottom strip.
+  Route and track segments wholly beyond one side of it are skipped, and
+  where the route lies more than 100 m beyond the box, `drawRoute` skips ahead along it to the first
   point that may be on it, so a 10 km route costs about as much to draw as a
   short one. Streets come from a lookup by area with a limit per frame
   ([streets.md](streets.md)), because a call that runs too long closes the

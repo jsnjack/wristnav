@@ -101,9 +101,13 @@ An indexed full set takes about 200 KB of the app's 512 KB, so two do not fit:
 the watch drops the old set before it builds the new one and shows no streets
 until the new one is ready.
 
-Each frame asks for the streets whose box meets the square around the round
-screen (`Streets.overlapping`), and the lookup checks only the cells that
-square covers. In the simulator a frame can draw about 1,800 street points, or
+Each frame asks for the streets whose box meets the grid box around the
+visible map (`Streets.overlapping`): the round screen between the banner and
+the bottom strip, widened by half the widest pen (`MapView.setVisibleBox`).
+That box is about 70 % of the square around the whole screen on average over
+headings, and half when the map faces a compass point, so fewer streets are
+looked up and more of the budget goes to those that show. The lookup checks
+only the cells that box covers. In the simulator a frame can draw about 1,800 street points, or
 1,500 beside a long route and a full track, so the lookup stops at 1,000
 (`MapView.STREET_BUDGET`): one for each street it checks, plus the points of
 each street it returns. Over the budget it leaves out the paths, then the

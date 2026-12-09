@@ -25,9 +25,16 @@ class MapView extends WatchUi.View {
     const COLOR_MINOR = 0x555555;
     const COLOR_OLD_ROUTE = 0xAAAAAA;
 
-    //! Everything this many pixels from the middle of the screen can be on
-    //! it: its 130 px radius plus room for wide lines.
-    const REACH_PX = 150.0f;
+    //! The visible map is the round screen between the banner and the bottom
+    //! strip. Widened by half the widest pen (main streets at the closest
+    //! zoom, 19 px), it is a circle of WINDOW_RADIUS px cut by the lines
+    //! WINDOW_TOP and WINDOW_BOTTOM, which it crosses CHORD_TOP and
+    //! CHORD_BOTTOM px either side of the middle.
+    const WINDOW_RADIUS = 140.0f;
+    const WINDOW_TOP = 64.0f;
+    const WINDOW_BOTTOM = 221.0f;
+    const CHORD_TOP = 123.5f;
+    const CHORD_BOTTOM = 106.4f;
     //! The most street drawing one frame may do, in points plus one per
     //! street (Streets.overlapping): the watchdog stops the app after 120,000
     //! bytecodes in one call (docs/streets.md).
@@ -131,17 +138,7 @@ class MapView extends WatchUi.View {
         }
         _cos = Math.cos(_c.heading).toFloat();
         _sin = Math.sin(_c.heading).toFloat();
-        // The square around the round screen, in grid metres. Its middle is
-        // (_cy - SCREEN_CY) px ahead of the walker. Bounding the screen instead
-        // of the walker's 260 px reach reads a third of the street points.
-        var ahead = (_cy - SCREEN_CY) / _scale;
-        var midX = _px + ahead * _sin;
-        var midY = _py + ahead * _cos;
-        var reach = REACH_PX / _scale;
-        _left = midX - reach;
-        _right = midX + reach;
-        _bottom = midY - reach;
-        _top = midY + reach;
+        setVisibleBox();
 
         drawStreets(dc);
         if (offRoute && _c.rerouting) {
@@ -162,6 +159,57 @@ class MapView extends WatchUi.View {
         drawBanner(dc, route, offRoute, connected);
         drawToast(dc, 80);
         drawBottomStrip(dc, offRoute, connected);
+    }
+
+    //! Sets _left, _right, _bottom and _top to the grid box around the
+    //! visible map. The window is convex, so its farthest points in each grid
+    //! direction are its four corners or the points where its circle faces
+    //! east, west, north or south. Averaged over headings the box is about
+    //! 70 % of the square around the whole screen, and half when the map faces
+    //! a compass point: fewer streets to look up, more of the budget for the
+    //! ones that show.
+    private function setVisibleBox() as Void {
+        _left = 1.0e9f;
+        _right = -1.0e9f;
+        _bottom = 1.0e9f;
+        _top = -1.0e9f;
+        boxPoint(CX - CHORD_TOP, WINDOW_TOP);
+        boxPoint(CX + CHORD_TOP, WINDOW_TOP);
+        boxPoint(CX - CHORD_BOTTOM, WINDOW_BOTTOM);
+        boxPoint(CX + CHORD_BOTTOM, WINDOW_BOTTOM);
+        var rc = WINDOW_RADIUS * _cos;
+        var rs = WINDOW_RADIUS * _sin;
+        // Grid east, west, north and south, as directions on the screen.
+        boxPointInWindow(CX + rc, SCREEN_CY - rs);
+        boxPointInWindow(CX - rc, SCREEN_CY + rs);
+        boxPointInWindow(CX - rs, SCREEN_CY - rc);
+        boxPointInWindow(CX + rs, SCREEN_CY + rc);
+    }
+
+    private function boxPointInWindow(u as Float, v as Float) as Void {
+        if (v >= WINDOW_TOP && v <= WINDOW_BOTTOM) {
+            boxPoint(u, v);
+        }
+    }
+
+    //! Widens the visible box to take in the screen point (u, v).
+    private function boxPoint(u as Float, v as Float) as Void {
+        var a = (u - CX) / _scale;
+        var b = (_cy - v) / _scale;
+        var wx = _px + a * _cos + b * _sin;
+        var wy = _py - a * _sin + b * _cos;
+        if (wx < _left) {
+            _left = wx;
+        }
+        if (wx > _right) {
+            _right = wx;
+        }
+        if (wy < _bottom) {
+            _bottom = wy;
+        }
+        if (wy > _top) {
+            _top = wy;
+        }
     }
 
     //! Screen x of a grid point under the current transform.
