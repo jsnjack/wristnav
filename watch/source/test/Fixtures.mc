@@ -72,6 +72,19 @@ module Fixtures {
         return {"t" => "streets", "sid" => sid, "seq" => 0, "of" => 1, "data" => base64(bytes)};
     }
 
+    //! [distance, metres along the route] of the closest point on segments
+    //! from..to, checking each one.
+    function nearest(route as Route, x as Float, y as Float, from as Number, to as Number) as Array<Float> {
+        var best = [1.0e9f, 0.0f] as Array<Float>;
+        for (var i = from; i <= to; i++) {
+            var hit = Geo.projectOnSegment(x, y, route.xs[i], route.ys[i], route.xs[i + 1], route.ys[i + 1]);
+            if (hit[0] < best[0]) {
+                best = [hit[0], route.cum[i] + hit[1] * (route.cum[i + 1] - route.cum[i])] as Array<Float>;
+            }
+        }
+        return best;
+    }
+
     function near(a as Float or Double, b as Float or Double, tolerance as Float or Double) as Boolean {
         var d = a - b;
         return d < tolerance && d > -tolerance;

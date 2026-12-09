@@ -149,3 +149,48 @@ function guidanceAlertsAtAStraightRoundabout(logger as Logger) as Boolean {
     Test.assertEqual(g.update(0.0f, 210.0f, 3), GuidanceEvent.NONE);
     return !g.missedTurn && !g.isOffRoute;
 }
+
+//! The scan of the rest of the route skips stretches that cannot come
+//! within the off-route distance; it must still find exactly what checking
+//! every segment finds. The route snakes over ten legs of 400 m, 100 m apart.
+(:test)
+function guidanceMatchesTheRestOfTheRouteExactly(logger as Logger) as Boolean {
+    var points = [] as Array<Array<Number>>;
+    for (var leg = 0; leg < 10; leg++) {
+        for (var step = 0; step <= 40; step++) {
+            points.add([leg * 100, leg % 2 == 0 ? step * 10 : 400 - step * 10]);
+        }
+    }
+    var route = Fixtures.route(points, [[points.size() - 1, TurnCode.ARRIVE, ""]]);
+    var last = route.xs.size() - 2;
+    var checked = 0;
+    for (var px = -40; px <= 960; px += 53) {
+        for (var py = -40; py <= 460; py += 71) {
+            var x = px.toFloat();
+            var y = py.toFloat();
+            // What checking every segment finds, by the rule in Guidance.update:
+            // the 40 segments ahead of the start first, then the rest.
+            var window = Fixtures.nearest(route, x, y, 0, 40);
+            var best = window;
+            if (window[0] > 30.0f) {
+                var rest = Fixtures.nearest(route, x, y, 41, last);
+                if (rest[0] <= 30.0f) {
+                    best = rest;
+                }
+            }
+            var g = new Guidance();
+            g.setRoute(route);
+            g.update(x, y, 0);
+            if (!Fixtures.near(g.offset, best[0], 0.01f)) {
+                logger.debug("offset at " + px + "," + py + ": " + g.offset + " != " + best[0]);
+                return false;
+            }
+            if (best[0] <= 30.0f && !Fixtures.near(g.along, best[1], 0.01f)) {
+                logger.debug("along at " + px + "," + py + ": " + g.along + " != " + best[1]);
+                return false;
+            }
+            checked++;
+        }
+    }
+    return checked > 100;
+}

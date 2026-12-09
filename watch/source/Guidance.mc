@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Math;
 
 //! What changed on a position update, for the controller to act on.
 module GuidanceEvent {
@@ -28,6 +29,9 @@ class Guidance {
     //! Segments searched behind and ahead of the last match on each fix.
     const LOOK_BACK = 3;
     const LOOK_AHEAD = 40;
+    //! The scan of the rest of the route jumps ahead from a point at least
+    //! this much farther from the walker than the off-route distance.
+    const SKIP_METRES = 50.0f;
 
     public var offRouteMetres as Float = 30.0f;
     public var offRouteSeconds as Number = 10;
@@ -140,13 +144,13 @@ class Guidance {
         }
         var from = segment - LOOK_BACK;
         var to = segment + LOOK_AHEAD;
-        match(current, x, y, from < 0 ? 0 : from, to > last ? last : to);
+        match(current, x, y, from < 0 ? 0 : from, to > last ? last : to, 0.0f);
         if (_bestDist > offRouteMetres && to < last) {
             // A shortcut can bring the walker back onto the route further on.
             var nearIndex = _bestIndex;
             var nearDist = _bestDist;
             var nearT = _bestT;
-            match(current, x, y, to + 1, last);
+            match(current, x, y, to + 1, last, offRouteMetres);
             if (_bestDist > offRouteMetres) {
                 _bestIndex = nearIndex;
                 _bestDist = nearDist;
@@ -213,21 +217,79 @@ class Guidance {
         return GuidanceEvent.NONE;
     }
 
-    //! Finds the segment in [from, to] closest to (x, y).
-    private function match(current as Route, x as Float, y as Float, from as Number, to as Number) as Void {
-        _bestIndex = from;
-        _bestDist = 1.0e9f;
-        _bestT = 0.0f;
+    //! Finds the segment in [from, to] closest to (x, y). With a limit, it
+    //! looks only for a segment within limit metres: the result is exact when
+    //! one exists, and farther than limit when none does.
+    //!
+    //! This runs on every fix, and with a limit over the whole route, in the
+    //! same call as a route message: so it allocates nothing, compares squared
+    //! distances, and skips the stretches that cannot come close (the
+    //! watchdog, docs/navigation.md).
+    private function match(current as Route, x as Float, y as Float, from as Number, to as Number, limit as Float) as Void {
         var xs = current.xs;
         var ys = current.ys;
-        for (var i = from; i <= to; i++) {
-            var hit = Geo.projectOnSegment(x, y, xs[i], ys[i], xs[i + 1], ys[i + 1]);
-            if (hit[0] < _bestDist) {
-                _bestDist = hit[0];
-                _bestT = hit[1];
-                _bestIndex = i;
+        var cum = current.cum;
+        var skipBeyond = limit + SKIP_METRES;
+        skipBeyond = limit > 0.0f ? skipBeyond * skipBeyond : 1.0e18f;
+        var bestD2 = 1.0e18f;
+        var bestT = 0.0f;
+        var bestIndex = from;
+        var i = from;
+        while (i <= to) {
+            var px = x - xs[i];
+            var py = y - ys[i];
+            var a2 = px * px + py * py;
+            if (a2 > skipBeyond) {
+                // The route is never shorter than a straight line, so a point
+                // s metres further along it is at least (a - s) metres from the
+                // walker: every segment that ends before target stays farther
+                // than limit. The extra metre covers rounding in cum.
+                var target = cum[i] + Math.sqrt(a2).toFloat() - limit - 1.0f;
+                if (cum[to + 1] < target) {
+                    break;
+                }
+                var lo = i;
+                var hi = to + 1;
+                while (hi - lo > 1) {
+                    var mid = (lo + hi) / 2;
+                    if (cum[mid] < target) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                if (lo > i) {
+                    i = lo;
+                    px = x - xs[i];
+                    py = y - ys[i];
+                }
             }
+            // Geo.projectOnSegment inlined, without its array.
+            var dx = xs[i + 1] - xs[i];
+            var dy = ys[i + 1] - ys[i];
+            var len2 = dx * dx + dy * dy;
+            var t = 0.0f;
+            if (len2 > 0.0f) {
+                t = (px * dx + py * dy) / len2;
+                if (t < 0.0f) {
+                    t = 0.0f;
+                } else if (t > 1.0f) {
+                    t = 1.0f;
+                }
+            }
+            var qx = t * dx - px;
+            var qy = t * dy - py;
+            var d2 = qx * qx + qy * qy;
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                bestT = t;
+                bestIndex = i;
+            }
+            i++;
         }
+        _bestIndex = bestIndex;
+        _bestDist = Math.sqrt(bestD2).toFloat();
+        _bestT = bestT;
     }
 
     private function checkTurns(current as Route) as Number {

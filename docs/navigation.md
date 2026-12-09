@@ -21,6 +21,15 @@ behind to 40 ahead of the last match. When that is more than the off-route
 distance away, it also searches the rest of the route, so a shortcut that
 rejoins the route further on is followed.
 
+That search runs on every fix while off route, and in the same call as a
+route message, so it must stay well inside the watchdog's 120,000 bytecodes
+(docs/simulator.md). It allocates nothing per segment and compares squared
+distances. From a route point that lies far from the walker, it jumps ahead:
+the route is never shorter than a straight line, so a point s metres further
+along is at least (distance − s) metres away, and every segment that ends
+before that could reach the off-route distance is skipped. The result is the
+same as checking every segment.
+
 A bike at 25 km/h covers 7 m a second, five times a walker's pace, so a ride
 alerts earlier and notices a wrong way sooner:
 
