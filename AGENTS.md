@@ -40,9 +40,10 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     Route.mc Streets.mc    decode the phone's messages; Codec.mc base64 and int16, Geo.mc the grid
     Track.mc               the walked path, thinned to 400 points
     MapView.mc Draw.mc     the map page, data page and waiting page; arrows, flag, icons
-    NavDelegate.mc         buttons and the menu
+    NavDelegate.mc         buttons and the pause menu
     Recorder.mc Buzz.mc    activity recording and vibration patterns
     PhoneLink.mc Format.mc phone transmit/receive; distance, time and pace text
+    Log.mc                 the app log, GARMIN/Apps/LOGS/WRISTNAV.TXT on the watch (docs/simulator.md)
     Demo.mc                (:demo) walk with a missed turn and reroute; (:live) empty stub
     test/                  (:test) unit tests and fixtures, run in the simulator
 android/                   companion app (Kotlin, Compose), its own Gradle build

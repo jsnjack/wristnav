@@ -88,6 +88,10 @@
     <string name="section_ride">When cycling</string>
     <string name="ride_help">A bike covers ground five times faster than a walker, so it gets its own alert, a shorter wait and streets closer to the route.</string>
     <string name="street_radius">Streets around the route</string>
+    <string name="watch_colours">Watch colours</string>
+    <string name="colours_auto">Auto</string>
+    <string name="colours_dark">Dark</string>
+    <string name="colours_light">Light</string>
     <string name="settings_apply">Changes reach the watch with the next route.</string>
 
     <string name="section_routes">Route servers</string>

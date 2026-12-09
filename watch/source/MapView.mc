@@ -9,35 +9,35 @@ class MapView extends WatchUi.View {
     const CX = 130;
     //! The middle of the round screen, which is 260 px across.
     const SCREEN_CY = 130;
-    //! Where the walker sits: low on the screen to show more ahead, or in
-    //! the middle while off the route so the streets behind show too.
-    const CY_ON_ROUTE = 184;
-    const CY_OFF_ROUTE = 140;
-    const BANNER_HEIGHT = 74;
-    const STRIP_TOP = 211;
+    //! Where the walker sits: low on the map to show more ahead, or higher
+    //! while off the route so the streets behind show too.
+    const CY_ON_ROUTE = 168;
+    const CY_OFF_ROUTE = 120;
+    //! The turn panel fills the screen below PANEL_TOP, where the map shows
+    //! only the way already walked; the top line, the distance and time
+    //! left, is centred on TOP_LINE_Y (docs/navigation.md).
+    const PANEL_TOP = 190;
+    const TOP_LINE_Y = 26;
+    //! The panel's second line is cut to this width: the round screen is narrow there.
+    const NAME_WIDTH = 140;
 
     const COLOR_GUIDE = 0x00AA55;
     const COLOR_OFF_ROUTE = 0xAA0000;
     const COLOR_NO_PHONE = 0xFFAA00;
-    const COLOR_ROUTE = 0xFF00FF;
-    const COLOR_TRACK = 0x00AAFF;
-    const COLOR_MAIN = 0xAAAAAA;
-    const COLOR_MINOR = 0x555555;
-    const COLOR_OLD_ROUTE = 0xAAAAAA;
     //! The "then" sign: smaller than the next turn's and set off by a bar.
     const COLOR_THEN = 0xFFFFFF;
     const THEN_WIDTH = 33;
 
-    //! The visible map is the round screen between the banner and the bottom
-    //! strip. Widened by half the widest pen (main streets at the closest
-    //! zoom, 19 px), it is a circle of WINDOW_RADIUS px cut by the lines
-    //! WINDOW_TOP and WINDOW_BOTTOM, which it crosses CHORD_TOP and
-    //! CHORD_BOTTOM px either side of the middle.
-    const WINDOW_RADIUS = 140.0f;
-    const WINDOW_TOP = 64.0f;
-    const WINDOW_BOTTOM = 221.0f;
-    const CHORD_TOP = 123.5f;
-    const CHORD_BOTTOM = 106.4f;
+    //! The visible map is the round screen above the turn panel. Widened by
+    //! half the widest pen (main streets at the closest zoom, 29 px), it is a
+    //! circle of WINDOW_RADIUS px cut by the line WINDOW_BOTTOM, which it
+    //! crosses CHORD_BOTTOM px either side of the middle. WINDOW_TOP is the
+    //! circle's top, where its chord is CHORD_TOP.
+    const WINDOW_RADIUS = 145.0f;
+    const WINDOW_TOP = -15.0f;
+    const WINDOW_BOTTOM = 205.0f;
+    const CHORD_TOP = 0.0f;
+    const CHORD_BOTTOM = 124.1f;
     //! The most street drawing one frame may do, in points plus one per
     //! street (Streets.overlapping): the watchdog stops the app after 120,000
     //! bytecodes in one call (docs/streets.md).
@@ -59,6 +59,15 @@ class MapView extends WatchUi.View {
     private var _right as Float = 0.0f;
     private var _bottom as Float = 0.0f;
     private var _top as Float = 0.0f;
+    // This frame's colours, dark or light (setPalette).
+    private var _bg as Number = Graphics.COLOR_BLACK;
+    private var _fg as Number = Graphics.COLOR_WHITE;
+    private var _muted as Number = Graphics.COLOR_LT_GRAY;
+    private var _main as Number = Graphics.COLOR_WHITE;
+    private var _minor as Number = Graphics.COLOR_LT_GRAY;
+    private var _route as Number = 0xFF00FF;
+    private var _oldRoute as Number = 0xAA00AA;
+    private var _track as Number = 0x00AAFF;
 
     function initialize(controller as NavController) {
         View.initialize();
@@ -69,7 +78,8 @@ class MapView extends WatchUi.View {
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        setPalette(_c.light);
+        dc.setColor(_fg, _bg);
         dc.clear();
         if (_c.guidance.route == null) {
             drawWaiting(dc);
@@ -82,41 +92,60 @@ class MapView extends WatchUi.View {
         }
     }
 
+    //! Dark: white main streets and light grey small ones on black. Light:
+    //! black and dark grey on white, with a darker route and track that stand
+    //! out on white (NavController.updateColours).
+    private function setPalette(light as Boolean) as Void {
+        _bg = light ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK;
+        _fg = light ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
+        _muted = light ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY;
+        _main = _fg;
+        _minor = light ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY;
+        _route = light ? 0xAA00AA : 0xFF00FF;
+        _oldRoute = light ? 0xFF55FF : 0xAA00AA;
+        _track = light ? 0x0055FF : 0x00AAFF;
+    }
+
     private function drawWaiting(dc as Dc) as Void {
         // The version shows which release is installed: the phone warns when its own differs.
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 32, Graphics.FONT_XTINY, _c.version(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 52, Graphics.FONT_SMALL, "Wristnav", Graphics.TEXT_JUSTIFY_CENTER);
         dc.drawText(CX, 100, Graphics.FONT_XTINY, "Send a route", Graphics.TEXT_JUSTIFY_CENTER);
         dc.drawText(CX, 122, Graphics.FONT_XTINY, "from the phone", Graphics.TEXT_JUSTIFY_CENTER);
         var connected = _c.isPhoneConnected();
-        dc.setColor(connected ? Graphics.COLOR_GREEN : COLOR_NO_PHONE, Graphics.COLOR_TRANSPARENT);
+        // Bright green and orange are hard to read on white.
+        var ok = _c.light ? COLOR_GUIDE : Graphics.COLOR_GREEN;
+        dc.setColor(connected ? ok : (_c.light ? Graphics.COLOR_ORANGE : COLOR_NO_PHONE), Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 166, Graphics.FONT_XTINY, connected ? "Phone connected" : "Phone not connected",
             Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 192, Graphics.FONT_XTINY, _c.gpsReady ? "GPS ready" : "Waiting for GPS",
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 192, Graphics.FONT_XTINY, _c.gpsReady ? "GPS ready" : "Finding GPS…",
             Graphics.TEXT_JUSTIFY_CENTER);
+        if (_c.gpsSearching()) {
+            drawGpsRing(dc);
+        }
         dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 222, Graphics.FONT_XTINY, "BACK: exit", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         drawToast(dc, 20);
     }
 
-    //! The arrival page: the destination, the recording and how to save it.
+    //! The arrival page: the destination, the recording and how to end it.
     private function drawArrived(dc as Dc) as Void {
         var route = _c.guidance.route as Route;
-        Draw.flag(dc, CX + 8, 78, 50, Graphics.COLOR_WHITE);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        Draw.flag(dc, CX + 8, 78, 50, _fg);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 140, Graphics.FONT_MEDIUM, "Arrived", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.drawText(CX, 170, Graphics.FONT_XTINY, route.destination, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         var hint = "BACK: map";
         if (_c.recorder.hasSession()) {
-            hint = "START: keep or discard";
+            hint = _c.recorder.isRecording() ? "START: save or discard" : "START: resume";
             var info = Activity.getActivityInfo();
             if (info != null && info.elapsedDistance != null && info.timerTime != null) {
                 var walked = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f") + " km · "
                     + Format.clock(info.timerTime as Number);
-                dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(CX, 194, Graphics.FONT_XTINY, walked, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             }
         }
@@ -145,23 +174,25 @@ class MapView extends WatchUi.View {
 
         drawStreets(dc);
         if (offRoute && _c.rerouting) {
-            drawRoute(dc, route, guidance.segment, COLOR_OLD_ROUTE, 3);
+            drawRoute(dc, route, guidance.segment, _oldRoute, 3);
         } else {
-            drawRoute(dc, route, guidance.segment, COLOR_ROUTE, widthFor(10.0f, 5));
+            drawRoute(dc, route, guidance.segment, _route, widthFor(10.0f, 5));
         }
         drawTrack(dc);
         drawTurnMarks(dc, route);
         var end = route.xs.size() - 1;
-        Draw.flag(dc, sx(route.xs[end], route.ys[end]).toNumber(), (sy(route.xs[end], route.ys[end]) - 8).toNumber(), 18,
-            Graphics.COLOR_WHITE);
+        Draw.flag(dc, sx(route.xs[end], route.ys[end]).toNumber(), (sy(route.xs[end], route.ys[end]) - 8).toNumber(), 18, _fg);
         if (offRoute && !connected) {
             drawWayBack(dc);
         }
         drawWalker(dc);
         drawScaleBar(dc);
-        drawBanner(dc, route, offRoute, connected);
-        drawToast(dc, 80);
-        drawBottomStrip(dc, offRoute, connected);
+        if (_c.gpsSearching()) {
+            drawGpsRing(dc);
+        }
+        drawTopLine(dc, offRoute, connected);
+        drawPanel(dc, route, offRoute, connected);
+        drawToast(dc, TOP_LINE_Y + 14);
     }
 
     //! Sets _left, _right, _bottom and _top to the grid box around the
@@ -255,13 +286,13 @@ class MapView extends WatchUi.View {
             }
             var width;
             if (g == 2) {
-                dc.setColor(COLOR_MAIN, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(_main, Graphics.COLOR_TRANSPARENT);
                 width = widthFor(12.0f, 3);
             } else if (g == 1) {
-                dc.setColor(COLOR_MINOR, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(_minor, Graphics.COLOR_TRANSPARENT);
                 width = widthFor(8.0f, 2);
             } else {
-                dc.setColor(COLOR_MINOR, Graphics.COLOR_TRANSPARENT);
+                dc.setColor(_minor, Graphics.COLOR_TRANSPARENT);
                 width = widthFor(2.5f, 1);
             }
             dc.setPenWidth(width);
@@ -390,7 +421,7 @@ class MapView extends WatchUi.View {
         var ss = _sin * _scale;
         var kx = CX - 1 - _px * cs + _py * ss;
         var ky = _cy - 1 + _px * ss + _py * cs;
-        dc.setColor(COLOR_TRACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_track, Graphics.COLOR_TRANSPARENT);
         for (var i = 0; i < xs.size(); i++) {
             var wx = xs[i];
             var wy = ys[i];
@@ -412,9 +443,9 @@ class MapView extends WatchUi.View {
             }
             var tx = sx(route.xs[turn.index], route.ys[turn.index]);
             var ty = sy(route.xs[turn.index], route.ys[turn.index]);
-            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(tx, ty, 5);
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(2);
             dc.drawCircle(tx, ty, 5);
             dc.setPenWidth(1);
@@ -426,7 +457,7 @@ class MapView extends WatchUi.View {
         var g = _c.guidance;
         var tx = sx(g.nearestX, g.nearestY);
         var ty = sy(g.nearestX, g.nearestY);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         Draw.dashedLine(dc, CX.toFloat(), _cy.toFloat(), tx, ty, 5);
         dc.setPenWidth(1);
@@ -436,9 +467,10 @@ class MapView extends WatchUi.View {
 
     private function drawWalker(dc as Dc) as Void {
         var points = [[CX, _cy - 12], [CX + 9, _cy + 9], [CX, _cy + 4], [CX - 9, _cy + 9]];
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        // Grey while GPS is lost: the walker may be elsewhere by now.
+        dc.setColor(_c.gpsLost() ? _muted : _fg, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon(points);
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         for (var i = 0; i < 4; i++) {
             var a = points[i];
@@ -448,15 +480,15 @@ class MapView extends WatchUi.View {
         dc.setPenWidth(1);
     }
 
-    //! A bar of 50, 100 or 200 m in the bottom right corner.
+    //! A bar of 20, 50, 100 or 200 m in the bottom right corner of the map.
     private function drawScaleBar(dc as Dc) as Void {
-        var metres = _scale >= 0.9f ? 50 : (_scale >= 0.45f ? 100 : 200);
+        var metres = _scale >= 1.8f ? 20 : (_scale >= 0.9f ? 50 : (_scale >= 0.45f ? 100 : 200));
         var length = (metres * _scale).toNumber();
-        var right = 234;
-        var y = 202;
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        var right = 236;
+        var y = 182;
+        dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(right - length - 4, y - 20, length + 8, 24);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(right - length, y, right, y);
         dc.drawLine(right - length, y - 4, right - length, y);
@@ -465,14 +497,20 @@ class MapView extends WatchUi.View {
         dc.drawText(right, y - 21, Graphics.FONT_XTINY, metres.format("%d") + " m", Graphics.TEXT_JUSTIFY_RIGHT);
     }
 
-    private function drawBanner(dc as Dc, route as Route, offRoute as Boolean, connected as Boolean) as Void {
+    //! The turn panel at the bottom: the next turn's sign and distance, with
+    //! its street below, cut to fit; "Turn back" after a missed turn; red, or
+    //! orange without the phone, off the route. The map ahead stays clear.
+    private function drawPanel(dc as Dc, route as Route, offRoute as Boolean, connected as Boolean) as Void {
+        var row1 = PANEL_TOP + 22;
+        var row2 = PANEL_TOP + 47;
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         if (offRoute) {
             var color = _c.rerouting || connected ? COLOR_OFF_ROUTE : COLOR_NO_PHONE;
             var ink = color == COLOR_NO_PHONE ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
             dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(0, 0, 260, BANNER_HEIGHT);
+            dc.fillRectangle(0, PANEL_TOP, 260, 260 - PANEL_TOP);
             dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(CX, 22, Graphics.FONT_SMALL, "OFF ROUTE", Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(CX, row1, Graphics.FONT_SMALL, "OFF ROUTE", center);
             var detail;
             if (_c.rerouting) {
                 detail = "Rerouting…";
@@ -483,15 +521,15 @@ class MapView extends WatchUi.View {
             } else {
                 detail = "Asking the phone…";
             }
-            dc.drawText(CX, 48, Graphics.FONT_XTINY, detail, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(CX, row2, Graphics.FONT_XTINY, fit(dc, detail, Graphics.FONT_XTINY, NAME_WIDTH), center);
             return;
         }
         dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, 0, 260, BANNER_HEIGHT);
+        dc.fillRectangle(0, PANEL_TOP, 260, 260 - PANEL_TOP);
         var turn = _c.guidance.upcomingTurn();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         if (turn == null) {
-            dc.drawText(CX, 30, Graphics.FONT_SMALL, route.destination, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(CX, row1 + 8, Graphics.FONT_SMALL, fit(dc, route.destination, Graphics.FONT_SMALL, NAME_WIDTH + 40), center);
             return;
         }
         if (_c.guidance.missedTurn) {
@@ -500,12 +538,12 @@ class MapView extends WatchUi.View {
             var title = "Turn back";
             var titleWidth = 30 + 8 + dc.getTextWidthInPixels(title, Graphics.FONT_SMALL);
             var titleLeft = CX - titleWidth / 2;
-            Draw.turnArrow(dc, TurnCode.U_TURN, titleLeft + 15, 34, 26, Graphics.COLOR_WHITE);
+            Draw.turnArrow(dc, TurnCode.U_TURN, titleLeft + 15, row1, 26, Graphics.COLOR_WHITE);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(titleLeft + 38, 34, Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(titleLeft + 38, row1, Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
             var back = Format.distance(_c.guidance.offset);
-            dc.drawText(CX, 54, Graphics.FONT_XTINY, turn.name.length() > 0 ? back + " to " + turn.name : back,
-                Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(CX, row2, Graphics.FONT_XTINY,
+                fit(dc, turn.name.length() > 0 ? back + " to " + turn.name : back, Graphics.FONT_XTINY, NAME_WIDTH), center);
             return;
         }
         var distance = Format.distance(_c.guidance.distanceToNextTurn());
@@ -516,17 +554,30 @@ class MapView extends WatchUi.View {
         var then = _c.guidance.thenTurn();
         var groupWidth = 34 + 8 + textWidth + (then != null ? THEN_WIDTH : 0);
         var left = CX - groupWidth / 2;
-        Draw.turnSign(dc, turn, left + 17, 36, 30, Graphics.COLOR_WHITE);
+        Draw.turnSign(dc, turn, left + 17, row1, 30, Graphics.COLOR_WHITE);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(left + 42, 36, font, distance, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(left + 42, row1, font, distance, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         if (then != null) {
             var barX = left + 42 + textWidth + 7;
             dc.setColor(COLOR_THEN, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(barX, 24, 2, 24);
-            Draw.turnSign(dc, then, barX + 16, 36, 20, COLOR_THEN);
+            dc.fillRectangle(barX, row1 - 12, 2, 24);
+            Draw.turnSign(dc, then, barX + 16, row1, 20, COLOR_THEN);
         }
         var name = turn.code == TurnCode.ARRIVE ? route.destination : turn.name;
-        dc.drawText(CX, 54, Graphics.FONT_XTINY, name, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, row2, Graphics.FONT_XTINY, fit(dc, name, Graphics.FONT_XTINY, NAME_WIDTH), center);
+    }
+
+    //! The text, cut with "…" to fit width pixels in font.
+    private function fit(dc as Dc, text as String, font as Graphics.FontType, width as Number) as String {
+        if (dc.getTextWidthInPixels(text, font) <= width) {
+            return text;
+        }
+        var n = text.length() - 1;
+        while (n > 1 && dc.getTextWidthInPixels((text.substring(0, n) as String) + "…", font) > width) {
+            n -= 1;
+        }
+        return (text.substring(0, n) as String) + "…";
     }
 
     private function drawToast(dc as Dc, top as Number) as Void {
@@ -535,32 +586,56 @@ class MapView extends WatchUi.View {
             return;
         }
         var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 20;
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(CX - width / 2, top, width, 24);
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, top + 12, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    private function drawBottomStrip(dc as Dc, offRoute as Boolean, connected as Boolean) as Void {
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, STRIP_TOP, 260, 260 - STRIP_TOP);
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(24, STRIP_TOP, 236, STRIP_TOP);
+    //! The top edge, which shows only the far end of the map: the distance
+    //! and time left, or what keeps guidance from working. Beside it, the
+    //! phone icon only without the phone, and the recording dot only with a
+    //! recording, red while the timer runs.
+    private function drawTopLine(dc as Dc, offRoute as Boolean, connected as Boolean) as Void {
         var text;
         if (!_c.hasFix) {
-            text = "Waiting for GPS";
+            text = "Finding GPS…";
+        } else if (_c.gpsLost()) {
+            text = "GPS lost";
         } else if (offRoute && !connected) {
             text = "No phone link";
         } else {
             var left = _c.guidance.remaining();
             text = Format.distance(left) + " · " + Format.travelTime(left, _c.riding);
         }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 225, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        Draw.phone(dc, 118, 246, connected);
-        // Recording dot: red while the timer runs, grey otherwise.
-        dc.setColor(_c.recorder.isRecording() ? Graphics.COLOR_RED : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(138, 246, 4);
+        var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
+        dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(CX - width / 2, TOP_LINE_Y - 11, width, 22);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, TOP_LINE_Y, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (!connected) {
+            var px = CX - width / 2 - 10;
+            dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(px - 9, TOP_LINE_Y - 11, 18, 22);
+            Draw.phone(dc, px, TOP_LINE_Y, false, _fg);
+        }
+        if (_c.recorder.hasSession()) {
+            dc.setColor(_c.recorder.isRecording() ? Graphics.COLOR_RED : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(CX + width / 2 + 8, TOP_LINE_Y, 5);
+        }
+    }
+
+    //! A ring round the screen's edge while GPS searches, as in the watch's
+    //! own activities: a quarter of it moves on by an eighth on each tick
+    //! (NavController.tick), a turn every 8 seconds.
+    private function drawGpsRing(dc as Dc) as Void {
+        var start = 90 - (_c.ticks % 8) * 45;
+        dc.setPenWidth(8);
+        dc.setColor(_c.light ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(130, 130, 126);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(130, 130, 126, Graphics.ARC_CLOCKWISE, start, start - 90);
+        dc.setPenWidth(1);
     }
 
     private function drawData(dc as Dc) as Void {
@@ -592,7 +667,7 @@ class MapView extends WatchUi.View {
                 heartRate = (info.currentHeartRate as Number).format("%d");
             }
         }
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(6, 150, 254, 150);
         dc.drawLine(CX, 56, CX, 246);
@@ -604,9 +679,9 @@ class MapView extends WatchUi.View {
     }
 
     private function drawField(dc as Dc, x as Number, top as Number, label as String, value as String) as Void {
-        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, top, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, top + 46, Graphics.FONT_NUMBER_MILD, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }

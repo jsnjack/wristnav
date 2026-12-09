@@ -108,16 +108,16 @@ simulator ([docs/simulator.md](docs/simulator.md)).
    before the turn, the second 35 m before, and off route counts after
    5 seconds.
 5. At the destination the watch buzzes once and shows Arrived; the phone says
-   you have arrived. If you recorded the walk, START asks whether to save or
-   discard it.
+   you have arrived. Press START and choose Save to keep the walk in your
+   activities, or Discard; either closes Wristnav and ends navigation on the
+   phone.
 
 On the watch, UP and DOWN zoom, BACK switches between the map and the data
-page, and holding UP opens the menu (stop navigation, exit). Nothing is
-recorded unless you press START, which records the walk (or ride) as a
-Garmin activity; leaving the app with a recording asks whether to save or
-discard it. On a ride the map starts zoomed
-out further and the data page shows speed instead of pace. Before a route arrives,
-BACK exits the app. While navigating, the phone
+page, and START pauses, as in the watch's own activities: Resume, Save or
+Discard. The walk (or ride) records as a Garmin activity from the moment
+the route arrives. Near each turn the map zooms in on the junction. On a
+ride the map starts zoomed out further and the data page shows speed
+instead of pace. Before a route arrives, BACK exits the app. While navigating, the phone
 shows a notification with **Stop** and **Reroute now**.
 
 Settings on the phone (the gear in the search bar) hold the order of the

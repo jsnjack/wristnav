@@ -153,6 +153,17 @@ class Guidance {
         return then;
     }
 
+    //! Metres along the route since the last turn passed; a large number
+    //! before the first, and for a turn at the route's start.
+    function sinceLastTurn() as Float {
+        var current = route;
+        if (current == null || nextTurn == 0) {
+            return 1.0e9f;
+        }
+        var turn = current.turns[nextTurn - 1];
+        return turn.index == 0 ? 1.0e9f : along - turn.along;
+    }
+
     //! Metres from the last match to the next turn; 0 when it is behind.
     function distanceToNextTurn() as Float {
         var turn = upcomingTurn();

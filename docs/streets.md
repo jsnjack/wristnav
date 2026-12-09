@@ -120,10 +120,10 @@ the watch drops the old set before it builds the new one and shows no streets
 until the new one is ready.
 
 Each frame asks for the streets whose box meets the grid box around the
-visible map (`Streets.overlapping`): the round screen between the banner and
-the bottom strip, widened by half the widest pen (`MapView.setVisibleBox`).
-That box is about 70 % of the square around the whole screen on average over
-headings, and half when the map faces a compass point, so fewer streets are
+visible map (`Streets.overlapping`): the round screen above the turn panel,
+widened by half the widest pen (`MapView.setVisibleBox`).
+That box is about 80 % of the square around the whole screen on average over
+headings, and two thirds when the map faces a compass point, so fewer streets are
 looked up and more of the budget goes to those that show. The lookup checks
 only the cells that box covers. In the simulator a frame can draw about 1,800 street points, or
 1,500 beside a long route and a full track, so the lookup stops at 1,000

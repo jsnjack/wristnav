@@ -8,7 +8,7 @@ route (Walk or Cycle) and reaches the watch in `cfg`. The words "walker" and
 "walk" below cover a rider and a ride too.
 
 The watch guides. It matches GPS fixes to the route, gives the turn alerts,
-decides when the walker is off route, records the walk when asked and draws the map. The
+decides when the walker is off route, records the walk and draws the map. The
 phone plans: it finds routes, downloads streets, and answers the watch's
 reroute requests. With the phone out of range the watch keeps guiding on the
 last route, and when the walker leaves it, shows the way back to the route
@@ -66,11 +66,14 @@ course (`NavController.steerHeading`).
 
 ## Screens and buttons
 
-The map is heading-up. The walker sits low on the screen (y = 184) to show
-more ahead, and in the middle while off route. The route ahead is magenta,
-the walked track light blue dots, main streets light grey, minor streets dark
-grey, paths thin. The top banner shows the next turn's arrow, distance and
-street. At a roundabout the arrow is a ring (`Draw.roundabout`): a thin
+The map is heading-up. The walker sits low on the map (y = 168) to show
+more ahead, and higher (y = 120) while off route. The route ahead is magenta,
+the walked track light blue dots, main streets white, minor streets light
+grey, paths thin. The turn panel, green across the bottom of the screen below
+y = 190, shows the next turn's arrow and distance, and the street below them,
+cut with "…" to fit. The panel sits at the bottom, where the map shows only
+the way already walked, so the streets ahead, where the turn is, stay clear.
+At a roundabout the arrow is a ring (`Draw.roundabout`): a thin
 circle, with a thick line from below, round it the way traffic goes, and out
 in the exit's direction; the street line starts with the exit ("Exit 2 ·
 Overtoom"). When the turn after it follows within 30 m on foot or 100 m by
@@ -79,31 +82,69 @@ behind a thin bar (`Guidance.thenTurn`), so two quick turns, such as at a
 canal bridge, are no surprise. After a missed turn it shows a U-turn arrow, "Turn back" and the
 distance back to the turn, until the walker returns or the off-route wait
 ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
-the phone ("Back to route: 40 m", with a dashed line to the route). The bottom
-strip shows the distance and time left (at 5 km/h walking, 25 km/h cycling),
-the phone icon and the recording dot.
+the phone ("Back to route: 40 m", with a dashed line to the route). The top
+line shows the distance and time left (at 5 km/h walking, 25 km/h cycling),
+or "Finding GPS…", "GPS lost" or, off route, "No phone link". Beside it a
+phone icon shows only when the phone is out of reach, and a dot only while a
+walk is recorded (red while the timer runs, grey when paused).
+
+From the first turn alert (`Guidance.firstAlertMetres`) the map zooms in so
+the turn sits 100 px above the walker, up to 2.4 px per metre, and holds
+that until 20 m past the turn; then it returns to the chosen zoom, which the
+junction view never changes (`NavController.junctionScale`). Not off route,
+after a missed turn, or before the destination.
+
+Each turn alert, off route and arrival also turn the backlight on
+(`Buzz.light`), for as long as the watch's own backlight timeout.
+
+The colours follow the phone's "Watch colours" setting (the seventh `cfg`
+value): Auto, the default, is light from sunrise to sunset at the walk's
+start (the watch's weather data, or 7:00 to 19:00 by the clock when it has
+none) and dark at night; Dark and Light keep one. Light draws black and dark
+grey streets on white, with a darker route and track. The watch checks the
+time once a minute (`NavController.updateColours`).
 
 | Button | Action |
 |--------|--------|
-| UP / DOWN | zoom in / out (0.35 to 1.6 px per metre), remembered separately for walking (default 0.75, about 250 m ahead) and cycling (default 0.5, about 370 m ahead) |
+| UP / DOWN | zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 150 m ahead) and cycling (default 0.75, about 220 m ahead) |
 | BACK | switch between the map and the data page (timer, distance, pace or, cycling, speed in km/h, heart rate); on the waiting page, exit |
-| START | start, pause or resume recording: a walk (`SPORT_WALKING`) or, on a bike route, a ride (`SPORT_CYCLING`) |
-| hold UP | menu: Save walk, Discard walk (with a recording), Stop navigation, Exit; "ride" for a ride |
+| START | pause, with the pause menu: Resume, Save walk, Discard walk ("ride" for a ride); while paused, resume |
 
-Recording is opt-in, because most navigations are errands, not sport:
-nothing is recorded until START, and a recording is never saved without
-asking. Exit, and BACK on the waiting page, ask "Keep the walk?" with "Save
-walk and exit" or "Discard walk and exit" while a recording exists; BACK in
-that question leaves the recording running. Only when the system closes the
-app is a recording saved rather than lost (`NavController.stop`).
+The controls follow the watch's own activities. Recording starts when the
+route arrives: a walk (`SPORT_WALKING`) or, on a bike route, a ride
+(`SPORT_CYCLING`), and a reroute or the next walk carries on with it
+(`NavController.startRecording`). A recording also keeps the app open: the
+watch closes an app the phone opened after about 2.5 minutes without a
+button press, but not while it records (seen on 2026-12-10). Save or
+Discard ends the walk: it ends navigation on the phone too (`stop`) and
+closes the app once that message is sent, or after 3 seconds
+(`NavController.finishWalk`). Discard asks "Discard walk?" first. BACK in
+the pause menu leaves the walk paused, with a grey dot, and START resumes
+it. Only when the system closes the app is a recording saved without
+asking (`NavController.stop`). When the phone stops the walk the recording
+carries on on the waiting page, where BACK pauses it and shows the pause
+menu.
 
 Without a route the watch shows a waiting page that says to share a place on
 the phone, with "BACK: exit" and, at the top, the app's version
 ([protocol.md](protocol.md#versions)). BACK exits only there: while navigating it
 switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
-with "START: keep or discard", which asks Save or Discard. BACK returns to the map; the next route closes the
+with "START: save or discard", which shows the pause menu. BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
+
+## GPS
+
+Until the first fix a ring turns round the screen's edge, a quarter of it
+moving on each second (`MapView.drawGpsRing`), and the first fix buzzes once,
+as the watch's own activities do. When fixes stop for 10 s, as in a tunnel,
+the top line says "GPS lost", the walker turns grey and the ring turns
+again; the next fix redraws at once. If GPS sends nothing at all for 30 s
+after it had a fix, the app turns its location events off and on again, at
+most every 2 minutes (`NavController.restartGpsIfQuiet`); waiting for the
+first fix never restarts, since that only starts the search again. The
+timer behind this ticks every second (`NavController.tick`) and checks the
+phone every fifth tick.
 
 ## Battery
 
@@ -112,12 +153,13 @@ satellite systems (`NavController.enableGps`): by default SatIQ, with which
 the watch adds Galileo, GLONASS, BeiDou and the second band (L5) only where
 the sky is hard to read, such as between tall buildings, and otherwise stays
 on one band. Fewer false off-route alarms and reroutes in a city centre are
-worth the extra power there. The phone's "Save battery: GPS only" setting
-(the sixth `cfg` value) asks for GPS alone, Connect IQ's default and the
-cheapest. A watch without SatIQ uses all systems on L1; one that cannot
-choose gets the default. A changed setting restarts a running GPS. GPS rests on the arrival page unless a recording runs
+worth the extra power there. The phone's "Save battery: GPS only" setting (the sixth `cfg`
+value) asks for GPS alone, Connect IQ's default and the cheapest. A watch
+without SatIQ, such as the FR255, uses all systems on both bands (L1 and
+L5), or on L1 where it has one band; one that cannot choose gets the
+default. A changed setting restarts a running GPS. GPS rests on the arrival page while the recording is paused
 (`NavController.setGps`): nothing there follows the walker. It starts again
-with BACK to the map, START to record, a new route, or the waiting page.
+with BACK to the map, START to resume, a new route, or the waiting page.
 
 Besides GPS, drawing the map is the app's main work, so it draws as little
 as it can (`NavController.updatePosition`, `MapView`):
@@ -126,21 +168,23 @@ as it can (`NavController.updatePosition`, `MapView`):
   or the guidance changed (the next turn, off route, "Turn back", arrival,
   rerouting), or a toast is showing. On the route the map faces along it, so
   GPS course noise does not turn it. While the next turn lies beyond the top
-  of the map (110 px ahead), a move must reach 3 px; standing still (under
-  0.8 m/s), GPS wander must reach 4 m. At 0.75 px per metre a walker's map
-  redraws about every other second near a turn and every third far from
-  one, and standing at a traffic light costs no drawing. The data page
+  of the map (168 px ahead), a move must reach 3 px; standing still (under
+  0.8 m/s), GPS wander must reach 4 m. At 1.1 px per metre a walker's map
+  redraws about every second near a turn and every other second far from
+  one, and standing at a traffic light costs no drawing. Near a turn the
+  junction view zooms on each fix, which redraws too. The data page
   redraws on every fix, since its timer runs, and so does the arrival page
   while a recording runs.
 - Each drawing reads only what can be on the screen: the grid box around the
-  visible map, the round screen between the banner and the bottom strip.
+  visible map, the round screen above the turn panel.
   Route and track segments wholly beyond one side of it are skipped, and
   where the route lies more than 100 m beyond the box, `drawRoute` skips ahead along it to the first
   point that may be on it, so a 10 km route costs about as much to draw as a
   short one. Streets come from a lookup by area with a limit per frame
   ([streets.md](streets.md)), because a call that runs too long closes the
   app.
-- The waiting page redraws once, when GPS becomes ready.
+- The waiting page redraws once, when GPS becomes ready. While GPS searches
+  or is lost, any page but the data page redraws every second for the ring.
 - A street chunk from the phone redraws nothing; a complete set redraws once
   it is indexed. A frame reads the phone link from the last 5-second check
   instead of asking the system.

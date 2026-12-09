@@ -1,12 +1,12 @@
 import Toybox.Lang;
-import Toybox.System;
 import Toybox.WatchUi;
 
-//! Buttons: UP and DOWN zoom, BACK switches to the data page, START records,
-//! holding UP opens the menu. Recording is opt-in: nothing is recorded until
-//! START, and a recording is never saved without asking. On the arrival page
-//! START asks whether to keep it and BACK returns to the map. Without a route
-//! BACK leaves the app, asking first about a recording.
+//! Buttons, as in the watch's own activities: UP and DOWN zoom, BACK
+//! switches between the map and the data page, and START pauses and shows
+//! Resume, Save and Discard (showPauseMenu). Recording starts with the
+//! route (NavController.startRecording). Save or Discard ends the walk and
+//! closes the app. On the arrival page BACK returns to the map. Without a
+//! route BACK leaves the app, through the pause menu while a recording runs.
 class NavDelegate extends WatchUi.BehaviorDelegate {
     private var _c as NavController;
 
@@ -16,12 +16,14 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onPreviousPage() as Boolean {
+        Log.line("button: up");
         _c.zoom(true);
         WatchUi.requestUpdate();
         return true;
     }
 
     function onNextPage() as Boolean {
+        Log.line("button: down");
         _c.zoom(false);
         WatchUi.requestUpdate();
         return true;
@@ -30,9 +32,10 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
     //! Returns false on the waiting page, so the system closes the app as
     //! BACK does in other watch apps; while navigating a stray press must not.
     function onBack() as Boolean {
+        Log.line("button: back");
         if (_c.guidance.route == null) {
             if (_c.recorder.hasSession()) {
-                showRecordingMenu(_c, true);
+                pause();
                 return true;
             }
             return false;
@@ -46,37 +49,43 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    //! Pauses and shows the pause menu; when paused, resumes. While
+    //! navigating it also starts a recording that did not start with the
+    //! route.
     function onSelect() as Boolean {
-        if (_c.showsArrival()) {
-            // The walk is over: START asks whether to keep it instead of resuming it.
-            if (_c.recorder.hasSession()) {
-                showRecordingMenu(_c, false);
-            }
-        } else {
-            _c.toggleRecording();
+        Log.line("button: start");
+        if (_c.recorder.isRecording()) {
+            pause();
+        } else if (_c.recorder.hasSession() || _c.guidance.route != null) {
+            _c.resumeRecording();
         }
         WatchUi.requestUpdate();
         return true;
     }
 
-    function onMenu() as Boolean {
-        var menu = new WatchUi.Menu2({:title => "Wristnav"});
-        if (_c.recorder.hasSession()) {
-            var word = _c.activityWord();
-            menu.addItem(new WatchUi.MenuItem("Save " + word, null, :save, null));
-            menu.addItem(new WatchUi.MenuItem("Discard " + word, null, :discard, null));
+    private function pause() as Void {
+        if (_c.recorder.isRecording()) {
+            _c.pauseRecording();
         }
-        if (_c.guidance.route != null) {
-            menu.addItem(new WatchUi.MenuItem("Stop navigation", null, :stopNavigation, null));
-        }
-        menu.addItem(new WatchUi.MenuItem("Exit", null, :exit, null));
-        WatchUi.pushView(menu, new NavMenuDelegate(_c), WatchUi.SLIDE_UP);
-        return true;
+        showPauseMenu(_c);
     }
 }
 
-//! Acts on the menu opened by holding UP.
-class NavMenuDelegate extends WatchUi.Menu2InputDelegate {
+//! The pause menu: Resume, Save or Discard; "ride" for a ride. Save and
+//! Discard end the walk and close the app (NavController.finishWalk), and
+//! Discard asks first. BACK leaves the recording paused, and START then
+//! resumes it.
+function showPauseMenu(c as NavController) as Void {
+    var word = c.activityWord();
+    var menu = new WatchUi.Menu2({:title => Format.capital(word) + " paused"});
+    menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, null));
+    menu.addItem(new WatchUi.MenuItem("Save " + word, null, :save, null));
+    menu.addItem(new WatchUi.MenuItem("Discard " + word, null, :discard, null));
+    WatchUi.pushView(menu, new PauseMenuDelegate(c), WatchUi.SLIDE_UP);
+}
+
+//! Acts on the pause menu.
+class PauseMenuDelegate extends WatchUi.Menu2InputDelegate {
     private var _c as NavController;
 
     function initialize(controller as NavController) {
@@ -86,38 +95,32 @@ class NavMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
-        if (id == :save) {
-            _c.saveRecording();
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        if (id == :resume) {
+            _c.resumeRecording();
+        } else if (id == :save) {
+            _c.finishWalk(true);
         } else if (id == :discard) {
-            _c.discardRecording();
-        } else if (id == :stopNavigation) {
-            _c.stopNavigation(true);
-        } else if (id == :exit) {
-            if (_c.recorder.hasSession()) {
-                // Leaving with a recording asks whether to keep it.
-                WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
-                showRecordingMenu(_c, true);
-                return;
-            }
-            System.exit();
-        } else if (id == :saveExit) {
-            _c.saveRecording();
-            System.exit();
-        } else if (id == :discardExit) {
-            _c.discardRecording();
-            System.exit();
+            WatchUi.pushView(new WatchUi.Confirmation("Discard " + _c.activityWord() + "?"),
+                new DiscardDelegate(_c), WatchUi.SLIDE_UP);
         }
-        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        WatchUi.requestUpdate();
     }
 }
 
-//! Asks whether to keep the recorded walk or ride; [exitAfter] closes the
-//! app once answered. BACK leaves the question unanswered and the recording
-//! running.
-function showRecordingMenu(c as NavController, exitAfter as Boolean) as Void {
-    var word = c.activityWord();
-    var menu = new WatchUi.Menu2({:title => "Keep the " + word + "?"});
-    menu.addItem(new WatchUi.MenuItem("Save " + word, exitAfter ? "and exit" : null, exitAfter ? :saveExit : :save, null));
-    menu.addItem(new WatchUi.MenuItem("Discard " + word, exitAfter ? "and exit" : null, exitAfter ? :discardExit : :discard, null));
-    WatchUi.pushView(menu, new NavMenuDelegate(c), WatchUi.SLIDE_UP);
+//! Discards the walk on Yes; No leaves it paused.
+class DiscardDelegate extends WatchUi.ConfirmationDelegate {
+    private var _c as NavController;
+
+    function initialize(controller as NavController) {
+        ConfirmationDelegate.initialize();
+        _c = controller;
+    }
+
+    function onResponse(response as WatchUi.Confirm) as Boolean {
+        if (response == WatchUi.CONFIRM_YES) {
+            _c.finishWalk(false);
+        }
+        return true;
+    }
 }

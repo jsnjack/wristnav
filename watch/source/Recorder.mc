@@ -2,9 +2,12 @@ import Toybox.Activity;
 import Toybox.ActivityRecording;
 import Toybox.Lang;
 
-//! Records the walk or ride as a normal Garmin activity.
+//! Records the walk or ride as a normal Garmin activity. Unit tests keep
+//! only the state, without a session, so they need no sensors.
 class Recorder {
     private var _session as ActivityRecording.Session? = null;
+    private var _started as Boolean = false;
+    private var _recording as Boolean = false;
     private var _ride as Boolean = false;
 
     function initialize() {
@@ -12,13 +15,12 @@ class Recorder {
 
     //! True while the timer runs.
     function isRecording() as Boolean {
-        var session = _session;
-        return session != null && session.isRecording();
+        return _recording;
     }
 
     //! True once recording has started, until the walk is saved or discarded.
     function hasSession() as Boolean {
-        return _session != null;
+        return _started;
     }
 
     //! True when the recording is a bike ride; its sport is fixed when it starts.
@@ -26,50 +28,57 @@ class Recorder {
         return _ride;
     }
 
-    //! Starts, pauses or resumes the recording; a new one is a ride when
-    //! [riding]. Returns true when it now records.
-    function toggle(riding as Boolean) as Boolean {
-        var session = _session;
-        if (session == null) {
-            session = ActivityRecording.createSession({
-                :name => riding ? "Ride" : "Walk",
-                :sport => riding ? Activity.SPORT_CYCLING : Activity.SPORT_WALKING,
-                :subSport => Activity.SUB_SPORT_GENERIC
-            });
-            _session = session;
+    //! Starts a recording, a ride when [riding], or resumes a paused one.
+    function start(riding as Boolean) as Void {
+        if (!_started) {
+            _started = true;
             _ride = riding;
+            if (!($ has :UnitTestRun)) {
+                _session = ActivityRecording.createSession({
+                    :name => riding ? "Ride" : "Walk",
+                    :sport => riding ? Activity.SPORT_CYCLING : Activity.SPORT_WALKING,
+                    :subSport => Activity.SUB_SPORT_GENERIC
+                });
+            }
         }
-        if (session.isRecording()) {
+        var session = _session;
+        if (session != null && !session.isRecording()) {
+            session.start();
+        }
+        _recording = true;
+    }
+
+    //! Stops the timer; start resumes it.
+    function pause() as Void {
+        var session = _session;
+        if (session != null && session.isRecording()) {
             session.stop();
-            return false;
         }
-        session.start();
-        return true;
+        _recording = false;
     }
 
     //! Saves the recording to the activity history.
     function save() as Void {
+        pause();
         var session = _session;
-        if (session == null) {
-            return;
+        if (session != null) {
+            session.save();
         }
-        if (session.isRecording()) {
-            session.stop();
-        }
-        session.save();
-        _session = null;
+        clear();
     }
 
     //! Throws the recording away.
     function discard() as Void {
+        pause();
         var session = _session;
-        if (session == null) {
-            return;
+        if (session != null) {
+            session.discard();
         }
-        if (session.isRecording()) {
-            session.stop();
-        }
-        session.discard();
+        clear();
+    }
+
+    private function clear() as Void {
         _session = null;
+        _started = false;
     }
 }

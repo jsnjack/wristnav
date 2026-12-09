@@ -18,19 +18,27 @@ class PhoneLink {
         if (data instanceof Dictionary) {
             _onMessage.invoke(data);
         } else {
-            System.println("phone: ignored a message that is not a dictionary");
+            Log.line("phone: ignored a message that is not a dictionary");
         }
     }
 
     //! Sends a message to the phone app; failures are logged.
     function send(message as Dictionary) as Void {
+        sendThen(message, null);
+    }
+
+    //! Sends a message, then calls [done] once it reached the phone or failed.
+    function sendThen(message as Dictionary, done as Method() as Void or Null) as Void {
         if (Demo.SIMULATED_PHONE) {
             // The simulator stops at a modal dialog when nothing listens.
-            System.println("demo: would send " + message);
+            Log.line("demo: would send " + message);
+            if (done != null) {
+                done.invoke();
+            }
             return;
         }
         Communications.transmit(message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>, null,
-            new TransmitLog(message["t"] as String));
+            new TransmitLog(message["t"] as String, done));
     }
 
     //! True when the watch has a Bluetooth link to the phone.
@@ -39,19 +47,30 @@ class PhoneLink {
     }
 }
 
-//! Logs messages that did not reach the phone.
+//! Logs messages that did not reach the phone, and calls back when asked.
 class TransmitLog extends Communications.ConnectionListener {
     private var _type as String;
+    private var _done as Method() as Void or Null;
 
-    function initialize(type as String) {
+    function initialize(type as String, done as Method() as Void or Null) {
         ConnectionListener.initialize();
         _type = type;
+        _done = done;
     }
 
     function onComplete() as Void {
+        finish();
     }
 
     function onError() as Void {
-        System.println("phone: sending '" + _type + "' failed");
+        Log.line("phone: sending '" + _type + "' failed");
+        finish();
+    }
+
+    private function finish() as Void {
+        var done = _done;
+        if (done != null) {
+            done.invoke();
+        }
     }
 }

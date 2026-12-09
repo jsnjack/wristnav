@@ -166,9 +166,9 @@ module Draw {
         }
     }
 
-    //! The phone icon, crossed out when the phone is not connected.
-    function phone(dc as Dc, cx as Number, cy as Number, connected as Boolean) as Void {
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+    //! The phone icon in color, crossed out when the phone is not connected.
+    function phone(dc as Dc, cx as Number, cy as Number, connected as Boolean, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(1);
         dc.drawRectangle(cx - 4, cy - 7, 9, 14);
         dc.fillRectangle(cx - 1, cy + 3, 3, 2);

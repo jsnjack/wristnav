@@ -134,7 +134,7 @@ function controllerZoomStopsAtTheEnds(logger as Logger) as Boolean {
     Test.assert(c.zoom(true));
     Test.assert(c.zoom(true));
     Test.assert(!c.zoom(true));
-    Test.assertEqual(c.scale(), 1.6f);
+    Test.assertEqual(c.scale(), 2.4f);
     Application.Storage.deleteValue("zoom");
     return true;
 }
@@ -161,9 +161,12 @@ function controllerShowsArrivalUntilBack(logger as Logger) as Boolean {
         var p = grid.toDegrees(walk[i][0].toFloat(), walk[i][1].toFloat());
         c.updatePosition(p[0], p[1], null, 1.4f, walk[i][2]);
         Test.assertEqual(c.showsArrival(), i == walk.size() - 1);
-        // GPS rests on the arrival page, with nothing recording.
-        Test.assertEqual(c.gpsOn, i < walk.size() - 1);
+        // GPS keeps serving the recording on the arrival page.
+        Test.assert(c.gpsOn);
     }
+    // Paused there, GPS rests: nothing on the page follows the walker.
+    c.pauseRecording();
+    Test.assert(!c.gpsOn);
     c.dismissArrival();
     Test.assert(!c.showsArrival());
     Test.assert(c.gpsOn);
@@ -196,17 +199,18 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     Test.assertEqual(c.guidance.alertMetres, 120.0f);
     Test.assertEqual(c.guidance.offRouteSeconds, 5);
     Test.assertEqual(c.guidance.turnNowMetres, 35.0f);
-    Test.assertEqual(c.scale(), 0.5f);
+    Test.assertEqual(c.scale(), 0.75f);
     Test.assertEqual(c.activityWord(), "ride");
     // Riding keeps its own zoom; a walk goes back to the walking one.
     Test.assert(c.zoom(false));
-    Test.assertEqual(c.scale(), 0.35f);
+    Test.assertEqual(c.scale(), 0.5f);
     c.onMessage(Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(!c.riding);
     Test.assert(!c.gpsOnly);
-    Test.assertEqual(c.scale(), 0.75f);
+    Test.assertEqual(c.scale(), 1.1f);
     Test.assertEqual(c.guidance.turnNowMetres, 12.0f);
-    Test.assertEqual(c.activityWord(), "walk");
+    // The recording started as a ride, and stays one.
+    Test.assertEqual(c.activityWord(), "ride");
     c.stopNavigation(false);
     Application.Storage.deleteValue("zoom.ride");
     return true;
@@ -228,8 +232,8 @@ function controllerRedrawsOnlyWhenTheScreenChanges(logger as Logger) as Boolean 
     var grid = c.projection as Geo.Projection;
     // "Route received" would keep the screen redrawing until it goes.
     c.toast = null;
-    // At 0.75 px per metre: the first fix draws, standing still does not,
-    // 1 m (0.75 px) does not, 2 m more (2.25 px from the last drawing) does.
+    // At 1.1 px per metre: the first fix draws, standing still does not,
+    // 1 m (1.1 px) does not, 2 m more (3.3 px from the last drawing) does.
     var fixes = [[0.0f, 10.0f, true], [0.0f, 10.0f, false], [0.0f, 11.0f, false], [0.0f, 13.0f, true]];
     for (var i = 0; i < fixes.size(); i++) {
         var p = grid.toDegrees(fixes[i][0] as Float, fixes[i][1] as Float);
@@ -266,11 +270,11 @@ function controllerSkipsSmallRedraws(logger as Logger) as Boolean {
     Test.assert(!c.updatePosition(p[0], p[1], 0.0f, 0.2f, 1));
     p = grid.toDegrees(0.0f, 15.0f);
     Test.assert(c.updatePosition(p[0], p[1], 0.0f, 0.2f, 2));
-    // Walking, with the turn 580 m ahead (435 px at 0.75 px per metre): 3 m
-    // (2.25 px) does not redraw, 2 m more (3.75 px from the last drawing) does.
-    p = grid.toDegrees(0.0f, 18.0f);
+    // Walking, with the turn 580 m ahead (640 px at 1.1 px per metre): 2 m
+    // (2.2 px) does not redraw, 1 m more (3.3 px from the last drawing) does.
+    p = grid.toDegrees(0.0f, 17.0f);
     Test.assert(!c.updatePosition(p[0], p[1], 0.0f, 1.4f, 3));
-    p = grid.toDegrees(0.0f, 20.0f);
+    p = grid.toDegrees(0.0f, 18.0f);
     Test.assert(c.updatePosition(p[0], p[1], 0.0f, 1.4f, 4));
     c.stopNavigation(false);
     return true;
@@ -365,7 +369,7 @@ function controllerKnowsTheVersionOfItsBuild(logger as Logger) as Boolean {
     return true;
 }
 
-//! After "Stop navigation" the waiting page shows: the walk's grid and fix
+//! After a stop from the phone the waiting page shows: the walk's grid and fix
 //! go, so fixes neither grow the track nor redraw the screen.
 (:test)
 function controllerForgetsTheWalkWhenStopped(logger as Logger) as Boolean {
@@ -465,4 +469,67 @@ function controllerClearsAnExpiredToast(logger as Logger) as Boolean {
     Test.assert(c.clearExpiredToast(now + 6));
     Test.assert(c.toast == null);
     return !c.clearExpiredToast(now + 7);
+}
+
+//! From the first alert (50 m on foot) the map zooms in so the turn sits
+//! 100 px above the walker, up to 2.4 px per metre, holds that until 20 m
+//! past the turn, and then goes back to the chosen zoom, which never changes.
+(:test)
+function controllerZoomsInAtAJunction(logger as Logger) as Boolean {
+    Application.Storage.deleteValue("zoom");
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]],
+        [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.ARRIVE, ""]]));
+    var grid = c.projection as Geo.Projection;
+    // [x, y, scale]: 100 m before the turn, 50 m (the first alert), 30 m,
+    // 15 m past it, and 30 m past it.
+    var walk = [[0, 100, 1.1f], [0, 150, 2.0f], [0, 170, 2.4f], [15, 200, 2.4f], [30, 200, 1.1f]];
+    for (var i = 0; i < walk.size(); i++) {
+        var p = grid.toDegrees(walk[i][0].toFloat(), walk[i][1].toFloat());
+        c.updatePosition(p[0], p[1], null, 1.4f, i * 10);
+        logger.debug("fix " + i + " scale " + c.scale());
+        Test.assert(Fixtures.near(c.scale(), walk[i][2] as Float, 0.01f));
+    }
+    Test.assertEqual(c.zoomIndex, 3);
+    c.stopNavigation(false);
+    return true;
+}
+
+//! The seventh "cfg" value picks dark or light colours; a phone before 0.13
+//! sends six values, and a value the watch does not know means Auto.
+(:test)
+function controllerTakesTheColoursFromThePhone(logger as Logger) as Boolean {
+    var c = new NavController();
+    var route = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["cfg"] = [30, 10, 50, 1, 0, 0, 2];
+    c.onMessage(route);
+    Test.assert(c.light);
+    route = Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["cfg"] = [30, 10, 50, 1, 0, 0, 1];
+    c.onMessage(route);
+    Test.assert(!c.light);
+    route = Fixtures.routeMessage(3, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["cfg"] = [30, 10, 50, 1, 0, 0];
+    c.onMessage(route);
+    Test.assertEqual(c.colours, c.COLOURS_AUTO);
+    route = Fixtures.routeMessage(4, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["cfg"] = [30, 10, 50, 1, 0, 0, 7];
+    c.onMessage(route);
+    Test.assertEqual(c.colours, c.COLOURS_AUTO);
+    c.stopNavigation(false);
+    return true;
+}
+
+//! The GPS ring shows until the first fix, with or without a route.
+(:test)
+function controllerSearchesForGpsUntilTheFirstFix(logger as Logger) as Boolean {
+    var c = new NavController();
+    Test.assert(c.gpsSearching());
+    Test.assert(!c.gpsLost());
+    Test.assert(c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 0.0f, 0));
+    Test.assert(!c.gpsSearching());
+    Test.assert(!c.gpsLost());
+    c.setGps(false);
+    return !c.gpsSearching();
 }

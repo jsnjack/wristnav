@@ -41,6 +41,7 @@ import io.github.jsnjack.wristnav.R
 import io.github.jsnjack.wristnav.SettingsValues
 import io.github.jsnjack.wristnav.WatchLink
 import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.watch.WatchColours
 
 /** The watch's guidance settings, the order of the routing services, and the free services the app uses. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +98,11 @@ fun SettingsScreen(
                     Switch(checked = values.gpsOnly, onCheckedChange = { on -> onChange { it.copy(gpsOnly = on) } })
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Segments(
+                    stringResource(R.string.watch_colours),
+                    listOf(R.string.colours_auto, R.string.colours_dark, R.string.colours_light).map { stringResource(it) },
+                    WatchColours.entries.indexOf(values.watchColours),
+                ) { i -> onChange { it.copy(watchColours = WatchColours.entries[i]) } }
                 Choice(stringResource(R.string.off_route_distance), listOf(20, 30, 50), values.offRouteMetres, "m") { v ->
                     onChange { it.copy(offRouteMetres = v) }
                 }
@@ -200,18 +206,24 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Choice(title: String, options: List<Int>, selected: Int, unit: String, onSelect: (Int) -> Unit) {
+    Segments(title, options.map { "$it $unit" }, options.indexOf(selected)) { i -> onSelect(options[i]) }
+}
+
+/** A titled row of buttons, one of which is chosen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Segments(title: String, labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, option ->
+            labels.forEachIndexed { i, label ->
                 SegmentedButton(
-                    selected = option == selected,
-                    onClick = { onSelect(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                ) { Text("$option $unit") }
+                    selected = i == selected,
+                    onClick = { onSelect(i) },
+                    shape = SegmentedButtonDefaults.itemShape(i, labels.size),
+                ) { Text(label) }
             }
         }
     }

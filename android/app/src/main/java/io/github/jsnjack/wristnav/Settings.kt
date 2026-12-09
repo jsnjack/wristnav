@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import io.github.jsnjack.wristnav.nav.SessionConfig
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.watch.WatchColours
 import io.github.jsnjack.wristnav.watch.WatchConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,7 @@ data class SettingsValues(
     val travelMode: TravelMode = TravelMode.WALK,
     /** GPS alone on the watch, to save battery; otherwise SatIQ where the watch has it. */
     val gpsOnly: Boolean = false,
+    val watchColours: WatchColours = WatchColours.AUTO,
 ) {
     fun session(mode: TravelMode): SessionConfig {
         val ride = mode == TravelMode.CYCLE
@@ -42,6 +44,7 @@ data class SettingsValues(
             autoReroute = autoReroute,
             mode = mode,
             gpsOnly = gpsOnly,
+            colours = watchColours,
         )
         return SessionConfig(watch, if (ride) rideStreetRadius else streetRadius)
     }
@@ -73,6 +76,7 @@ class Settings(context: Context) {
             putInt(RIDE_STREET_RADIUS, next.rideStreetRadius)
             putString(ROUTE_ORDER, Provider.formatOrder(next.routeOrder))
             putBoolean(GPS_ONLY, next.gpsOnly)
+            putString(WATCH_COLOURS, next.watchColours.name)
         }
         mutableValues.value = next
     }
@@ -96,6 +100,7 @@ class Settings(context: Context) {
         rideStreetRadius = prefs.getInt(RIDE_STREET_RADIUS, 100),
         routeOrder = Provider.parseOrder(prefs.getString(ROUTE_ORDER, null)),
         gpsOnly = prefs.getBoolean(GPS_ONLY, false),
+        watchColours = WatchColours.parse(prefs.getString(WATCH_COLOURS, null)),
     )
 
     private companion object {
@@ -110,6 +115,7 @@ class Settings(context: Context) {
         const val RIDE_STREET_RADIUS = "ride_street_radius"
         const val ROUTE_ORDER = "route_order"
         const val GPS_ONLY = "gps_only"
+        const val WATCH_COLOURS = "watch_colours"
         const val NEXT_ID = "next_id"
         const val MAX_ID = 1_000_000_000
         val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests")

@@ -79,6 +79,26 @@ has nothing, the modification times of `Apps/DATA/wristnav.*` (the app's
 storage) and `Apps/MAIL/wristnav.MBX` (phone messages that arrived while the
 app was closed) show when the app last ran; their contents are encrypted.
 
+Not every closing is a crash. An app opened from a glance, or by the phone
+with `openApplication`, is closed after about 2.5 minutes without a button
+press, while one opened from the activity list is not (the SDK's Core
+Topics, "Application and System Modules"). The walks of 2026-12-09 ended
+that way, with no crash entry. A running recording keeps such an app open
+(10 minutes on 2026-12-10), so recording now starts with the route
+([navigation.md](navigation.md)).
+
+The app's own log says what happened: `Log.line` writes each line, after
+the time of day, to `GARMIN/Apps/LOGS/WRISTNAV.TXT`, but only once that
+file exists, so create it once on the watch (`gio copy` an empty-ish file
+to that path). It notes how the app started and stopped (the start state's
+keys, such as `launchedFromGlance`), GPS on and off, changes of fix
+accuracy (but not between usable and good, which alternate every few
+seconds), 30 s without a GPS event, the phone link, routes, street sets
+with free memory, off route, arrival, reroute requests, and every minute
+an `alive` line with that minute's GPS events. The last `alive` line
+shows when the app stopped even when the system gives it no `onStop`. It
+never logs a position.
+
 Before chasing a crash, check that the watch runs the current build: the
 waiting page shows its version, and the phone warns when it differs from its
 own ([protocol.md](protocol.md#versions)). To reproduce a ride, replay real

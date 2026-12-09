@@ -3,7 +3,9 @@ import Toybox.Lang;
 import Toybox.Math;
 import Toybox.Position;
 import Toybox.System;
+import Toybox.Time;
 import Toybox.Timer;
+import Toybox.Weather;
 import Toybox.WatchUi;
 
 //! Owns the navigation state: the route, streets, track, guidance and
@@ -18,6 +20,18 @@ class NavController {
     const TOAST_SECONDS = 5;
     //! How often the phone connection is checked when no GPS fix arrives.
     const PHONE_CHECK_MS = 5000;
+    //! The log notes GPS that has sent no event for this long, and says it
+    //! is alive every HEARTBEAT_CHECKS phone checks (a minute), so it shows
+    //! when the app stopped even when the system closes it without onStop.
+    const GPS_GAP_MS = 30000;
+    //! Without a fix for this long, the screen says GPS is lost.
+    const GPS_LOST_MS = 10000;
+    //! A GPS that sends nothing for GPS_GAP_MS restarts, at most this often.
+    const GPS_RESTART_MS = 120000;
+    //! The timer's period: the GPS ring turns on each tick, and every
+    //! PHONE_CHECK_MS the phone check runs.
+    const TICK_MS = 1000;
+    const HEARTBEAT_CHECKS = 12;
     //! The first hello waits this long after start-up, so the chunks that
     //! reached the watch while the app was closed are read first and listed
     //! in it (docs/protocol.md).
@@ -41,15 +55,32 @@ class NavController {
     //! TURN_OFF_MAP_PIXELS ahead of the walker), the map waits for a bigger
     //! move: nothing near a turn is on screen to keep up with.
     const FAR_REDRAW_PIXELS = 3.0f;
-    const TURN_OFF_MAP_PIXELS = 110.0f;
+    const TURN_OFF_MAP_PIXELS = 168.0f;
     //! Standing still, GPS fixes wander a few metres; the map follows only a
     //! move this big. The walker may lag this much when setting off.
     const STILL_METRES = 4.0f;
     //! Map scales in pixels per metre; DOWN moves left, UP moves right.
-    const ZOOMS = [0.35f, 0.5f, 0.75f, 1.1f, 1.6f] as Array<Float>;
-    //! A walker sees about 250 m ahead; a rider about 370 m, which is 50 s at 25 km/h.
-    const DEFAULT_ZOOM = 2;
-    const DEFAULT_RIDE_ZOOM = 1;
+    //! The closest is also the junction view's limit.
+    const ZOOMS = [0.35f, 0.5f, 0.75f, 1.1f, 1.6f, 2.4f] as Array<Float>;
+    //! A walker sees about 150 m ahead; a rider about 220 m, which is 32 s at 25 km/h.
+    const DEFAULT_ZOOM = 3;
+    const DEFAULT_RIDE_ZOOM = 2;
+    //! Junction view: from the first turn alert the map zooms in so the turn
+    //! sits JUNCTION_PIXELS above the walker (60 % of the map ahead), up to
+    //! the closest zoom, which holds until JUNCTION_AFTER_METRES past the
+    //! turn. The chosen zoom stays as it is (docs/navigation.md).
+    const JUNCTION_PIXELS = 100.0f;
+    const JUNCTION_AFTER_METRES = 20.0f;
+    //! The seventh "cfg" value: the screens' colours.
+    const COLOURS_AUTO = 0;
+    const COLOURS_DARK = 1;
+    const COLOURS_LIGHT = 2;
+    //! Auto without sunrise and sunset times: light from 7:00 to 19:00.
+    const DAY_START_HOUR = 7;
+    const DAY_END_HOUR = 19;
+    //! Ending the walk closes the app once the phone has its "stop", or this
+    //! long after, from tick (finishWalk).
+    const EXIT_WAIT_MS = 3000;
     //! A street set is indexed this many points at a time (a street counts 3
     //! more), one step every INDEX_MS. A full set in one go trips the watchdog;
     //! a step is under half of what one call can do (docs/streets.md).
@@ -96,9 +127,16 @@ class NavController {
     //! own zoom, speed instead of pace, and a ride recording.
     public var riding as Boolean = false;
     public var zoomIndex as Number = DEFAULT_ZOOM;
+    //! COLOURS_AUTO, COLOURS_DARK or COLOURS_LIGHT, from the phone's settings.
+    public var colours as Number = COLOURS_AUTO;
+    //! The screens use light colours now (updateColours).
+    public var light as Boolean = false;
     public var toast as String? = null;
     //! Set by the demo build, which has no phone.
     public var phoneOverride as Boolean? = null;
+    //! The walk was saved or discarded and the app closes (finishWalk).
+    public var closing as Boolean = false;
+    private var _closingSince as Number = 0;
 
     // The build's version (Makefile, WATCH_VERSION), read on first use.
     private var _version as String? = null;
@@ -126,6 +164,21 @@ class NavController {
     private var _drawnY as Float = 0.0f;
     private var _drawnHeading as Float = 0.0f;
     private var _drawnState as Number = -1;
+    // For the log: GPS events since the last heartbeat, the accuracy of the
+    // last one, when it came (System.getTimer), and a gap already logged.
+    private var _gpsEvents as Number = 0;
+    private var _gpsAccuracy as Number = -1;
+    private var _lastGpsEventMs as Number = 0;
+    private var _checks as Number = 0;
+    //! Timer ticks since start-up; the GPS ring turns with them.
+    public var ticks as Number = 0;
+    // When the last fix came (System.getTimer), whether the screen shows GPS
+    // as lost, and when GPS last restarted.
+    private var _lastGoodFixMs as Number = 0;
+    private var _wasLost as Boolean = false;
+    private var _lastRestartMs as Number = -GPS_RESTART_MS;
+    // The scale of the last redraw after a fix: the junction view changes it.
+    private var _drawnScale as Float = 0.0f;
 
     function initialize() {
     }
@@ -134,6 +187,7 @@ class NavController {
     function start() as Void {
         loadZoom();
         restore();
+        updateColours();
         _link = new PhoneLink(method(:onMessage));
         _gpsStarted = true;
         enableGps();
@@ -152,10 +206,11 @@ class NavController {
             timer.stop();
         }
         cancelStreets();
-        // Every way out that the app offers asks first (NavDelegate); only
+        // The pause menu ends a walk with Save or Discard (finishWalk); only
         // when the system closes the app is a recording kept rather than lost.
         if (recorder.hasSession()) {
             recorder.save();
+            Log.line("recording: saved as the app stops");
         }
     }
 
@@ -172,26 +227,65 @@ class NavController {
             enableGps();
         } else {
             Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+            Log.line("gps: off");
         }
     }
 
     //! Starts GPS with the satellites chosen on the phone: GPS alone to save
     //! battery, or SatIQ, which adds the second band only where it helps,
-    //! such as among tall buildings; all systems on one band where the
-    //! watch has no SatIQ, and the system default (GPS) where it cannot
-    //! choose (docs/navigation.md, "Battery").
+    //! such as among tall buildings; where the watch has no SatIQ, all
+    //! systems on both bands, or on one; and the system default (GPS) where
+    //! it cannot choose (docs/navigation.md, "Battery").
     private function enableGps() as Void {
         var options = {:acquisitionType => Position.LOCATION_CONTINUOUS};
+        var name = "system default";
         if (Position has :hasConfigurationSupport) {
             var configuration = Position.CONFIGURATION_GPS;
+            name = "GPS only";
             if (!gpsOnly && Position.hasConfigurationSupport(Position.CONFIGURATION_SAT_IQ)) {
                 configuration = Position.CONFIGURATION_SAT_IQ;
+                name = "SatIQ";
+            } else if (!gpsOnly && (Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)
+                    && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
+                configuration = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
+                name = "all systems L1+L5";
             } else if (!gpsOnly && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
                 configuration = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
+                name = "all systems L1";
             }
             options[:configuration] = configuration;
         }
         Position.enableLocationEvents(options, method(:onPosition));
+        Log.line("gps: on, " + name);
+        // A gap counts from here.
+        _lastGpsEventMs = System.getTimer();
+    }
+
+    //! True while GPS is on but has no fix: before the first one, or when
+    //! fixes stopped for GPS_LOST_MS. The screens then show the GPS ring.
+    function gpsSearching() as Boolean {
+        return gpsOn && (!gpsReady || gpsLost());
+    }
+
+    //! True when GPS had a fix but none came for GPS_LOST_MS, as in a tunnel.
+    function gpsLost() as Boolean {
+        return gpsReady && System.getTimer() - _lastGoodFixMs > GPS_LOST_MS;
+    }
+
+    //! Restarts location events when GPS sends nothing for GPS_GAP_MS after
+    //! it had a fix: the watch's own GPS may have stalled. Waiting for the
+    //! first fix does not count: that can take minutes and a restart only
+    //! starts it again.
+    private function restartGpsIfQuiet() as Void {
+        var time = System.getTimer();
+        if (!gpsOn || !_gpsStarted || !gpsReady || time - _lastGpsEventMs < GPS_GAP_MS
+                || time - _lastRestartMs < GPS_RESTART_MS) {
+            return;
+        }
+        Log.line("gps: restarting after " + (time - _lastGpsEventMs) / 1000 + " s without events");
+        _lastRestartMs = time;
+        Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+        enableGps();
     }
 
     //! Uses GPS alone, or not, from the next start of GPS on; a running GPS
@@ -207,9 +301,72 @@ class NavController {
         }
     }
 
-    //! The map scale in pixels per metre.
+    //! The map scale in pixels per metre: the chosen zoom, or closer near a
+    //! turn (junctionScale).
     function scale() as Float {
-        return ZOOMS[zoomIndex];
+        var chosen = ZOOMS[zoomIndex];
+        var junction = junctionScale();
+        return junction > chosen ? junction : chosen;
+    }
+
+    //! The scale that shows the next junction large, or 0 when none is near.
+    //! From the first alert the turn sits JUNCTION_PIXELS above the walker,
+    //! up to the closest zoom, which holds until JUNCTION_AFTER_METRES past
+    //! the turn. Off the route, after a missed turn and at the destination the
+    //! walker needs the wider view.
+    function junctionScale() as Float {
+        var g = guidance;
+        if (!hasFix || g.route == null || g.isOffRoute || g.missedTurn || g.hasArrived) {
+            return 0.0f;
+        }
+        var closest = ZOOMS[ZOOMS.size() - 1];
+        if (g.sinceLastTurn() <= JUNCTION_AFTER_METRES) {
+            return closest;
+        }
+        var turn = g.upcomingTurn();
+        if (turn == null || turn.code == TurnCode.ARRIVE) {
+            return 0.0f;
+        }
+        var d = g.distanceToNextTurn();
+        if (d > g.firstAlertMetres()) {
+            return 0.0f;
+        }
+        var fit = JUNCTION_PIXELS / (d > 1.0f ? d : 1.0f);
+        return fit < closest ? fit : closest;
+    }
+
+    //! Chooses dark or light colours: as the phone's setting says, or for
+    //! Auto light between today's sunrise and sunset. Runs with each route and
+    //! once a minute, so Auto turns dark at sunset.
+    function updateColours() as Void {
+        var next = colours == COLOURS_LIGHT || (colours == COLOURS_AUTO && isDaytime());
+        if (next != light) {
+            light = next;
+            Log.line(next ? "colours: light" : "colours: dark");
+            WatchUi.requestUpdate();
+        }
+    }
+
+    //! True between sunrise and sunset at the walk's origin or the last known
+    //! position; without either, or where the sun does not set, by the clock.
+    private function isDaytime() as Boolean {
+        var location = null as Position.Location?;
+        var grid = projection;
+        if (grid != null) {
+            location = new Position.Location({:latitude => grid.lat0, :longitude => grid.lon0, :format => :degrees});
+        } else {
+            location = Position.getInfo().position;
+        }
+        var today = Time.now();
+        if (location != null && Toybox has :Weather && Weather has :getSunrise) {
+            var rise = Weather.getSunrise(location, today);
+            var set = Weather.getSunset(location, today);
+            if (rise != null && set != null) {
+                return today.value() >= rise.value() && today.value() < set.value();
+            }
+        }
+        var hour = System.getClockTime().hour;
+        return hour >= DAY_START_HOUR && hour < DAY_END_HOUR;
     }
 
     //! Moves one zoom step closer (UP) or wider (DOWN). Returns false at the end of the range.
@@ -292,20 +449,65 @@ class NavController {
         setGps(true);
     }
 
-    //! Saves the recorded walk or ride, from the menu or the arrival page.
-    function saveRecording() as Void {
+    //! Save or Discard in the pause menu: keeps or throws away the
+    //! recording, ends navigation here and on the phone, and closes the app
+    //! once the phone has heard, or EXIT_WAIT_MS later (tick).
+    function finishWalk(keep as Boolean) as Void {
         var word = activityWord();
-        recorder.save();
-        showToast(Format.capital(word) + " saved");
+        if (keep) {
+            recorder.save();
+        } else {
+            recorder.discard();
+        }
+        Log.line("recording: " + (keep ? "saved" : "discarded"));
+        showToast(Format.capital(word) + (keep ? " saved" : " discarded"));
+        closing = true;
+        _closingSince = System.getTimer();
+        if (guidance.route == null || !stopNavigation(true)) {
+            exitApp();
+        }
+    }
+
+    //! The phone has the "stop" (or could not take it): the app may close.
+    function onStopSent() as Void {
+        if (closing) {
+            exitApp();
+        }
+    }
+
+    //! Closes the app; a unit test run would end with it.
+    private function exitApp() as Void {
+        if ($ has :UnitTestRun) {
+            return;
+        }
+        Log.line("app: exit");
+        System.exit();
+    }
+
+    //! Starts recording when navigation starts, unless a recording runs
+    //! already: a reroute or the next walk carries on with it.
+    private function startRecording() as Void {
+        if (!recorder.hasSession()) {
+            recorder.start(riding);
+            Log.line("recording: on");
+        }
+    }
+
+    //! START while recording: stops the timer; the pause menu follows.
+    function pauseRecording() as Void {
+        recorder.pause();
+        Log.line("recording: paused");
+        Buzz.short();
         gpsAfterRecording();
     }
 
-    //! Throws the recorded walk or ride away, from the menu or the arrival page.
-    function discardRecording() as Void {
-        var word = activityWord();
-        recorder.discard();
-        showToast(Format.capital(word) + " discarded");
-        gpsAfterRecording();
+    //! Resume in the pause menu, or START while paused.
+    function resumeRecording() as Void {
+        recorder.start(riding);
+        Log.line("recording: on");
+        showToast("Recording");
+        Buzz.short();
+        setGps(true);
     }
 
     //! On the arrival page GPS serves only a recording.
@@ -320,7 +522,31 @@ class NavController {
         checkPhone();
         var timer = _phoneTimer;
         if (timer != null) {
-            timer.start(method(:checkPhone), PHONE_CHECK_MS, true);
+            timer.start(method(:tick), TICK_MS, true);
+        }
+    }
+
+    //! Runs every second: turns the GPS ring while GPS searches, notices a
+    //! lost GPS, restarts one that went quiet, and checks the phone every
+    //! PHONE_CHECK_MS.
+    function tick() as Void {
+        ticks++;
+        var lost = gpsLost();
+        if (lost != _wasLost) {
+            if (lost) {
+                Log.line("gps: lost, no fix for " + GPS_LOST_MS / 1000 + " s");
+            }
+            _wasLost = lost;
+            WatchUi.requestUpdate();
+        } else if (gpsSearching() && !showData) {
+            WatchUi.requestUpdate();
+        }
+        restartGpsIfQuiet();
+        if (ticks % (PHONE_CHECK_MS / TICK_MS) == 0) {
+            checkPhone();
+        }
+        if (closing && System.getTimer() - _closingSince >= EXIT_WAIT_MS) {
+            exitApp();
         }
     }
 
@@ -335,28 +561,49 @@ class NavController {
             sendHello();
         }
         if (connected != _wasConnected) {
+            Log.line(connected ? "phone: connected" : "phone: not connected");
             WatchUi.requestUpdate();
         }
         _wasConnected = connected;
-    }
-
-    //! Starts, pauses or resumes recording, from the START button.
-    function toggleRecording() as Void {
-        var recording = recorder.toggle(riding);
-        showToast(recording ? "Recording" : "Paused");
-        Buzz.short();
-        if (recording) {
-            setGps(true);
-        } else {
-            gpsAfterRecording();
+        _checks++;
+        if (_checks % HEARTBEAT_CHECKS == 0) {
+            logHeartbeat();
+            updateColours();
         }
     }
 
-    //! Ends navigation on the watch, and on the phone too when asked. The
-    //! walk's grid goes too, so the waiting page neither grows the track nor
-    //! redraws on every fix. The track stays for a walk that replaces this
-    //! one on the same grid (applyRouteMessage).
-    function stopNavigation(tellPhone as Boolean) as Void {
+    //! Logs once a minute that the app is alive, with how many GPS events
+    //! came in that minute and the accuracy the watch itself reports, which
+    //! tells a sky without satellites from events that do not reach the app.
+    private function logHeartbeat() as Void {
+        var stats = System.getSystemStats();
+        Log.line("alive: gps " + (gpsOn ? "on" : "off") + ", " + _gpsEvents + " events, accuracy " + _gpsAccuracy
+            + ", watch accuracy " + Position.getInfo().accuracy + ", fix " + hasFix + ", recording " + recorder.isRecording()
+            + ", free " + stats.freeMemory / 1024 + " KB");
+        _gpsEvents = 0;
+    }
+
+    //! Logs a change of GPS accuracy, and counts the event. Usable and good
+    //! (3 and 4) alternate every few seconds in the open, so a change
+    //! between them is left to the minute's alive line.
+    private function noteGpsEvent(accuracy as Number) as Void {
+        if (accuracy != _gpsAccuracy) {
+            if (accuracy < Position.QUALITY_USABLE || _gpsAccuracy < Position.QUALITY_USABLE) {
+                Log.line("gps: accuracy " + accuracy);
+            }
+            _gpsAccuracy = accuracy;
+        }
+        _gpsEvents++;
+        _lastGpsEventMs = System.getTimer();
+    }
+
+    //! Ends navigation on the watch, and on the phone too when asked; returns
+    //! true when it sent the phone "stop", which calls onStopSent once sent.
+    //! The walk's grid goes too, so the waiting page neither grows the track
+    //! nor redraws on every fix. The track stays for a walk that replaces
+    //! this one on the same grid (applyRouteMessage). A recording carries on.
+    function stopNavigation(tellPhone as Boolean) as Boolean {
+        Log.line(tellPhone ? "navigation: stopped on the watch" : "navigation: stopped by the phone");
         guidance.clear();
         streets = null;
         cancelStreets();
@@ -373,13 +620,16 @@ class NavController {
         Application.Storage.deleteValue(KEY_ROUTE);
         deleteStoredStreets(0);
         var link = _link;
-        if (tellPhone && link != null) {
-            link.send({"t" => "stop"});
+        if (tellPhone && link != null && isPhoneConnected()) {
+            link.sendThen({"t" => "stop"}, method(:onStopSent));
+            return true;
         }
+        return false;
     }
 
     //! Handles one GPS fix.
     function onPosition(info as Position.Info) as Void {
+        noteGpsEvent(info.accuracy as Number);
         var location = info.position;
         if (location == null || info.accuracy < Position.QUALITY_POOR) {
             return;
@@ -393,10 +643,22 @@ class NavController {
     //! Moves the walker to a position given in degrees; the demo build calls
     //! this too. Returns true when the fix redraws the screen.
     function updatePosition(lat as Double, lon as Double, headingRadians as Float?, speed as Float, time as Number) as Boolean {
+        // GPS that was lost or not ready yet redraws now, whatever else changed.
+        var regained = _wasLost;
+        _wasLost = false;
+        _lastGoodFixMs = System.getTimer();
+        if (regained) {
+            Log.line("gps: back");
+        }
+        if (!gpsReady) {
+            // One buzz, as the watch's own activities do, says it can go.
+            Log.line("gps: ready");
+            Buzz.short();
+        }
         var grid = projection;
         if (grid == null) {
             // The waiting page only says whether GPS is ready.
-            if (gpsReady) {
+            if (gpsReady && !regained) {
                 return false;
             }
             gpsReady = true;
@@ -423,13 +685,14 @@ class NavController {
         }
         handle(event, time);
         var asked = requestRerouteIfDue(time);
-        if (!asked && event == GuidanceEvent.NONE && !changedOnScreen(speed)) {
+        if (!asked && !regained && event == GuidanceEvent.NONE && !changedOnScreen(speed)) {
             return false;
         }
         _drawnX = x;
         _drawnY = y;
         _drawnHeading = heading;
         _drawnState = guidanceState();
+        _drawnScale = scale();
         WatchUi.requestUpdate();
         return true;
     }
@@ -488,15 +751,20 @@ class NavController {
         if (turned >= REDRAW_RADIANS) {
             return true;
         }
+        // The junction view zooms on every fix near a turn.
+        var zoom = scale();
+        if ((zoom - _drawnScale).abs() > 0.02f * zoom) {
+            return true;
+        }
         var moved = Geo.distance(_drawnX, _drawnY, x, y);
         if (speed < MIN_HEADING_SPEED) {
             return moved >= STILL_METRES;
         }
         var pixels = REDRAW_PIXELS;
-        if (!guidance.isOffRoute && guidance.distanceToNextTurn() * scale() > TURN_OFF_MAP_PIXELS) {
+        if (!guidance.isOffRoute && guidance.distanceToNextTurn() * zoom > TURN_OFF_MAP_PIXELS) {
             pixels = FAR_REDRAW_PIXELS;
         }
-        return moved * scale() >= pixels;
+        return moved * zoom >= pixels;
     }
 
     //! The guidance facts the screens show that a small move does not change.
@@ -509,7 +777,7 @@ class NavController {
     function onMessage(message as Dictionary) as Void {
         var type = message["t"];
         if (!(type instanceof String)) {
-            System.println("phone: ignored a message without a type");
+            Log.line("phone: ignored a message without a type");
             return;
         }
         if (type.equals("streets")) {
@@ -527,7 +795,7 @@ class NavController {
             stopNavigation(false);
             showToast("Navigation ended");
         } else {
-            System.println("phone: ignored message type " + type);
+            Log.line("phone: ignored message type " + type);
             return;
         }
         WatchUi.requestUpdate();
@@ -538,7 +806,7 @@ class NavController {
     //! the app; the next hello asks for the route again.
     function applyRouteMessage(message as Dictionary, announce as Boolean) as Void {
         if (!isRouteMessage(message)) {
-            System.println("phone: ignored a malformed route");
+            Log.line("phone: ignored a malformed route");
             return;
         }
         var lat0 = (message["lat0"] as Numeric).toDouble();
@@ -569,8 +837,11 @@ class NavController {
                 current.turns[i].name = route.turns[i].name;
             }
             storeRoute(message);
+            Log.line("route: " + route.id + " again, with names");
             return;
         }
+        Log.line("route: " + route.id + ", " + route.xs.size() + " points, " + route.turns.size() + " turns"
+            + (announce ? "" : ", restored"));
         var config = message["cfg"];
         if (config instanceof Array && config.size() >= 4) {
             guidance.offRouteMetres = (config[0] as Number).toFloat();
@@ -586,7 +857,11 @@ class NavController {
             guidance.setRiding(ride);
             // A phone before 0.10 sends five values: SatIQ, as from a phone that wants it.
             setGpsOnly(config.size() >= 6 && (config[5] as Number) == 1);
+            // A phone before 0.13 sends six: Auto.
+            var chosen = config.size() >= 7 ? config[6] : null;
+            colours = chosen instanceof Number && chosen >= COLOURS_AUTO && chosen <= COLOURS_LIGHT ? chosen : COLOURS_AUTO;
         }
+        updateColours();
         var wasOff = guidance.isOffRoute || rerouting;
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
         guidance.setRoute(route);
@@ -594,6 +869,7 @@ class NavController {
         reroutesUnanswered = 0;
         _arrivalDismissed = false;
         setGps(true);
+        startRecording();
         if (hasFix) {
             handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
         }
@@ -610,7 +886,7 @@ class NavController {
             Application.Storage.setValue(KEY_ROUTE, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
         } catch (e instanceof Lang.StorageFullException) {
             // The route lasts until the app closes; the hello asks for it again.
-            System.println("route: storage full");
+            Log.line("route: storage full");
         }
     }
 
@@ -624,7 +900,7 @@ class NavController {
         var data = message["data"];
         if (!(id instanceof Number) || !(seq instanceof Number) || !(total instanceof Number)
                 || !(data instanceof String) || total < 1) {
-            System.println("phone: ignored a malformed street chunk");
+            Log.line("phone: ignored a malformed street chunk");
             return;
         }
         if (id == heldStreetsId()) {
@@ -637,6 +913,7 @@ class NavController {
         if (seq < 0 || seq >= total) {
             return;
         }
+        Log.line("streets: chunk " + seq + " of " + total + ", set " + id);
         _chunks[seq] = data;
         var complete = [] as Array<String>;
         for (var i = 0; i < total; i++) {
@@ -646,6 +923,7 @@ class NavController {
             }
             complete.add(chunk);
         }
+        Log.line("streets: set " + id + " complete, " + total + " chunks");
         storeStreets(id, complete);
         _chunkSetId = -1;
         _chunks = [] as Array<String?>;
@@ -666,7 +944,7 @@ class NavController {
             Application.Storage.setValue(KEY_STREETS, [id, chunks.size()]);
         } catch (e instanceof Lang.StorageFullException) {
             // The key was not written, so only the new chunks are there.
-            System.println("streets: storage full");
+            Log.line("streets: storage full");
             for (var i = 0; i < chunks.size(); i++) {
                 Application.Storage.deleteValue(KEY_STREET_CHUNK + i);
             }
@@ -710,6 +988,8 @@ class NavController {
         if (set != null && set.index(INDEX_POINTS)) {
             streets = set;
             _pendingStreets = null;
+            Log.line("streets: set " + set.id + " drawn, " + set.size() + " streets, free "
+                + System.getSystemStats().freeMemory / 1024 + " KB");
             WatchUi.requestUpdate();
         }
         if (_pendingStreets == null) {
@@ -776,19 +1056,28 @@ class NavController {
         beginStreets(meta[0] as Number, chunks, false);
     }
 
+    //! Acts on a guidance event. Every alert lights the screen too, so at
+    //! night the watch shows the junction as it buzzes.
     private function handle(event as Number, time as Number) as Void {
         if (event == GuidanceEvent.TURN_SOON) {
             Buzz.turnSoon();
+            Buzz.light();
         } else if (event == GuidanceEvent.TURN_NOW || event == GuidanceEvent.MISSED_TURN) {
             Buzz.turnNow();
+            Buzz.light();
         } else if (event == GuidanceEvent.OFF_ROUTE) {
+            Log.line("guidance: off route");
             Buzz.long();
+            Buzz.light();
         } else if (event == GuidanceEvent.BACK_ON_ROUTE) {
+            Log.line("guidance: back on route");
             rerouting = false;
             reroutesUnanswered = 0;
             Buzz.short();
         } else if (event == GuidanceEvent.ARRIVED) {
+            Log.line("guidance: arrived");
             Buzz.long();
+            Buzz.light();
             var link = _link;
             var route = guidance.route;
             if (link != null && route != null) {
@@ -832,6 +1121,7 @@ class NavController {
         _lastRerouteAt = time;
         reroutesUnanswered++;
         rerouting = true;
+        Log.line("reroute: asked, " + reroutesUnanswered + " unanswered");
         var degrees = grid.toDegrees(x, y);
         var bearing = Math.toDegrees(heading).toNumber();
         link.send({

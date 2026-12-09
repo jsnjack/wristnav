@@ -24,6 +24,8 @@ data class WatchConfig(
      * A watch app before 0.10 reads only the first five.
      */
     val gpsOnly: Boolean = false,
+    /** The seventh value; a watch app before 0.13 reads only the first six and stays dark. */
+    val colours: WatchColours = WatchColours.AUTO,
 ) {
     fun toList(): List<Int> = listOf(
         offRouteMetres,
@@ -32,7 +34,20 @@ data class WatchConfig(
         if (autoReroute) 1 else 0,
         if (mode == TravelMode.CYCLE) 1 else 0,
         if (gpsOnly) 1 else 0,
+        colours.code,
     )
+}
+
+/** The watch's map colours: light by day and dark at night, or always one of them. */
+enum class WatchColours(val code: Int) {
+    AUTO(0),
+    DARK(1),
+    LIGHT(2),
+    ;
+
+    companion object {
+        fun parse(name: String?): WatchColours = entries.firstOrNull { it.name == name } ?: AUTO
+    }
 }
 
 /** Messages from the watch app (docs/protocol.md). */
