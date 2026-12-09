@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Vondelpark loop</name></metadata>
+  <wpt lat="52.3580" lon="4.8686"><name>Not a track</name></wpt>
+  <trk>
+    <name>Morning walk</name>
+    <trkseg>
+      <trkpt lat="52.3676" lon="4.9041"><ele>1</ele></trkpt>
+      <trkpt lat="52.3676" lon="4.9041"/>
+      <trkpt lat="52.3685" lon="4.9041"/>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="52.3694" lon="4.9041"/>
+      <trkpt lat="52.3694" lon="4.9056"/>
+    </trkseg>
+  </trk>
+</gpx>

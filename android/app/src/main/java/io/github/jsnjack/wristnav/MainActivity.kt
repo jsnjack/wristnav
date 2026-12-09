@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -42,6 +43,11 @@ class MainActivity : ComponentActivity() {
         action?.invoke()
     }
 
+    /** Import GPX: any file, since providers label .gpx files differently; Gpx.parse decides. */
+    private val openTrack = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) withLocation { navigator.importTrack(uri) }
+    }
+
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         navigator.sendToWatch()
     }
@@ -68,6 +74,8 @@ class MainActivity : ComponentActivity() {
         override fun replaceWalk() = navigator.replaceWalk()
 
         override fun keepWalk() = navigator.keepWalk()
+
+        override fun importTrack() = openTrack.launch(arrayOf("*/*"))
 
         override fun settings() {
             showSettings.value = true
@@ -118,8 +126,18 @@ class MainActivity : ComponentActivity() {
         navigator.refreshHere()
     }
 
-    /** Starts on a shared place or a geo: link; false when the intent has none. */
+    /** Starts on a shared place, a geo: link or a GPX file; false when the intent has none. */
     private fun handle(intent: Intent?): Boolean {
+        val file = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
+            Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+        if (file != null) {
+            showSettings.value = false
+            withLocation { navigator.importTrack(file) }
+            return true
+        }
         val text = when (intent?.action) {
             Intent.ACTION_SEND -> SharedText.fromShare(
                 intent.getCharSequenceExtra(Intent.EXTRA_TEXT),

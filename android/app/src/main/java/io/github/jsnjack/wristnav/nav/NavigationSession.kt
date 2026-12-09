@@ -8,12 +8,15 @@ import io.github.jsnjack.wristnav.geo.Simplify
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.Router
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.streets.StreetNames
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
+import io.github.jsnjack.wristnav.track.Track
+import io.github.jsnjack.wristnav.track.TrackRoute
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.TooFarException
 import io.github.jsnjack.wristnav.watch.WatchConfig
@@ -52,6 +55,8 @@ data class NavState(
     /** Streets were left out or shortened to fit the watch (StreetEncoder.StreetSet.trimmed). */
     val streetsTrimmed: Boolean = false,
     val delivery: Delivery = Delivery(),
+    /** The walk follows a track from a file rather than a route to a place. */
+    val isTrack: Boolean = false,
 )
 
 /**
@@ -100,6 +105,10 @@ class NavigationSession(
     private var streetsCover: List<Point> = emptyList()
     /** The street names from the last download, for naming turns (StreetNames). */
     private var streetNames: List<StreetNames.Line> = emptyList()
+    /** The streets from the last download on the grid, for a track's junctions (TrackRoute.atJunctions). */
+    private var streetWays: List<List<Point>> = emptyList()
+    /** The track the walk follows, when it came from a file. */
+    private var track: TrackWalk? = null
     /** The chunks of the current street set the watch has. */
     private val heldChunks = HashSet<Int>()
     private var rerouting = false
@@ -133,6 +142,52 @@ class NavigationSession(
             return false
         }
         if (plan != planCount) return false
+        return preview(place, route, mode, origin)
+    }
+
+    /**
+     * Shows a walk along a [file]'s track for the walker to send: from the
+     * track point nearest to [start], with a lead-in route from a router
+     * when [start] is more than [TrackRoute.LEAD_IN_METRES] away, to the
+     * track's end (docs/routing.md, "GPX tracks"). A lead-in that no router
+     * finds is left out: the watch then points the way to the track.
+     */
+    suspend fun planTrack(start: LatLon, file: Track, mode: TravelMode = TravelMode.WALK, origin: Grid? = null): Boolean {
+        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
+        reset()
+        val plan = ++planCount
+        val points = withContext(Dispatchers.Default) { TrackRoute.prepare(file.points) }
+        val place = Place(file.name ?: TRACK_NAME, points.last())
+        mutableState.value = NavState(Phase.PLANNING, place, mode = mode, isTrack = true)
+        val startGrid = Grid(start)
+        val onGrid = points.map(startGrid::toPoint)
+        val here = startGrid.toPoint(start)
+        val index = TrackRoute.joinIndex(onGrid, here, null)
+        if (Geometry.distance(onGrid[index], here) > MAX_LEAD_IN_METRES) {
+            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR, mode = mode, isTrack = true)
+            return false
+        }
+        val leadIn = if (Geometry.distance(onGrid[index], here) > TrackRoute.LEAD_IN_METRES) {
+            try {
+                router.route(start, points[index], null, mode).timedFor(mode)
+            } catch (e: RouteException) {
+                null
+            }
+        } else {
+            null
+        }
+        if (plan != planCount) return false
+        val turns = withContext(Dispatchers.Default) { TrackRoute.bends(onGrid) }
+        val route = TrackRoute.join(points, turns, index, leadIn, mode, startGrid)
+        // Before preview, whose street download needs to know it is for a track.
+        track = TrackWalk(points, turns, index, leadIn)
+        if (preview(place, route, mode, origin, isTrack = true)) return true
+        track = null
+        return false
+    }
+
+    /** Encodes [route] for the watch and shows it; false when it is too far for the grid. */
+    private fun preview(place: Place, route: WalkRoute, mode: TravelMode, origin: Grid?, isTrack: Boolean = false): Boolean {
         val kept = origin?.let { old ->
             try {
                 old to Protocol.watchRoute(route, old)
@@ -144,13 +199,13 @@ class NavigationSession(
         val encoded = kept?.second ?: try {
             Protocol.watchRoute(route, newGrid)
         } catch (e: TooFarException) {
-            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR, mode = mode)
+            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR, mode = mode, isTrack = isTrack)
             return false
         }
         grid = newGrid
         watchRoute = encoded
         routeId = nextId()
-        mutableState.value = NavState(Phase.PREVIEW, place, route, StreetsStatus.LOADING, mode = mode)
+        mutableState.value = NavState(Phase.PREVIEW, place, route, StreetsStatus.LOADING, mode = mode, isTrack = isTrack)
         loadStreets()
         return true
     }
@@ -216,7 +271,12 @@ class NavigationSession(
         val currentGrid = grid ?: return
         rerouting = true
         try {
-            val found = router.route(request.position, place.position, request.heading, mode).timedFor(mode)
+            val walk = track
+            val found = if (walk != null) {
+                rejoin(walk, request, currentGrid)
+            } else {
+                router.route(request.position, place.position, request.heading, mode).timedFor(mode)
+            }
             val route = withContext(Dispatchers.Default) { named(found, currentGrid) }
             if (phase != Phase.NAVIGATING) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
@@ -237,6 +297,25 @@ class NavigationSession(
     }
 
     /**
+     * A route back to the track for a walker who left it: to the track point
+     * ahead that [TrackRoute.joinIndex] picks from where the current route
+     * joined it, then along the rest of the track.
+     */
+    private suspend fun rejoin(walk: TrackWalk, request: WatchMessage.Reroute, grid: Grid): WalkRoute {
+        val onGrid = walk.points.map(grid::toPoint)
+        val here = grid.toPoint(request.position)
+        val index = TrackRoute.joinIndex(onGrid, here, request.heading, walk.index)
+        val leadIn = if (Geometry.distance(onGrid[index], here) > TrackRoute.LEAD_IN_METRES) {
+            router.route(request.position, walk.points[index], request.heading, mode).timedFor(mode)
+        } else {
+            null
+        }
+        walk.index = index
+        walk.leadIn = leadIn
+        return TrackRoute.join(walk.points, walk.turns, index, leadIn, mode, grid)
+    }
+
+    /**
      * Downloads the streets around the current route, retrying with growing
      * pauses while the walk lasts, since the phone may be offline for a while.
      */
@@ -249,13 +328,16 @@ class NavigationSession(
                 val currentGrid = grid ?: return@launch
                 mutableState.update { it.copy(streets = StreetsStatus.LOADING) }
                 val radius = config(mode).streetRadius
+                val forTrack = track != null
                 val result = try {
                     val data = streetSource.fetch(route.points, radius)
                     withContext(Dispatchers.Default) {
                         val cover = route.points.map(currentGrid::toPoint)
                         val turns = route.turns.filter { it.code != TurnCode.ARRIVE }.map { cover[it.index] }
                         val set = StreetEncoder.encode(data.ways, currentGrid, cover, radius, turns, mode)
-                        Triple(cover, set, StreetNames.onGrid(data.names, currentGrid))
+                        // Only a track needs the ways themselves, for its junctions.
+                        val ways = if (forTrack) data.ways.map { way -> way.points.map(currentGrid::toPoint) } else emptyList()
+                        Download(cover, set, StreetNames.onGrid(data.names, currentGrid), ways)
                     }
                 } catch (e: StreetsException) {
                     null
@@ -266,10 +348,11 @@ class NavigationSession(
                     retryDelay(attempt++)
                     continue
                 }
-                val bytes = result.second.toBytes()
-                streetsCover = result.first
+                val bytes = result.set.toBytes()
+                streetsCover = result.cover
                 streetsBytes = bytes
-                streetNames = result.third
+                streetNames = result.names
+                streetWays = result.ways
                 streetsId = nextId()
                 heldChunks.clear()
                 nameTurns()
@@ -277,7 +360,7 @@ class NavigationSession(
                 mutableState.update {
                     it.copy(
                         streets = StreetsStatus.READY,
-                        streetsTrimmed = result.second.trimmed,
+                        streetsTrimmed = result.set.trimmed,
                         delivery = it.delivery.copy(chunks = 0, of = chunks),
                     )
                 }
@@ -295,6 +378,7 @@ class NavigationSession(
      * only its names there (docs/protocol.md).
      */
     private suspend fun nameTurns() {
+        track?.let { if (!it.refined) refineTrack(it) }
         val route = mutableState.value.route ?: return
         val currentGrid = grid ?: return
         val named = withContext(Dispatchers.Default) { named(route, currentGrid) }
@@ -302,6 +386,31 @@ class NavigationSession(
         watchRoute = Protocol.watchRoute(named, currentGrid)
         mutableState.update { it.copy(route = named) }
         if (phase == Phase.NAVIGATING) sendRoute()
+    }
+
+    /**
+     * Keeps a track's turns only at junctions, now that its streets are in
+     * (TrackRoute.atJunctions). During a walk the watch gets the result as a
+     * new route, since its turns differ.
+     */
+    private suspend fun refineTrack(walk: TrackWalk) {
+        val currentGrid = grid ?: return
+        if (streetWays.isEmpty()) return
+        val refined = withContext(Dispatchers.Default) {
+            TrackRoute.atJunctions(walk.points.map(currentGrid::toPoint), walk.turns, streetWays)
+        }
+        walk.refined = true
+        if (refined == walk.turns) return
+        walk.turns = refined
+        val route = TrackRoute.join(walk.points, refined, walk.index, walk.leadIn, mode, currentGrid)
+        watchRoute = Protocol.watchRoute(route, currentGrid)
+        if (phase == Phase.NAVIGATING) {
+            routeId = nextId()
+            mutableState.update { it.copy(route = route, delivery = it.delivery.copy(route = false)) }
+            sendRoute()
+        } else {
+            mutableState.update { it.copy(route = route) }
+        }
     }
 
     private fun named(route: WalkRoute, grid: Grid): WalkRoute {
@@ -364,6 +473,8 @@ class NavigationSession(
         streetsBytes = null
         streetsCover = emptyList()
         streetNames = emptyList()
+        streetWays = emptyList()
+        track = null
         heldChunks.clear()
         rerouting = false
     }
@@ -376,8 +487,32 @@ class NavigationSession(
         RouteException.Reason.SERVICE_DOWN -> Problem.SERVICE_DOWN
     }
 
+    /**
+     * A walk along a track: its thinned [points], their [turns] (indices into
+     * [points]), and where the current route joins it ([index]) after which
+     * [leadIn], if any.
+     */
+    private class TrackWalk(val points: List<LatLon>, var turns: List<Turn>, var index: Int, var leadIn: WalkRoute?) {
+        /** The turns were checked against the streets (refineTrack). */
+        var refined = false
+    }
+
+    /** One street download, ready for the watch and for naming and checking turns. */
+    private class Download(
+        val cover: List<Point>,
+        val set: StreetEncoder.StreetSet,
+        val names: List<StreetNames.Line>,
+        val ways: List<List<Point>>,
+    )
+
     private companion object {
         const val NONE = -1
+
+        /** The name of a track whose file has none. */
+        const val TRACK_NAME = "Track"
+
+        /** A track farther than this from the walker is too far for the watch's grid. */
+        const val MAX_LEAD_IN_METRES = 30_000.0
 
         /** A new route counts as covered while it stays this far inside the street corridor. */
         const val COVER_MARGIN = 40

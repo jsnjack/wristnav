@@ -200,6 +200,45 @@ The route must stay within about 32 km of the walk's origin (the int16 grid
 limit); a longer one fails with `TooFarException` before anything is sent,
 with the same TOO_FAR message.
 
+## GPX tracks
+
+A track from a GPX file is walked as it was drawn (`track/`): routers plan
+only the way to it and back to it. Files arrive three ways: opened from
+Files, Downloads or a browser (`application/gpx+xml`, `application/gpx`,
+`application/x-gpx+xml`), shared to Wristnav, or picked with **Import GPX**
+on the start card, which offers every file, since apps label `.gpx` files
+differently. `Gpx.parse` reads GPX 1.0 and 1.1 with SAX: the points of every
+track segment in order, or the route points of a file without a track; a
+file of waypoints alone has no track. The name is the file's, its first
+track's or route's, and else the file name. It reads no document type and
+no outside entity, and refuses files over 30 MB or 200,000 points. During a
+walk a file waits for the walker's answer, as a shared place does.
+
+`TrackRoute.prepare` thins the track to 2 m and then adds points so none is
+more than 10 m from the next. The walk joins the track at the point
+`TrackRoute.joinIndex` picks: the nearest, but each metre of track skipped
+counts 1 cm, so a loop that passes its start again is joined at the start,
+and a point where the track runs against the walker's heading counts 500 m
+more, so an out-and-back track is joined on the leg the walker is on. More
+than 25 m from it, the routers plan a lead-in to that point; a lead-in that
+none finds is left out and the watch points the way to the track instead. A
+track more than 30 km away is TOO_FAR. The walk ends at the track's end and
+is timed at the mode's average speed (4.5 or 15 km/h).
+
+A track has no instructions, so `TrackRoute.bends` makes turns of its
+bends: the points that survive a 6 m Douglas–Peucker, measured 20 m before
+and after, with the angles of `TurnCode.fromAngle`; bends within 25 m of
+each other are one turn, the sharpest. A winding path would buzz at every
+curve, so once the streets are in, `TrackRoute.atJunctions` keeps only the
+turns at a junction (three or more ways leave a 15 m circle around it) or
+where the track leaves or joins the mapped ways, and any turn with no way
+near it. The street tiles then name them like BRouter's. Where the streets
+arrive after Send, the watch gets the checked turns as a new route.
+
+A reroute on a track goes back to it: to the point `joinIndex` picks from
+where the current route joined the track on, then along the rest of the
+track, with the bends checked once.
+
 The fixtures in `src/test/resources/routes` are real answers from all three
 servers for a walk from Dam Square to Amsterdam Centraal, trimmed to the
 fields the app reads. When a server changes its format, capture a new answer

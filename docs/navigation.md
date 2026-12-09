@@ -257,8 +257,8 @@ during a walk; while the keyboard is open a tap only closes it. A pin appears
 at once, Photon names the point after what is there (`Navigator.pick`,
 [sharing.md](sharing.md)), and the route is planned as for a search.
 
-A place shared during a walk asks first, "Go to the shared place?"
-(`Navigator.share`, `heldShare`): "Go there" stops the walk on the watch and
+A place shared or a GPX track opened during a walk asks first, "Start a
+new walk?" (`Navigator.open`, `heldShare`): "Go there" stops the walk on the watch and
 plans the new place on the old walk's grid, when the new route fits in it
 (`NavigationSession.endForReplacement`), so the watch carries its track on
 into the new walk; "Keep going", BACK or a tap outside drops the share. A

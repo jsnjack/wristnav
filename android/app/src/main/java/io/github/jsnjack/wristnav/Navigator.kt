@@ -2,6 +2,8 @@ package io.github.jsnjack.wristnav
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.NavState
@@ -22,8 +24,12 @@ import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.streets.TileStreets
+import io.github.jsnjack.wristnav.track.Gpx
+import io.github.jsnjack.wristnav.track.Track
+import io.github.jsnjack.wristnav.track.TrackException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
@@ -32,12 +38,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.Locale
 
 /** Problems finding the destination or the start, before a route exists. */
-enum class SearchProblem { NOT_FOUND, NO_LOCATION, SEARCH_FAILED, SUGGESTIONS_DOWN, LINK_FAILED }
+enum class SearchProblem { NOT_FOUND, NO_LOCATION, SEARCH_FAILED, SUGGESTIONS_DOWN, LINK_FAILED, NO_TRACK }
+
+/** Something shared or opened during a walk, held until the walker decides (Navigator.heldShare). */
+sealed interface Shared {
+    /** A place's text or a link. */
+    data class Text(val text: String) : Shared
+
+    /** A track from a GPX file. */
+    data class File(val track: Track) : Shared
+}
 
 /**
  * The search box: places that match what is typed, and the work of turning a
@@ -88,7 +104,9 @@ class Navigator(private val context: Context) {
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
-    private val mutableHeldShare = MutableStateFlow<String?>(null)
+    private val mutableHeldShare = MutableStateFlow<Shared?>(null)
+    /** The last track opened, planned again when the walker switches between walk and cycle. */
+    private var lastTrack: Track? = null
     private var job: Job? = null
     private var suggestJob: Job? = null
     private var fixJob: Job? = null
@@ -100,10 +118,11 @@ class Navigator(private val context: Context) {
     val here: StateFlow<LatLon?> = mutableHere
 
     /**
-     * A place shared during a walk, held until the walker says whether it
-     * replaces the walk ([replaceWalk]) or not ([keepWalk]); null otherwise.
+     * A place shared or a track opened during a walk, held until the walker
+     * says whether it replaces the walk ([replaceWalk]) or not ([keepWalk]);
+     * null otherwise.
      */
-    val heldShare: StateFlow<String?> = mutableHeldShare
+    val heldShare: StateFlow<Shared?> = mutableHeldShare
 
     init {
         watch.onMessage = { message -> scope.launch { session.onWatchMessage(message) } }
@@ -116,7 +135,7 @@ class Navigator(private val context: Context) {
                 val held = mutableHeldShare.value
                 if (held != null && now.phase != Phase.NAVIGATING) {
                     mutableHeldShare.value = null
-                    find(held, pickFirst = true)
+                    start(held)
                 }
             }
         }
@@ -234,12 +253,65 @@ class Navigator(private val context: Context) {
      * for the walker to decide ([heldShare]): planning it ends the walk on the
      * watch, and a stray share should not do that by itself.
      */
-    fun share(text: String) {
+    fun share(text: String) = open(Shared.Text(text))
+
+    /**
+     * A GPX file opened from another app, shared, or picked with Import:
+     * read, then planned like a shared place (docs/routing.md, "GPX tracks").
+     * A file without a track shows a problem instead.
+     */
+    fun importTrack(uri: Uri) {
+        job?.cancel()
+        suggestJob?.cancel()
+        job = scope.launch {
+            mutableSearch.value = SearchState(busy = true)
+            val track = try {
+                withContext(Dispatchers.IO) { readTrack(uri) }
+            } catch (e: TrackException) {
+                null
+            } catch (e: IOException) {
+                null
+            } catch (e: SecurityException) {
+                null
+            }
+            if (track == null) {
+                mutableSearch.value = SearchState(problem = SearchProblem.NO_TRACK)
+                return@launch
+            }
+            mutableSearch.value = SearchState()
+            open(Shared.File(track))
+        }
+    }
+
+    /** The track in the file at [uri], named after the file when the GPX has no name. */
+    private fun readTrack(uri: Uri): Track {
+        val resolver = context.contentResolver
+        val track = resolver.openInputStream(uri)?.use(Gpx::parse) ?: throw TrackException("cannot open the file")
+        if (track.name != null) return track
+        val file = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        return track.copy(name = file?.substringBeforeLast('.')?.takeIf { it.isNotBlank() })
+    }
+
+    /** Plans [shared] now, or holds it during a walk for the walker to decide. */
+    private fun open(shared: Shared) {
         if (state.value.phase == Phase.NAVIGATING) {
-            mutableHeldShare.value = text
+            mutableHeldShare.value = shared
         } else {
             mutableHeldShare.value = null
-            find(text, pickFirst = true)
+            start(shared)
+        }
+    }
+
+    private fun start(shared: Shared, origin: Grid? = null) {
+        when (shared) {
+            is Shared.Text -> find(shared.text, pickFirst = true, origin = origin)
+            is Shared.File -> {
+                job?.cancel()
+                suggestJob?.cancel()
+                job = scope.launch { planTrack(shared.track, origin) }
+            }
         }
     }
 
@@ -248,9 +320,9 @@ class Navigator(private val context: Context) {
      * on the old walk's grid when it fits, so the watch keeps its track.
      */
     fun replaceWalk() {
-        val text = mutableHeldShare.value ?: return
+        val held = mutableHeldShare.value ?: return
         mutableHeldShare.value = null
-        find(text, pickFirst = true, origin = session.endForReplacement())
+        start(held, origin = session.endForReplacement())
     }
 
     /** Drops the held share; the walk goes on. */
@@ -313,6 +385,20 @@ class Navigator(private val context: Context) {
         session.plan(start, place, settings.values.value.travelMode, origin)
     }
 
+    /** Plans a walk along [track] from the phone's position. */
+    private suspend fun planTrack(track: Track, origin: Grid? = null) {
+        lastTrack = track
+        mutableSearch.value = SearchState(busy = true)
+        val start = location.current()
+        if (start == null) {
+            mutableSearch.value = SearchState(problem = SearchProblem.NO_LOCATION)
+            return
+        }
+        mutableHere.value = start
+        mutableSearch.value = SearchState()
+        session.planTrack(start, track, settings.values.value.travelMode, origin)
+    }
+
     /**
      * Walk or cycle from now on. A route on the screen, or one that failed,
      * is planned again for the new mode; a walk in progress keeps its own.
@@ -322,7 +408,9 @@ class Navigator(private val context: Context) {
         settings.update { it.copy(travelMode = mode) }
         val now = state.value
         val place = now.place ?: return
-        if (now.phase == Phase.IDLE || now.phase == Phase.PLANNING || now.phase == Phase.PREVIEW) choose(place)
+        if (now.phase != Phase.IDLE && now.phase != Phase.PLANNING && now.phase != Phase.PREVIEW) return
+        val track = lastTrack
+        if (now.isTrack && track != null) start(Shared.File(track)) else choose(place)
     }
 
     /** Sends the planned route and keeps the app running while the walk lasts. */

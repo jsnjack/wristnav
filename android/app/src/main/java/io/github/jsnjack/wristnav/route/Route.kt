@@ -129,7 +129,8 @@ data class WalkRoute(
     val turns: List<Turn>,
     val distanceMetres: Double,
     val durationSeconds: Double,
-    val provider: Provider,
+    /** The router that planned it; null for a track from a file that needed no lead-in. */
+    val provider: Provider?,
 ) {
     /** The turns a walker acts on, without the arrival. */
     val turnCount: Int

@@ -96,6 +96,10 @@ simulator ([docs/simulator.md](docs/simulator.md)).
 1. In Google Maps, open a place and tap **Share → Wristnav**. You can also
    type in the search bar at the top of the app, which suggests places near
    you first as you type, tap a point on the map, or open a `geo:` link with it.
+   To walk a downloaded track, open its GPX file with Wristnav, share it to
+   Wristnav, or tap **Import GPX**: the watch guides you from where you are to
+   the nearest point of the track and along it, and a reroute takes you back
+   to the track.
 2. Choose **Walk** or **Cycle**. The app finds a route from where you are,
    draws it on the map and shows its length, time and turns. Tap **Send to
    watch**.
@@ -236,7 +240,7 @@ commit.
 | [docs/setup.md](docs/setup.md) | setting up a new machine: SDK, device files, keys, simulator, Android |
 | [docs/protocol.md](docs/protocol.md) | the messages between phone and watch |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens, the session on the phone |
-| [docs/routing.md](docs/routing.md) | BRouter, Valhalla, OSRM, their order, errors and fallback |
+| [docs/routing.md](docs/routing.md) | BRouter, Valhalla, OSRM, their order, errors and fallback; GPX tracks |
 | [docs/streets.md](docs/streets.md) | the street tiles, the street encoding and its size limit |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map links, search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch tests, the demo walk |

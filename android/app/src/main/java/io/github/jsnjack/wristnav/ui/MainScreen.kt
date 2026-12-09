@@ -136,6 +136,9 @@ interface MainActions {
     fun keepWalk() {}
 
     fun settings() {}
+
+    /** Import GPX: pick a file with a track. */
+    fun importTrack() {}
 }
 
 /**
@@ -221,7 +224,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
         if (!searching) {
             Sheet(Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = it.height }) {
                 when (phase) {
-                    Phase.IDLE -> Start(ui, actions::mode)
+                    Phase.IDLE -> Start(ui, actions::mode, actions::importTrack)
                     Phase.PLANNING -> Planning(ui, actions::mode)
                     Phase.PREVIEW -> Preview(ui, actions::mode, actions::send) {
                         query = ""
@@ -406,7 +409,7 @@ private fun Sheet(modifier: Modifier, content: @Composable () -> Unit) {
 
 /** Nothing chosen yet: how to start, the watch, and what went wrong last. */
 @Composable
-private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit) {
+private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit, onImport: () -> Unit) {
     when {
         ui.search.busy -> Busy(stringResource(R.string.finding_place))
         else -> {
@@ -420,6 +423,9 @@ private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.import_gpx))
             }
         }
     }
@@ -448,7 +454,11 @@ private fun Preview(ui: MainUi, onMode: (TravelMode) -> Unit, onSend: () -> Unit
     }
     // Which server answered: the order in Settings decides, and an outage moves on to the next.
     Text(
-        stringResource(R.string.route_from, stringResource(providerName(route.provider))),
+        when {
+            ui.nav.isTrack -> stringResource(R.string.route_track)
+            route.provider != null -> stringResource(R.string.route_from, stringResource(providerName(route.provider)))
+            else -> ""
+        },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -687,6 +697,7 @@ private fun searchProblemText(problem: SearchProblem) = when (problem) {
     SearchProblem.SEARCH_FAILED -> stringResource(R.string.problem_search_failed)
     SearchProblem.SUGGESTIONS_DOWN -> stringResource(R.string.problem_suggestions_down)
     SearchProblem.LINK_FAILED -> stringResource(R.string.problem_link_failed)
+    SearchProblem.NO_TRACK -> stringResource(R.string.problem_no_track)
 }
 
 @Composable

@@ -39,6 +39,8 @@ need the real FR255 and phone, so a test walk or ride. Log no positions.
 
 - [ ] On a walk, check the pause menu: START, Resume, and Save closing the
   app and ending navigation on the phone.
+- [ ] Try GPX import on a real downloaded track: a walk in nature and one in
+  town, checking that bends without a junction stay quiet.
 
 ## Later, in rough order
 

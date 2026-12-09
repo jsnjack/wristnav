@@ -23,6 +23,7 @@ import io.github.jsnjack.wristnav.streets.StreetData
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.streets.Way
+import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -460,4 +461,80 @@ class NavigationSessionTest {
         assertTrue(!plan.await())
         assertEquals(NavState(), h.state)
     }
+
+    /** North 200 m from the origin, then east 200 m: a track with one corner. */
+    private val lTrack = Track("Canal walk", listOf(at(0.0, 0.0), at(0.0, 200.0), at(200.0, 200.0)))
+
+    /** A lead-in from [from] to the track's point at [to]. */
+    private fun leadIn(from: Pair<Double, Double>, to: Pair<Double, Double>) = WalkRoute(
+        listOf(at(from.first, from.second), at(to.first, to.second)),
+        listOf(Turn(1, TurnCode.ARRIVE, "")), 100.0, 72.0, Provider.BROUTER,
+    )
+
+    private fun near(a: LatLon, b: LatLon) = Fixtures.GRID.toPoint(a).let { p ->
+        Fixtures.GRID.toPoint(b).let { q -> Math.hypot(p.x - q.x, p.y - q.y) < 1.0 }
+    }
+
+    @Test
+    fun aTrackStartsWithALeadInToItsNearestPoint() = test { scope ->
+        val h = Harness(FakeRouter(leadIn(-100.0 to 100.0, 0.0 to 100.0)), FakeStreets(ways = emptyList()), scope)
+        assertTrue(h.session.planTrack(at(-100.0, 100.0), lTrack))
+        h.session.streetsJob?.join()
+        assertEquals(Phase.PREVIEW, h.state.phase)
+        assertTrue(h.state.isTrack)
+        assertEquals("Canal walk", h.state.place!!.name)
+        val (_, to, _) = h.router.calls.single()
+        assertTrue("lead-in to $to", near(to, at(0.0, 100.0)))
+        val route = h.state.route!!
+        assertTrue(near(route.points.last(), at(200.0, 200.0)))
+        // Left onto the track, right at its corner.
+        assertEquals(listOf(TurnCode.LEFT, TurnCode.RIGHT, TurnCode.ARRIVE), route.turns.map { it.code })
+        assertEquals(400.0, route.distanceMetres, 2.0)
+    }
+
+    @Test
+    fun aWalkerOnTheTrackNeedsNoLeadIn() = test { scope ->
+        val h = Harness(FakeRouter(), FakeStreets(ways = emptyList()), scope)
+        assertTrue(h.session.planTrack(at(3.0, 50.0), lTrack))
+        assertTrue(h.router.calls.isEmpty())
+        assertTrue(near(h.state.route!!.points.first(), at(0.0, 50.0)))
+        assertEquals(null, h.state.route!!.provider)
+    }
+
+    @Test
+    fun aTrackWhoseLeadInFailsStartsAtTheTrack() = test { scope ->
+        val failed = RouteException(RouteException.Reason.NO_ROUTE, "island")
+        val h = Harness(FakeRouter(failed), FakeStreets(ways = emptyList()), scope)
+        assertTrue(h.session.planTrack(at(-100.0, 100.0), lTrack))
+        assertTrue(near(h.state.route!!.points.first(), at(0.0, 100.0)))
+    }
+
+    @Test
+    fun aBendWithoutAJunctionStopsBeingATurnOnceTheStreetsArrive() = test { scope ->
+        // One path along the whole track: its corner offers no choice.
+        val path = Way(StreetKind.PATH, listOf(at(0.0, -50.0), at(0.0, 200.0), at(250.0, 200.0)))
+        val h = Harness(FakeRouter(), FakeStreets(ways = listOf(path)), scope)
+        assertTrue(h.session.planTrack(at(0.0, 0.0), lTrack))
+        assertEquals(listOf(TurnCode.RIGHT, TurnCode.ARRIVE), h.state.route!!.turns.map { it.code })
+        h.session.streetsJob?.join()
+        assertEquals(listOf(TurnCode.ARRIVE), h.state.route!!.turns.map { it.code })
+    }
+
+    @Test
+    fun aRerouteOnATrackRejoinsItAhead() = test { scope ->
+        val h = Harness(FakeRouter(leadIn(40.0 to 100.0, 0.0 to 100.0)), FakeStreets(ways = emptyList()), scope)
+        assertTrue(h.session.planTrack(at(0.0, 0.0), lTrack))
+        h.session.streetsJob?.join()
+        h.session.send()
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(40.0, 100.0), 0))
+        val (from, to, heading) = h.router.calls.single()
+        assertEquals(at(40.0, 100.0), from)
+        assertTrue("rejoined at $to", near(to, at(0.0, 100.0)))
+        assertEquals(0, heading)
+        val route = h.state.route!!
+        assertEquals(1, h.state.reroutes)
+        assertTrue(near(route.points.last(), at(200.0, 200.0)))
+        assertEquals(listOf(TurnCode.RIGHT, TurnCode.ARRIVE), route.turns.drop(1).map { it.code })
+    }
+
 }

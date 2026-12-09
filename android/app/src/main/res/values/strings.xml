@@ -28,6 +28,7 @@
     <string name="start_title">Where are you going?</string>
     <string name="share_tip">Search, tap the map, or share a place from Google Maps.</string>
     <string name="planning">Finding a route…</string>
+    <string name="import_gpx">Import GPX</string>
     <string name="mode_walk">Walk</string>
     <string name="mode_cycle">Cycle</string>
 
@@ -47,6 +48,7 @@
     <string name="streets_ready">Streets ready</string>
     <string name="streets_trimmed">Streets ready, trimmed to fit the watch</string>
     <string name="route_from">Route from %1$s</string>
+    <string name="route_track">GPX track</string>
     <string name="delivery_sending">Sending to the watch…</string>
     <string name="delivery_route">On the watch: route ✓</string>
     <string name="delivery_route_streets">On the watch: route ✓ · streets %1$d/%2$d</string>
@@ -57,8 +59,8 @@
     <string name="action_reroute_now">Reroute now</string>
     <string name="action_stop">Stop</string>
     <string name="stop_navigation">Stop</string>
-    <string name="share_during_walk_title">Go to the shared place?</string>
-    <string name="share_during_walk_text">The watch is guiding you to %1$s. Going to the shared place instead ends that on the watch.</string>
+    <string name="share_during_walk_title">Start a new walk?</string>
+    <string name="share_during_walk_text">You are on the way to %1$s.</string>
     <string name="share_during_walk_replace">Go there</string>
     <string name="share_during_walk_keep">Keep going</string>
     <string name="arrived_title">You have arrived</string>
@@ -68,6 +70,7 @@
     <string name="problem_search_failed">Search is not answering. Try again.</string>
     <string name="problem_suggestions_down">No suggestions right now. Press Search.</string>
     <string name="problem_link_failed">Could not open that link.</string>
+    <string name="problem_no_track">No track in that file.</string>
     <string name="problem_no_network">No internet connection.</string>
     <string name="problem_no_route">No route found.</string>
     <string name="problem_limit">Routing servers are busy. Try again in a minute.</string>

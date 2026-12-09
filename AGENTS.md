@@ -55,6 +55,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
+    track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
     nav/                   NavigationSession: plan, send, hello, reroute, street retries
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings
@@ -191,7 +192,7 @@ and the APK to the install page (`make publish-apk` retries that step).
 | [docs/setup.md](docs/setup.md) | setting up a new machine, or a build or simulator that fails before any code runs |
 | [docs/protocol.md](docs/protocol.md) | any message between phone and watch, ids, chunking, the grid |
 | [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session and screen on the phone |
-| [docs/routing.md](docs/routing.md) | BRouter, Valhalla and OSRM, their order, turn mapping, snapping, errors |
+| [docs/routing.md](docs/routing.md) | BRouter, Valhalla and OSRM, their order, turn mapping, snapping, errors, GPX tracks |
 | [docs/streets.md](docs/streets.md) | the street tiles and their classes, clipping, the street size budget |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, Photon search and suggestions |
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch unit tests, the demo walk, screenshots, crashes on the watch |
