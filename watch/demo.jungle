@@ -1,3 +1,5 @@
 project.manifest = manifest.xml
 # A build that walks a built-in route, for screenshots (Demo.mc).
 base.excludeAnnotations = live
+# The version comes from the Makefile (bin/version, see WATCH_VERSION).
+base.resourcePath = resources;../bin/version

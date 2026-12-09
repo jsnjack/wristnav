@@ -24,7 +24,22 @@ import kotlinx.coroutines.flow.StateFlow
 class WatchLink(private val context: Context) : WatchChannel {
     enum class Status { STARTING, NO_GARMIN_CONNECT, UPDATE_GARMIN_CONNECT, SDK_ERROR, NO_WATCH, DISCONNECTED, CONNECTED }
 
-    data class State(val status: Status = Status.STARTING, val deviceName: String? = null)
+    data class State(
+        val status: Status = Status.STARTING,
+        val deviceName: String? = null,
+        /** The watch app as its last hello described it; null until one arrives. */
+        val app: WatchApp? = null,
+    ) {
+        /**
+         * True when the watch app comes from another release than the phone
+         * app ([phoneVersion]): the phone updates from the install page, but
+         * the watch app only by a USB copy, so the two can drift apart.
+         */
+        fun appMismatch(phoneVersion: String): Boolean = app != null && app.version != phoneVersion
+    }
+
+    /** The watch app's release; [version] is null for a watch app before 0.6, which sends none. */
+    data class WatchApp(val version: String?)
 
     private class Outgoing(val message: Map<String, Any>, var attempts: Int = 0)
 
@@ -100,9 +115,9 @@ class WatchLink(private val context: Context) : WatchChannel {
             }
             val connected = devices.firstOrNull { iq.getDeviceStatus(it) == IQDevice.IQDeviceStatus.CONNECTED }
             device = connected ?: devices.first()
-            mutableState.value = State(
-                if (connected != null) Status.CONNECTED else Status.DISCONNECTED,
-                device?.friendlyName,
+            mutableState.value = mutableState.value.copy(
+                status = if (connected != null) Status.CONNECTED else Status.DISCONNECTED,
+                deviceName = device?.friendlyName,
             )
             if (connected != null) next()
         } catch (e: InvalidStateException) {
@@ -143,6 +158,12 @@ class WatchLink(private val context: Context) : WatchChannel {
             if (message == null) {
                 Log.w(TAG, "ignored an unknown message from the watch")
                 continue
+            }
+            if (message is WatchMessage.Hello) {
+                if (message.version != BuildConfig.VERSION_NAME) {
+                    Log.w(TAG, "watch app ${message.version ?: "before 0.6"}, phone app ${BuildConfig.VERSION_NAME}")
+                }
+                mutableState.value = mutableState.value.copy(app = WatchApp(message.version))
             }
             onMessage(message)
         }

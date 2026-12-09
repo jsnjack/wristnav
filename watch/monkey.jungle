@@ -1,3 +1,5 @@
 project.manifest = manifest.xml
 # The demo module is built only by demo.jungle.
 base.excludeAnnotations = demo
+# The version comes from the Makefile (bin/version, see WATCH_VERSION).
+base.resourcePath = resources;../bin/version

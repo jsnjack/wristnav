@@ -71,7 +71,8 @@ that question leaves the recording running. Only when the system closes the
 app is a recording saved rather than lost (`NavController.stop`).
 
 Without a route the watch shows a waiting page that says to share a place on
-the phone, with "BACK: exit". BACK exits only there: while navigating it
+the phone, with "BACK: exit" and, at the top, the app's version
+([protocol.md](protocol.md#versions)). BACK exits only there: while navigating it
 switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
 with "START: keep or discard", which asks Save or Discard. BACK returns to the map; the next route closes the

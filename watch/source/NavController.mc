@@ -65,6 +65,8 @@ class NavController {
     //! Set by the demo build, which has no phone.
     public var phoneOverride as Boolean? = null;
 
+    // The build's version (Makefile, WATCH_VERSION), read on first use.
+    private var _version as String? = null;
     private var _link as PhoneLink? = null;
     private var _phoneTimer as Timer.Timer? = null;
     private var _wasConnected as Boolean = false;
@@ -145,6 +147,17 @@ class NavController {
     function activityWord() as String {
         var ride = recorder.hasSession() ? recorder.isRide() : riding;
         return ride ? "ride" : "walk";
+    }
+
+    //! The version of this build, the same as the phone app's from the same
+    //! release; the phone warns when the two differ (docs/protocol.md).
+    function version() as String {
+        var known = _version;
+        if (known == null) {
+            known = WatchUi.loadResource(Rez.Strings.AppVersion) as String;
+            _version = known;
+        }
+        return known;
     }
 
     function isPhoneConnected() as Boolean {
@@ -531,7 +544,8 @@ class NavController {
         link.send({
             "t" => "hello",
             "id" => route == null ? -1 : route.id,
-            "sid" => set == null ? -1 : set.id
+            "sid" => set == null ? -1 : set.id,
+            "v" => version()
         });
     }
 

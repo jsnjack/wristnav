@@ -120,6 +120,11 @@ and the APK to the install page (`make publish-apk` retries that step).
   hello on start-up and whenever the phone reconnects, with the route and
   street ids it holds, and the phone resends what differs. Do not add
   acknowledgements or persistent queues instead.
+- **One version.** Both apps carry monova's version: the APK through
+  `-PappVersion`, the watch through `bin/version/version.xml`, which the
+  Makefile writes and the jungles read (so build the watch through make). The
+  watch sends it in its hello and the phone warns when it differs: the phone
+  updates from the install page, the watch only by `make install-watch`.
 - **Ids are unique across walks** (`Settings.nextId`), so a watch that kept an
   old route never mistakes it for the current one.
 - **The watch decides when to reroute.** Off-route detection, the 20-second

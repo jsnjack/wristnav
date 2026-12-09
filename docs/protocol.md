@@ -61,7 +61,7 @@ main streets on top.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `hello` | `id`, `sid` | The app started, or the phone connected again. Ids are −1 when the watch has none. |
+| `hello` | `id`, `sid`, `v` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `arrived` | `id` | The walker is within 20 m of the end. |
 | `stop` | | Navigation was stopped from the watch menu. |
@@ -75,6 +75,19 @@ repairs anything lost: the phone resends the route when the watch's `id`
 differs from the current one, and the street set when `sid` differs. The watch
 sends hello when the app starts and when it sees the phone connect again (it
 checks every 5 seconds), so a walk survives the phone going out of range.
+
+## Versions
+
+The phone app updates from the install page, but the watch app only by a USB
+copy of `wristnav.prg`, so the two can come from different releases. On
+2026-12-07 the watch kept a build without the street-set fix after the phone
+had the new release, and every ride crashed. Both apps therefore carry
+monova's version: the APK through `-PappVersion`, the watch app through
+`bin/version/version.xml`, a string resource the Makefile writes and both
+jungles read. The watch shows its version on the waiting page and sends it as
+`v` in every hello. When it differs from the phone app's, or is missing (a
+watch app before 0.6), the phone shows a warning under the watch's status and
+logs both versions.
 
 Ids come from one counter on the phone (`Settings.nextId`) and never repeat
 across walks, so a route left on the watch from an earlier walk never matches.

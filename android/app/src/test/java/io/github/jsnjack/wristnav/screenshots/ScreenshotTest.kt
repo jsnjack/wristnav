@@ -112,6 +112,11 @@ class ScreenshotTest {
     }
 
     @Test
+    fun watchAppMismatch() = capture("6-watch-app-mismatch") {
+        Main(MainUi(watch = connected.copy(app = WatchLink.WatchApp("0.4.0")), here = dam))
+    }
+
+    @Test
     fun settings() = capture("7-settings") { SettingsScreen(SettingsValues(), "0.2.0", onChange = {}, onBack = {}) }
 
     @Test

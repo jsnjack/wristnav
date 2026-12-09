@@ -198,3 +198,15 @@ function controllerRedrawsOnlyWhenTheScreenChanges(logger as Logger) as Boolean 
     c.stopNavigation(false);
     return true;
 }
+
+(:test)
+function controllerKnowsTheVersionOfItsBuild(logger as Logger) as Boolean {
+    // The Makefile writes monova's version, such as "0.6.0", into the build.
+    var version = new NavController().version();
+    logger.debug("version " + version);
+    Test.assert(version.length() >= 5);
+    var first = version.toCharArray()[0];
+    Test.assert(first >= '0' && first <= '9');
+    Test.assert(version.find(".") != null);
+    return true;
+}

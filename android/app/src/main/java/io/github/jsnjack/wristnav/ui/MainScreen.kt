@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.jsnjack.wristnav.BuildConfig
 import io.github.jsnjack.wristnav.R
 import io.github.jsnjack.wristnav.SearchProblem
 import io.github.jsnjack.wristnav.SearchState
@@ -587,6 +588,17 @@ private fun WatchStatus(watch: WatchLink.State) {
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         }
+    }
+    val phone = BuildConfig.VERSION_NAME
+    if (watch.appMismatch(phone)) {
+        val version = watch.app?.version
+        ProblemCard(
+            if (version == null) {
+                stringResource(R.string.watch_app_older, phone)
+            } else {
+                stringResource(R.string.watch_app_mismatch, version, phone)
+            },
+        )
     }
 }
 

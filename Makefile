@@ -27,6 +27,7 @@ APK      := bin/$(APP).apk
 SHOTS    := bin/shots
 PHONE_SHOTS := $(CURDIR)/bin/phone-shots
 WATCH_SRC = $(shell find watch -type f)
+WATCH_VERSION := bin/version/version.xml
 # The simulator runs in rootless Podman, which needs the desktop's runtime directory.
 HEADLESS := HEADLESS_SHARE_RUNTIME=1 scripts/headless-gui.sh
 
@@ -65,15 +66,24 @@ watch: $(PRG)
 
 demo: $(DEMO_PRG)
 
-$(PRG): $(WATCH_SRC) | need-sdk need-key
+# The watch app's version, monova's like the APK's, as a string resource the
+# jungles read from bin/version: the watch shows it and sends it in its hello,
+# and the phone warns when it differs from its own (docs/protocol.md). The
+# file is rewritten only when the version changes, so the PRGs rebuild only then.
+$(WATCH_VERSION): version
+	@mkdir -p $(@D)
+	@printf '<resources>\n    <strings>\n        <string id="AppVersion">%s</string>\n    </strings>\n</resources>\n' '$(VERSION)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
+
+$(PRG): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key
 	@mkdir -p bin
 	$(MONKEYC) $(MCFLAGS) -f watch/monkey.jungle -o $@ 2>&1 | tee bin/$(APP).log
 
-$(DEMO_PRG): $(WATCH_SRC) | need-sdk need-key
+$(DEMO_PRG): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key
 	@mkdir -p bin
 	$(MONKEYC) $(MCFLAGS) -f watch/demo.jungle -o $@ 2>&1 | tee bin/$(APP)-demo.log
 
-$(TEST_PRG): $(WATCH_SRC) | need-sdk need-key
+$(TEST_PRG): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key
 	@mkdir -p bin
 	$(MONKEYC) $(MCFLAGS) -t -f watch/monkey.jungle -o $@ 2>&1 | tee bin/$(APP)-test.log
 

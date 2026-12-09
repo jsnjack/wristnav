@@ -16,6 +16,8 @@
     <string name="watch_none">No watch is paired in Garmin Connect.</string>
     <string name="watch_disconnected">%1$s is not connected</string>
     <string name="watch_connected">%1$s is connected</string>
+    <string name="watch_app_mismatch">The watch app is %1$s and this app %2$s. Copy wristnav.prg from the %2$s release to the watch, or it may fail.</string>
+    <string name="watch_app_older">The watch app is older than this app (%1$s). Copy wristnav.prg from the %1$s release to the watch, or it may fail.</string>
 
     <string name="search_hint">Search a place or address</string>
     <string name="searching">Searching…</string>

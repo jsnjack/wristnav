@@ -14,6 +14,7 @@ import io.github.jsnjack.wristnav.watch.WatchConfig
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -80,6 +81,10 @@ class ProtocolTest {
     fun readsTheWatchMessages() {
         assertEquals(WatchMessage.Hello(3, -1), Protocol.parse(mapOf("t" to "hello", "id" to 3, "sid" to -1)))
         assertEquals(
+            WatchMessage.Hello(3, 4, "0.6.0"),
+            Protocol.parse(mapOf("t" to "hello", "id" to 3, "sid" to 4, "v" to "0.6.0")),
+        )
+        assertEquals(
             WatchMessage.Reroute(3, LatLon(52.371197, 4.909933), 90),
             Protocol.parse(hashMapOf<Any, Any>("t" to "reroute", "id" to 3, "lat" to 52.371197, "lon" to 4.909933, "hdg" to 90)),
         )
@@ -100,5 +105,16 @@ class ProtocolTest {
         val values = SettingsValues()
         assertEquals(listOf(30, 10, 50, 1, 0), values.session(TravelMode.WALK).watch.toList())
         assertEquals(listOf(30, 5, 120, 1, 1), values.session(TravelMode.CYCLE).watch.toList())
+    }
+
+    @Test
+    fun warnsOnlyWhenTheWatchAppComesFromAnotherRelease() {
+        val connected = WatchLink.State(WatchLink.Status.CONNECTED, "Forerunner 255")
+        // No hello yet: nothing is known about the watch app.
+        assertFalse(connected.appMismatch("0.6.0"))
+        assertFalse(connected.copy(app = WatchLink.WatchApp("0.6.0")).appMismatch("0.6.0"))
+        assertTrue(connected.copy(app = WatchLink.WatchApp("0.5.6")).appMismatch("0.6.0"))
+        // A watch app before 0.6 sends no version.
+        assertTrue(connected.copy(app = WatchLink.WatchApp(null)).appMismatch("0.6.0"))
     }
 }

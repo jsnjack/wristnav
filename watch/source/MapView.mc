@@ -73,6 +73,9 @@ class MapView extends WatchUi.View {
     }
 
     private function drawWaiting(dc as Dc) as Void {
+        // The version shows which release is installed: the phone warns when its own differs.
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 32, Graphics.FONT_XTINY, _c.version(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 52, Graphics.FONT_SMALL, "Wristnav", Graphics.TEXT_JUSTIFY_CENTER);
         dc.drawText(CX, 100, Graphics.FONT_XTINY, "Send a route", Graphics.TEXT_JUSTIFY_CENTER);

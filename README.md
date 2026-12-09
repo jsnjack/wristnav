@@ -48,9 +48,13 @@ No accounts and no API keys: the phone app uses free public services
      `scripts/install-watch.sh path/to/wristnav.prg` mounts it and copies the
      file for you.
 3. Unplug the watch. Press **START** on the watch face, scroll to
-   **Wristnav** and press **START** again. It shows "Send a route from the
-   phone" and waits for GPS. To open it faster later, add it to your
+   **Wristnav** and press **START** again. It shows its version, "Send a
+   route from the phone", and waits for GPS. To open it faster later, add it to your
    favourites in the watch's apps list.
+
+Install the watch app again with every new release: the phone app updates
+from the install page, but the watch app does not. The phone warns when the
+watch app's version differs from its own.
 
 To remove it, delete `wristnav.prg` from `GARMIN/Apps`.
 

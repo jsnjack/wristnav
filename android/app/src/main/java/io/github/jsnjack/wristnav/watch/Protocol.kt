@@ -25,8 +25,12 @@ data class WatchConfig(
 
 /** Messages from the watch app (docs/protocol.md). */
 sealed interface WatchMessage {
-    /** The watch app started or the phone reconnected; ids are -1 when it has none. */
-    data class Hello(val routeId: Int, val streetsId: Int) : WatchMessage
+    /**
+     * The watch app started or the phone reconnected; ids are -1 when it has
+     * none. [version] is the watch app's release, null from a watch app
+     * before 0.6, which sends none.
+     */
+    data class Hello(val routeId: Int, val streetsId: Int, val version: String? = null) : WatchMessage
 
     /** The walker is off route at [position], heading [heading] degrees. */
     data class Reroute(val routeId: Int, val position: LatLon, val heading: Int?) : WatchMessage
@@ -123,7 +127,7 @@ object Protocol {
         fun int(key: String) = (map[key] as? Number)?.toInt()
         fun double(key: String) = (map[key] as? Number)?.toDouble()
         return when (map["t"]) {
-            "hello" -> WatchMessage.Hello(int("id") ?: -1, int("sid") ?: -1)
+            "hello" -> WatchMessage.Hello(int("id") ?: -1, int("sid") ?: -1, map["v"] as? String)
             "reroute" -> {
                 val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
                 if (!position.isValid) return null
