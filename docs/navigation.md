@@ -83,7 +83,7 @@ canal bridge, are no surprise. After a missed turn it shows a U-turn arrow, "Tur
 distance back to the turn, until the walker returns or the off-route wait
 ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
 the phone ("Back to route: 40 m", with a dashed line to the route). The top
-line shows the distance and time left (at 5 km/h walking, 25 km/h cycling),
+line shows the distance and time left (at 4.5 km/h walking, 15 km/h cycling),
 or "Finding GPS…", "GPS lost" or, off route, "No phone link". Beside it a
 phone icon shows only when the phone is out of reach, and a dot only while a
 walk is recorded (red while the timer runs, grey when paused).
@@ -242,7 +242,7 @@ content follows the phase:
 |-------|-----------------|
 | IDLE | "Where are you going?", the Walk/Cycle switch, the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
 | PLANNING | the place, the switch and "Finding a route…" with a spinner |
-| PREVIEW | the place; the switch; distance, time (walk at the server's estimate, ride at 25 km/h) and turns; which server planned the route ("Route from BRouter"); whether the streets are ready, and when some were left out to fit the watch; the watch's status; **Send to watch** |
+| PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; which server planned the route ("Route from BRouter"); whether the streets are ready, and when some were left out to fit the watch; the watch's status; **Send to watch** |
 | NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), the streets, what reached the watch ("On the watch: route ✓ · streets 7/11", `NavState.delivery`), a failed reroute, the watch's status, **Reroute now** and **Stop** |
 | ARRIVED | "You have arrived" and **Done** |
 

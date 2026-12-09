@@ -273,7 +273,7 @@ class NavigationSessionTest {
         h.session.streetsJob?.join()
         assertEquals(TravelMode.CYCLE, h.state.mode)
         val route = h.state.route!!
-        assertEquals(route.distanceMetres / (25 / 3.6), route.durationSeconds, 1e-9)
+        assertEquals(route.distanceMetres / (15 / 3.6), route.durationSeconds, 1e-9)
         h.session.send()
         assertEquals(listOf(30, 10, 50, 1, 1, 0, 0), h.watch.sent.first { it["t"] == "route" }["cfg"])
         h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 85))
@@ -295,7 +295,7 @@ class NavigationSessionTest {
         assertEquals(listOf("route"), h.watch.types())
         assertNotEquals(firstId, h.lastRouteId())
         assertEquals(1, h.state.reroutes)
-        assertEquals(detour, h.state.route)
+        assertEquals(detour.timedFor(TravelMode.WALK), h.state.route)
         assertEquals(1, h.streets.calls)
     }
 

@@ -26,7 +26,7 @@ object Fixtures {
             points,
             listOf(Turn(1, TurnCode.RIGHT, "Lindenstraat"), Turn(2, TurnCode.ARRIVE, "")),
             north + east,
-            (north + east) / 1.4,
+            (north + east) / (5 / 3.6),
             provider,
         )
     }

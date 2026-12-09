@@ -43,14 +43,23 @@ quiet streets, paved or good tracks, no stairs.
 
 The servers time a ride at 12–22 km/h (Dam → Rijksmuseum, 1.9 km, on
 2026-12-07: OSRM 12.6, BRouter 21, Valhalla 22.6 km/h with `cycling_speed`
-25), while a city bike in town averages about 25 km/h. So a ride's time is
-its length at 25 km/h for every server (`WalkRoute.timedFor`); a walk keeps
-the server's time, which counts slopes and steps.
+25), each its own way. A city bike in town rides at about 25 km/h between
+traffic lights but averages about 15: 10.5 km from the centre to Sloterdijk
+takes 40–45 minutes (2026-12-10). So a ride's time is its length at 15 km/h
+for every server (`WalkRoute.timedFor`), and the watch's time left uses the
+same speed (`Format.RIDING_SPEED`).
+
+The servers time a walk at 4.5–5 km/h (Dam → Centraal, 0.9 km: BRouter and
+Valhalla 5.0, OSRM 4.5), as if no crossing made the walker wait. About 5 km/h
+on the move with a 30 s wait every 400 m averages 4.5, so a walk's time is
+its length at 4.5 km/h, or the server's time where that is longer, as on a
+climb the server counts; the watch's time left walks at 4.5 km/h too
+(`Format.WALKING_SPEED`).
 
 Cycling covers more ground, but the limit is the same: the watch's grid
 reaches about 32 km from the start (int16 metres, [protocol.md](protocol.md)),
 so a ride that leaves that range fails as TOO_FAR once the server has
-answered (see "Errors"). At 25 km/h that is over an hour of riding.
+answered (see "Errors"). At 15 km/h that is two hours of riding.
 
 ## BRouter
 

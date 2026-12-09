@@ -2,10 +2,12 @@ import Toybox.Lang;
 
 //! Text for distances, durations, pace and speed on the watch screens.
 module Format {
-    //! Speeds for the time left, in metres per second: 5 km/h on foot, and
-    //! 25 km/h on a city bike in town.
-    const WALKING_SPEED = 1.39f;
-    const RIDING_SPEED = 6.94f;
+    //! Average speeds for the time left, stops included, in metres per
+    //! second, as on the phone (docs/routing.md): 4.5 km/h on foot, which
+    //! walks at about 5 between crossings, and 15 km/h on a city bike in
+    //! town, which rides at about 25 between traffic lights.
+    const WALKING_SPEED = 1.25f;
+    const RIDING_SPEED = 4.17f;
 
     //! "45 m", "120 m", "1.2 km". Short distances round to 5 m, longer ones to 10 m.
     function distance(metres as Float) as String {

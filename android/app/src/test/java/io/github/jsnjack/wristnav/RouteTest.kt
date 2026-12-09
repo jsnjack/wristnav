@@ -85,10 +85,14 @@ class RouteTest {
     }
 
     @Test
-    fun aRideIsTimedAtACityBikesSpeedAndAWalkKeepsTheServersTime() {
+    fun ridesAndWalksAreTimedAtTheirAverageSpeedWithStops() {
+        // The fixture's server walks 400 m at 5 km/h, without waiting at a crossing.
         val route = Fixtures.lRoute()
-        assertEquals(route, route.timedFor(TravelMode.WALK))
-        assertEquals(route.distanceMetres / (25 / 3.6), route.timedFor(TravelMode.CYCLE).durationSeconds, 1e-9)
+        assertEquals(route.distanceMetres / (4.5 / 3.6), route.timedFor(TravelMode.WALK).durationSeconds, 1e-9)
+        assertEquals(route.distanceMetres / (15 / 3.6), route.timedFor(TravelMode.CYCLE).durationSeconds, 1e-9)
+        // A server that counts a climb takes longer, and keeps its time for a walk.
+        val climb = route.copy(durationSeconds = 600.0)
+        assertEquals(climb, climb.timedFor(TravelMode.WALK))
     }
 
     @Test

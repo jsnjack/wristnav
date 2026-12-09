@@ -108,14 +108,20 @@ enum class Provider {
  * (docs/routing.md), and the watch tunes its alerts to it (docs/navigation.md).
  */
 enum class TravelMode(
-    /** The speed for a route's time when the servers' own guess is too slow, in metres per second. */
+    /** The average speed for a route's time, stops included, in metres per second. */
     val speed: Double,
 ) {
-    /** On foot, in town or out in nature. */
-    WALK(5.0 / 3.6),
+    /**
+     * On foot, in town or out in nature: about 5 km/h on the move, 4.5 on
+     * average with waits at crossings and traffic lights.
+     */
+    WALK(4.5 / 3.6),
 
-    /** A city bike in town, at about 25 km/h. */
-    CYCLE(25.0 / 3.6),
+    /**
+     * A city bike in town: about 25 km/h on the move, but 15 on average with
+     * traffic lights and junctions (10.5 km across Amsterdam takes 40–45 minutes).
+     */
+    CYCLE(15.0 / 3.6),
     ;
 
     companion object {
@@ -137,13 +143,20 @@ data class WalkRoute(
         get() = turns.count { it.code != TurnCode.ARRIVE }
 
     /**
-     * The route with a time for [mode]. The servers time a bike ride at
-     * 12–22 km/h; a city bike in town averages about 25, so a ride is timed
-     * at [TravelMode.speed]. A walk keeps the server's time, which counts
-     * slopes and steps.
+     * The route with a time for [mode] (docs/routing.md). The servers time a
+     * bike ride at 12–22 km/h, each its own way, so a ride is timed at
+     * [TravelMode.speed] whichever answered. They time a walk at 4.5–5 km/h
+     * without a wait at any crossing, so a walk takes its time at
+     * [TravelMode.speed] too, or the server's where that is longer, as on a
+     * climb the server counts.
      */
-    fun timedFor(mode: TravelMode): WalkRoute =
-        if (mode == TravelMode.CYCLE) copy(durationSeconds = distanceMetres / mode.speed) else this
+    fun timedFor(mode: TravelMode): WalkRoute {
+        val average = distanceMetres / mode.speed
+        return when (mode) {
+            TravelMode.CYCLE -> copy(durationSeconds = average)
+            TravelMode.WALK -> if (durationSeconds >= average) this else copy(durationSeconds = average)
+        }
+    }
 
     companion object {
         /** Ends the turn list with exactly one arrival at the last point. */
