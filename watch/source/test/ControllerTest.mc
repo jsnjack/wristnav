@@ -188,9 +188,11 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     Application.Storage.deleteValue("zoom.ride");
     var c = new NavController();
     var ride = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
-    ride["cfg"] = [30, 5, 120, 1, 1];
+    ride["cfg"] = [30, 5, 120, 1, 1, 1];
     c.onMessage(ride);
     Test.assert(c.riding);
+    // The sixth value asks for GPS alone; a phone before 0.10 sends none.
+    Test.assert(c.gpsOnly);
     Test.assertEqual(c.guidance.alertMetres, 120.0f);
     Test.assertEqual(c.guidance.offRouteSeconds, 5);
     Test.assertEqual(c.guidance.turnNowMetres, 35.0f);
@@ -201,6 +203,7 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     Test.assertEqual(c.scale(), 0.35f);
     c.onMessage(Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(!c.riding);
+    Test.assert(!c.gpsOnly);
     Test.assertEqual(c.scale(), 0.75f);
     Test.assertEqual(c.guidance.turnNowMetres, 12.0f);
     Test.assertEqual(c.activityWord(), "walk");

@@ -189,7 +189,7 @@ class NavigationSessionTest {
         val route = h.state.route!!
         assertEquals(route.distanceMetres / (25 / 3.6), route.durationSeconds, 1e-9)
         h.session.send()
-        assertEquals(listOf(30, 10, 50, 1, 1), h.watch.sent.first { it["t"] == "route" }["cfg"])
+        assertEquals(listOf(30, 10, 50, 1, 1, 0), h.watch.sent.first { it["t"] == "route" }["cfg"])
         h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 85))
         assertEquals(listOf(TravelMode.CYCLE, TravelMode.CYCLE), h.router.modes)
         assertEquals(TravelMode.CYCLE, h.state.mode)

@@ -64,7 +64,7 @@ class ProtocolTest {
         assertArrayEquals(byteArrayOf(0, 0, 0, 0, 0, 0, 0, 200.toByte(), 0, 200.toByte(), 0, 200.toByte()), bytes)
         assertEquals(listOf(listOf(1, 2, "Lindenstraat"), listOf(2, 8, "")), message["turns"])
         assertEquals("Café De Haven, a very long name ", message["dest"])
-        assertEquals(listOf(30, 10, 50, 0, 0), message["cfg"])
+        assertEquals(listOf(30, 10, 50, 0, 0, 0), message["cfg"])
     }
 
     /** A roundabout turn adds its exit and 1 when traffic goes round clockwise; others stay three long. */
@@ -122,8 +122,15 @@ class ProtocolTest {
     @Test
     fun aRideGetsItsOwnAlertAndOffRouteTime() {
         val values = SettingsValues()
-        assertEquals(listOf(30, 10, 50, 1, 0), values.session(TravelMode.WALK).watch.toList())
-        assertEquals(listOf(30, 5, 120, 1, 1), values.session(TravelMode.CYCLE).watch.toList())
+        assertEquals(listOf(30, 10, 50, 1, 0, 0), values.session(TravelMode.WALK).watch.toList())
+        assertEquals(listOf(30, 5, 120, 1, 1, 0), values.session(TravelMode.CYCLE).watch.toList())
+    }
+
+    @Test
+    fun gpsOnlyReachesTheWatchAsTheSixthValue() {
+        val values = SettingsValues(gpsOnly = true)
+        assertEquals(1, values.session(TravelMode.WALK).watch.toList()[5])
+        assertEquals(1, values.session(TravelMode.CYCLE).watch.toList()[5])
     }
 
     @Test

@@ -76,6 +76,8 @@ class NavController {
     //! recording. It stops on the arrival page when nothing records
     //! (docs/navigation.md, "Battery").
     public var gpsOn as Boolean = true;
+    //! GPS alone, from the sixth "cfg" value; otherwise SatIQ (enableGps).
+    public var gpsOnly as Boolean = false;
     //! start() ran, so setGps switches the real GPS; unit tests never do.
     private var _gpsStarted as Boolean = false;
     //! The data page instead of the map, toggled by BACK.
@@ -167,8 +169,36 @@ class NavController {
         }
     }
 
+    //! Starts GPS with the satellites chosen on the phone: GPS alone to save
+    //! battery, or SatIQ, which adds the second band only where it helps,
+    //! such as among tall buildings; all systems on one band where the
+    //! watch has no SatIQ, and the system default (GPS) where it cannot
+    //! choose (docs/navigation.md, "Battery").
     private function enableGps() as Void {
-        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        var options = {:acquisitionType => Position.LOCATION_CONTINUOUS};
+        if (Position has :hasConfigurationSupport) {
+            var configuration = Position.CONFIGURATION_GPS;
+            if (!gpsOnly && Position.hasConfigurationSupport(Position.CONFIGURATION_SAT_IQ)) {
+                configuration = Position.CONFIGURATION_SAT_IQ;
+            } else if (!gpsOnly && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
+                configuration = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
+            }
+            options[:configuration] = configuration;
+        }
+        Position.enableLocationEvents(options, method(:onPosition));
+    }
+
+    //! Uses GPS alone, or not, from the next start of GPS on; a running GPS
+    //! restarts with the new choice.
+    function setGpsOnly(only as Boolean) as Void {
+        if (only == gpsOnly) {
+            return;
+        }
+        gpsOnly = only;
+        if (_gpsStarted && gpsOn) {
+            Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+            enableGps();
+        }
     }
 
     //! The map scale in pixels per metre.
@@ -534,6 +564,8 @@ class NavController {
                 loadZoom();
             }
             guidance.setRiding(ride);
+            // A phone before 0.10 sends five values: SatIQ, as from a phone that wants it.
+            setGpsOnly(config.size() >= 6 && (config[5] as Number) == 1);
         }
         var wasOff = guidance.isOffRoute || rerouting;
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;

@@ -25,6 +25,8 @@ data class SettingsValues(
     val routeOrder: List<Provider> = Provider.DEFAULT_ORDER,
     /** Walk or cycle, chosen on the main screen, for the next route. */
     val travelMode: TravelMode = TravelMode.WALK,
+    /** GPS alone on the watch, to save battery; otherwise SatIQ where the watch has it. */
+    val gpsOnly: Boolean = false,
 ) {
     fun session(mode: TravelMode): SessionConfig {
         val ride = mode == TravelMode.CYCLE
@@ -34,6 +36,7 @@ data class SettingsValues(
             alertMetres = if (ride) rideAlertMetres else alertMetres,
             autoReroute = autoReroute,
             mode = mode,
+            gpsOnly = gpsOnly,
         )
         return SessionConfig(watch, streetRadius)
     }
@@ -63,6 +66,7 @@ class Settings(context: Context) {
             putString(TRAVEL_MODE, next.travelMode.name)
             putInt(STREET_RADIUS, next.streetRadius)
             putString(ROUTE_ORDER, Provider.formatOrder(next.routeOrder))
+            putBoolean(GPS_ONLY, next.gpsOnly)
         }
         mutableValues.value = next
     }
@@ -84,6 +88,7 @@ class Settings(context: Context) {
         travelMode = TravelMode.parse(prefs.getString(TRAVEL_MODE, null)),
         streetRadius = prefs.getInt(STREET_RADIUS, 150),
         routeOrder = Provider.parseOrder(prefs.getString(ROUTE_ORDER, null)),
+        gpsOnly = prefs.getBoolean(GPS_ONLY, false),
     )
 
     private companion object {
@@ -96,6 +101,7 @@ class Settings(context: Context) {
         const val TRAVEL_MODE = "travel_mode"
         const val STREET_RADIUS = "street_radius"
         const val ROUTE_ORDER = "route_order"
+        const val GPS_ONLY = "gps_only"
         const val NEXT_ID = "next_id"
         const val MAX_ID = 1_000_000_000
         val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests")

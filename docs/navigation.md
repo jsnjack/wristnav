@@ -97,11 +97,15 @@ page (`NavController.showsArrival`).
 
 ## Battery
 
-GPS uses most of the watch's power during a walk or ride. The app asks for
-GPS L1 only, Connect IQ's default when an app names no satellite system
-(`Position.enableLocationEvents` with `LOCATION_CONTINUOUS`); adding Galileo,
-GLONASS or a second band would be more accurate between tall buildings and
-cost more power. GPS rests on the arrival page unless a recording runs
+GPS uses most of the watch's power during a walk or ride. The app names its
+satellite systems (`NavController.enableGps`): by default SatIQ, with which
+the watch adds Galileo, GLONASS, BeiDou and the second band (L5) only where
+the sky is hard to read, such as between tall buildings, and otherwise stays
+on one band. Fewer false off-route alarms and reroutes in a city centre are
+worth the extra power there. The phone's "Save battery: GPS only" setting
+(the sixth `cfg` value) asks for GPS alone, Connect IQ's default and the
+cheapest. A watch without SatIQ uses all systems on L1; one that cannot
+choose gets the default. A changed setting restarts a running GPS. GPS rests on the arrival page unless a recording runs
 (`NavController.setGps`): nothing there follows the walker. It starts again
 with BACK to the map, START to record, a new route, or the waiting page.
 

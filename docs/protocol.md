@@ -50,9 +50,11 @@ carries the track on into it.
   a ring for them.
 - `dest`: the destination name, cut to 32 characters.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
-  reroute 1/0, mode]` from the phone's settings, with the off-route seconds and
-  first alert of the route's mode. Mode is 0 on foot and 1 by bike; it came in
-  0.5, and a watch app reads a four-value `cfg` from an older phone as a walk.
+  reroute 1/0, mode, GPS only 1/0]` from the phone's settings, with the
+  off-route seconds and first alert of the route's mode. Mode is 0 on foot and
+  1 by bike; it came in 0.5, and a watch app reads a four-value `cfg` from an
+  older phone as a walk. GPS only came in 0.10; without it the watch uses
+  SatIQ (docs/navigation.md, "Battery").
 - `data`: base64 of up to 2,400 bytes of the street set. The watch keeps the
   chunks of the newest `sid`. Once all `of` chunks are in, in any order, it
   drops its old set and draws the new one as soon as it has indexed it, in

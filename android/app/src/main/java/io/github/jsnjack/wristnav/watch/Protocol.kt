@@ -18,9 +18,21 @@ data class WatchConfig(
     val autoReroute: Boolean = true,
     /** The fifth value, 0 on foot and 1 by bike; a watch app before 0.5 reads only the first four. */
     val mode: TravelMode = TravelMode.WALK,
+    /**
+     * The sixth value, 1 to use GPS alone and save battery; 0 lets the watch
+     * add satellite systems and the second band where they help (SatIQ).
+     * A watch app before 0.10 reads only the first five.
+     */
+    val gpsOnly: Boolean = false,
 ) {
-    fun toList(): List<Int> =
-        listOf(offRouteMetres, offRouteSeconds, alertMetres, if (autoReroute) 1 else 0, if (mode == TravelMode.CYCLE) 1 else 0)
+    fun toList(): List<Int> = listOf(
+        offRouteMetres,
+        offRouteSeconds,
+        alertMetres,
+        if (autoReroute) 1 else 0,
+        if (mode == TravelMode.CYCLE) 1 else 0,
+        if (gpsOnly) 1 else 0,
+    )
 }
 
 /** Messages from the watch app (docs/protocol.md). */

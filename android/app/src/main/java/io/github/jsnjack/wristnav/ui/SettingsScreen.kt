@@ -84,6 +84,19 @@ fun SettingsScreen(
                     Switch(checked = values.autoReroute, onCheckedChange = { on -> onChange { it.copy(autoReroute = on) } })
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.gps_only), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.gps_only_help),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.padding(start = 12.dp))
+                    Switch(checked = values.gpsOnly, onCheckedChange = { on -> onChange { it.copy(gpsOnly = on) } })
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Choice(stringResource(R.string.off_route_distance), listOf(20, 30, 50), values.offRouteMetres, "m") { v ->
                     onChange { it.copy(offRouteMetres = v) }
                 }
