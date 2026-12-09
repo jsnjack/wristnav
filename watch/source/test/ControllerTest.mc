@@ -1,5 +1,6 @@
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Test;
 
 (:test)
@@ -225,4 +226,19 @@ function controllerKnowsTheVersionOfItsBuild(logger as Logger) as Boolean {
     Test.assert(first >= '0' && first <= '9');
     Test.assert(version.find(".") != null);
     return true;
+}
+
+
+//! A toast leaves the screen once its time is up, even with no fix to
+//! redraw it (the phone check calls this every 5 seconds).
+(:test)
+function controllerClearsAnExpiredToast(logger as Logger) as Boolean {
+    var c = new NavController();
+    var now = System.getTimer() / 1000;
+    c.showToast("Navigation ended");
+    Test.assert(!c.clearExpiredToast(now));
+    Test.assertEqual(c.currentToast() as String, "Navigation ended");
+    Test.assert(c.clearExpiredToast(now + 6));
+    Test.assert(c.toast == null);
+    return !c.clearExpiredToast(now + 7);
 }

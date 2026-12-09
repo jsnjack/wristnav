@@ -175,6 +175,17 @@ class NavController {
         _toastUntil = now() + TOAST_SECONDS;
     }
 
+    //! Drops a toast whose time is up at time (seconds, as now() counts) and
+    //! redraws; returns true when it did.
+    function clearExpiredToast(time as Number) as Boolean {
+        if (toast == null || time < _toastUntil) {
+            return false;
+        }
+        toast = null;
+        WatchUi.requestUpdate();
+        return true;
+    }
+
     //! True while the arrival page shows: from arriving until BACK, or until
     //! the next route.
     function showsArrival() as Boolean {
@@ -201,8 +212,10 @@ class NavController {
     }
 
     //! Says hello whenever the phone connects, so it can resend a route the
-    //! watch missed (docs/protocol.md), and redraws the phone icon.
+    //! watch missed (docs/protocol.md), and redraws the phone icon. It also
+    //! takes an expired toast off the screen, which no fix may redraw.
     function checkPhone() as Void {
+        clearExpiredToast(now());
         var connected = PhoneLink.isConnected();
         if (connected && !_wasConnected) {
             sendHello();
