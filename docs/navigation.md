@@ -36,12 +36,19 @@ alerts earlier and notices a wrong way sooner:
 | Rule | Walking | Cycling | Where |
 |------|---------|---------|-------|
 | Off route | farther than 30 m for 10 s | farther than 30 m for 5 s | phone settings, sent as `cfg`; `Guidance.update` |
-| First turn alert, two short buzzes | 50 m before the turn (36 s) | 120 m before (17 s) | phone settings, `cfg`; `checkTurns` |
+| First turn alert, two short buzzes | 50 m before the turn (36 s), or 22 s of travel when that is farther | 120 m before, or 22 s: 153 m at 25 km/h | phone settings, `cfg`; `Guidance.firstAlertMetres` |
 | Second turn alert, three buzzes | 12 m before (9 s) | 35 m before (5 s) | `TURN_NOW_METRES`, `RIDE_TURN_NOW_METRES` |
 | Turn passed | 2 m beyond it | the same | `PASSED_METRES` |
 | Missed turn | at the turn but farther than half the off-route distance (15 m) from the route: "Turn back", three buzzes once | the same | `Guidance.checkMissed` |
 | Arrival, one long buzz | 20 m before the end | 30 m before | `ARRIVE_METRES`, `RIDE_ARRIVE_METRES` |
 | Reroute requests | at most one every 20 s while off route | the same | `NavController.REROUTE_INTERVAL_SECONDS` |
+
+The first alert scales with the GPS speed as OsmAnd's does (speeds above
+12 m/s count as 12, against GPS glitches), so a faster rider is warned
+earlier and the configured distance stays the minimum. A first alert that
+would fire within 5 s of travel before the turn-now alert is skipped, so the
+two never run together; that happens at a turn just after another one, or
+the first turn of a new route.
 
 While off route the watch counts the metres walked since leaving the route.
 When a new route arrives it shows "New route +X m": the metres walked off the

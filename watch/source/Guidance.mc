@@ -32,12 +32,22 @@ class Guidance {
     //! The scan of the rest of the route jumps ahead from a point at least
     //! this much farther from the walker than the off-route distance.
     const SKIP_METRES = 50.0f;
+    //! The first alert comes at least this many seconds of travel before the
+    //! turn, never later than alertMetres, as in OsmAnd: 153 m at 25 km/h.
+    const ALERT_SECONDS = 22.0f;
+    //! Faster than this (43 km/h) a GPS speed is taken for a glitch.
+    const MAX_SPEED = 12.0f;
+    //! A first alert this close in time to the turn-now alert is skipped, so
+    //! two alerts never run together (at a turn just after another one).
+    const ALERT_GAP_SECONDS = 5.0f;
 
     public var offRouteMetres as Float = 30.0f;
     public var offRouteSeconds as Number = 10;
     public var alertMetres as Float = 50.0f;
     public var turnNowMetres as Float = TURN_NOW_METRES;
     public var arriveMetres as Float = ARRIVE_METRES;
+    //! The GPS speed in metres per second at the last fix.
+    public var speed as Float = 0.0f;
 
     public var route as Route? = null;
     //! Index of the route segment matched at the last fix.
@@ -313,10 +323,23 @@ class Guidance {
             _alerted[nextTurn] = 2;
             return GuidanceEvent.TURN_NOW;
         }
-        if (_alerted[nextTurn] < 1 && d <= alertMetres) {
+        if (_alerted[nextTurn] < 1 && d <= firstAlertMetres()) {
             _alerted[nextTurn] = 1;
+            if (d - turnNowMetres < ALERT_GAP_SECONDS * movingSpeed()) {
+                return GuidanceEvent.NONE;
+            }
             return GuidanceEvent.TURN_SOON;
         }
         return GuidanceEvent.NONE;
+    }
+
+    //! How far before a turn the first alert comes at the current speed.
+    function firstAlertMetres() as Float {
+        var bySpeed = ALERT_SECONDS * movingSpeed();
+        return bySpeed > alertMetres ? bySpeed : alertMetres;
+    }
+
+    private function movingSpeed() as Float {
+        return speed > MAX_SPEED ? MAX_SPEED : speed;
     }
 }

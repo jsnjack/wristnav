@@ -409,6 +409,7 @@ class NavController {
         gpsReady = true;
         _lastFixTime = time;
         track.add(x, y);
+        guidance.speed = speed;
         var event = guidance.update(x, y, time);
         if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
             steerHeading(headingRadians);

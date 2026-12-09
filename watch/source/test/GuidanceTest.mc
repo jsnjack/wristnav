@@ -134,6 +134,39 @@ function guidanceAlertsARiderSooner(logger as Logger) as Boolean {
     return g.hasArrived;
 }
 
+//! The first alert comes 22 s of travel before the turn when that is more
+//! than the configured distance; one that would come within 5 s of the
+//! turn-now alert is skipped.
+(:test)
+function guidanceTimesTheFirstAlertBySpeed(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.alertMetres = 120.0f;
+    g.setRiding(true);
+    g.setRoute(Fixtures.lShapedRoute());
+    // 30 km/h (8.33 m/s): 183 m before the turn, not 120 m.
+    g.speed = 8.33f;
+    Test.assertEqual(g.update(0.0f, 10.0f, 0), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(0.0f, 20.0f, 1), GuidanceEvent.TURN_SOON);
+    // A walker keeps the configured 120 m.
+    g.speed = 1.4f;
+    Test.assertEqual(g.firstAlertMetres(), 120.0f);
+    // A GPS spike does not move the alert beyond 12 m/s.
+    g.speed = 40.0f;
+    Test.assert(Fixtures.near(g.firstAlertMetres(), 264.0f, 0.01f));
+
+    // A turn first seen 50 m ahead at 25 km/h: turn-now (35 m) is 2 s away,
+    // so only that one buzzes.
+    g.speed = 6.94f;
+    g.setRoute(Fixtures.lShapedRoute());
+    Test.assertEqual(g.update(0.0f, 150.0f, 10), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(0.0f, 160.0f, 11), GuidanceEvent.NONE);
+    Test.assertEqual(g.update(0.0f, 166.0f, 12), GuidanceEvent.TURN_NOW);
+    // At a standstill nothing is skipped.
+    g.speed = 0.0f;
+    g.setRoute(Fixtures.lShapedRoute());
+    return g.update(0.0f, 150.0f, 20) == GuidanceEvent.TURN_SOON;
+}
+
 //! A roundabout taken straight through comes from the phone as STRAIGHT
 //! ("Exit 2") and buzzes like any other turn (docs/routing.md).
 (:test)
