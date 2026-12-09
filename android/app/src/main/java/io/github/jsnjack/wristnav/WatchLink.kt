@@ -11,15 +11,16 @@ import com.garmin.android.connectiq.exception.InvalidStateException
 import com.garmin.android.connectiq.exception.ServiceUnavailableException
 import io.github.jsnjack.wristnav.nav.WatchChannel
 import io.github.jsnjack.wristnav.watch.Protocol
+import io.github.jsnjack.wristnav.watch.SendQueue
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The link to the watch app through Garmin Connect and the Connect IQ SDK
- * (docs/protocol.md). Messages go one at a time; a failed one is retried a
- * few times and then dropped, because the watch's hello asks for whatever it
- * is missing.
+ * (docs/protocol.md). Messages go one at a time, guidance before street
+ * chunks ([SendQueue]); a failed one is retried a few times and then
+ * dropped, because the watch's hello asks for whatever it is missing.
  */
 class WatchLink(private val context: Context) : WatchChannel {
     enum class Status { STARTING, NO_GARMIN_CONNECT, UPDATE_GARMIN_CONNECT, SDK_ERROR, NO_WATCH, DISCONNECTED, CONNECTED }
@@ -41,14 +42,12 @@ class WatchLink(private val context: Context) : WatchChannel {
     /** The watch app's release; [version] is null for a watch app before 0.6, which sends none. */
     data class WatchApp(val version: String?)
 
-    private class Outgoing(val message: Map<String, Any>, var attempts: Int = 0)
-
     private val iq = ConnectIQ.getInstance(context, ConnectIQ.IQConnectType.WIRELESS)
     private val app = IQApp(WATCH_APP_ID)
     private val main = Handler(Looper.getMainLooper())
-    private val queue = ArrayDeque<Outgoing>()
+    private val queue = SendQueue()
     private val registered = HashSet<Long>()
-    private var sending: Outgoing? = null
+    private var sending: SendQueue.Item? = null
     private var device: IQDevice? = null
     private var starting = false
     private var ready = false
@@ -128,12 +127,7 @@ class WatchLink(private val context: Context) : WatchChannel {
     }
 
     override fun send(message: Map<String, Any>) {
-        // A newer route or street set makes the queued older ones useless.
-        when (message["t"]) {
-            "route" -> queue.removeAll { it.message["t"] == "route" }
-            "streets" -> queue.removeAll { it.message["t"] == "streets" && it.message["sid"] != message["sid"] }
-        }
-        queue.addLast(Outgoing(message))
+        queue.add(message, sending?.message)
         next()
     }
 
@@ -172,7 +166,7 @@ class WatchLink(private val context: Context) : WatchChannel {
     private fun next() {
         if (sending != null) return
         val target = device ?: return
-        val outgoing = queue.removeFirstOrNull() ?: return
+        val outgoing = queue.next() ?: return
         sending = outgoing
         outgoing.attempts++
         try {
@@ -186,7 +180,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         }
     }
 
-    private fun sent(outgoing: Outgoing, status: ConnectIQ.IQMessageStatus) {
+    private fun sent(outgoing: SendQueue.Item, status: ConnectIQ.IQMessageStatus) {
         if (sending !== outgoing) return
         sending = null
         val type = outgoing.message["t"]
@@ -196,7 +190,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         }
         Log.w(TAG, "sending '$type' failed (attempt ${outgoing.attempts}): $status")
         if (outgoing.attempts < MAX_ATTEMPTS && status != ConnectIQ.IQMessageStatus.FAILURE_MESSAGE_TOO_LARGE) {
-            queue.addFirst(outgoing)
+            queue.retry(outgoing)
             main.postDelayed({ next() }, RETRY_MS)
         } else {
             next()

@@ -69,9 +69,14 @@ main streets on top.
 ## Delivery
 
 Messages are best effort. `WatchLink` sends one at a time, retries a failed
-message twice after 2 seconds, and then drops it. A newer route replaces any
-route still queued, and a newer street set replaces older chunks. The hello
-repairs anything lost: the phone resends the route when the watch's `id`
+message twice after 2 seconds, and then drops it. The link is slow (about 2–3
+s a message, by developers' reports), so its queue (`SendQueue`) puts
+guidance first: a route, `stop` and `locate` go ahead of any street chunks
+still waiting, so a reroute never waits behind a street set. A newer route
+replaces any route still queued, a newer street set replaces older chunks,
+`stop` drops both, and a chunk already queued or on its way is not queued
+again. The watch ignores chunks of the set it already holds, so a copy is
+never indexed twice. The hello repairs anything lost: the phone resends the route when the watch's `id`
 differs from the current one, and the street set when `sid` differs. The watch
 sends hello when the app starts and when it sees the phone connect again (it
 checks every 5 seconds), so a walk survives the phone going out of range.

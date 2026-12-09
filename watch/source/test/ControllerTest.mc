@@ -50,6 +50,22 @@ function controllerSwitchesToALargeStreetSetOnceIndexed(logger as Logger) as Boo
     return true;
 }
 
+//! A hello that crosses the transfer makes the phone send the set again; the
+//! copy must not drop and index the set the watch already shows.
+(:test)
+function controllerIgnoresAStreetSetItHolds(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]], [[2, TurnCode.ARRIVE, ""]]));
+    c.onMessage(Fixtures.largeStreetsMessage(5));
+    // A copy while the set is still being indexed, then once it shows.
+    c.onMessage(Fixtures.largeStreetsMessage(5));
+    c.indexStreets();
+    var shown = c.streets as Streets;
+    Test.assertEqual(shown.id, 5);
+    c.onMessage(Fixtures.largeStreetsMessage(5));
+    return c.streets == shown;
+}
+
 (:test)
 function controllerDropsAStreetSetBeingIndexedWhenStopped(logger as Logger) as Boolean {
     var c = new NavController();

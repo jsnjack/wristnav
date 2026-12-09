@@ -383,10 +383,15 @@ class NavController {
     }
 
     //! Collects the chunks of a street set and switches to it once complete.
+    //! Chunks of the set the watch already holds are resent copies (a hello
+    //! that crossed the transfer) and are ignored, so it is not indexed twice.
     function addStreetChunk(message as Dictionary) as Void {
         var id = message["sid"] as Number;
         var seq = message["seq"] as Number;
         var total = message["of"] as Number;
+        if (id == heldStreetsId()) {
+            return;
+        }
         if (id != _chunkSetId || _chunks.size() != total) {
             _chunkSetId = id;
             _chunks = new Array<String?>[total];
@@ -538,15 +543,20 @@ class NavController {
             return;
         }
         var route = guidance.route;
-        // A set still being indexed has arrived; the phone need not resend it.
-        var pending = _pendingStreets;
-        var set = pending != null ? pending : streets;
         link.send({
             "t" => "hello",
             "id" => route == null ? -1 : route.id,
-            "sid" => set == null ? -1 : set.id,
+            "sid" => heldStreetsId(),
             "v" => version()
         });
+    }
+
+    //! The id of the complete street set the watch holds, or -1. A set still
+    //! being indexed counts: it has arrived, and the phone need not resend it.
+    private function heldStreetsId() as Number {
+        var pending = _pendingStreets;
+        var set = pending != null ? pending : streets;
+        return set == null ? -1 : set.id;
     }
 
     //! Seconds since the watch started; only differences matter.
