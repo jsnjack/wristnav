@@ -686,6 +686,7 @@ private fun searchProblemText(problem: SearchProblem) = when (problem) {
     SearchProblem.NOT_FOUND -> stringResource(R.string.problem_not_found)
     SearchProblem.NO_LOCATION -> stringResource(R.string.problem_no_location)
     SearchProblem.SEARCH_FAILED -> stringResource(R.string.problem_search_failed)
+    SearchProblem.SUGGESTIONS_DOWN -> stringResource(R.string.problem_suggestions_down)
     SearchProblem.LINK_FAILED -> stringResource(R.string.problem_link_failed)
 }
 

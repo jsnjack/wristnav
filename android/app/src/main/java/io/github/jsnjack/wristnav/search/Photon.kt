@@ -15,8 +15,6 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.text.Normalizer
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.roundToInt
 
 /**
  * Place search as you type with Photon, komoot's public OpenStreetMap search
@@ -101,22 +99,9 @@ class PhotonSearch(private val http: Http) {
         fun url(text: String, near: LatLon?, limit: Int = LIMIT, scope: Scope = Scope.WORLD): String {
             // Without a stronger bias than Photon's default, a bare word like "haven"
             // finds canals in other towns before the streets around the walker.
-            val bias = near?.let { "&lat=${rounded(it.lat)}&lon=${rounded(it.lon)}&zoom=14&location_bias_scale=0.1" }.orEmpty()
-            val box = if (near != null && scope.degrees != null) "&bbox=" + box(near, scope.degrees) else ""
+            val bias = near?.let { "&lat=${Nearby.degrees(it.lat)}&lon=${Nearby.degrees(it.lon)}&zoom=14&location_bias_scale=0.1" }.orEmpty()
+            val box = if (near != null && scope.degrees != null) "&bbox=" + Nearby.box(near, scope.degrees) else ""
             return "$BASE?q=${URLEncoder.encode(text.trim(), "UTF-8")}&limit=$limit$bias$box"
-        }
-
-        /** minLon,minLat,maxLon,maxLat around the rounded position, about as wide as it is high. */
-        private fun box(near: LatLon, degrees: Double): String {
-            val lat = (near.lat * 100).roundToInt() / 100.0
-            val lon = (near.lon * 100).roundToInt() / 100.0
-            val width = degrees / maxOf(0.2, cos(Math.toRadians(lat)))
-            return listOf(
-                (lon - width).coerceAtLeast(-180.0),
-                (lat - degrees).coerceAtLeast(-90.0),
-                (lon + width).coerceAtMost(180.0),
-                (lat + degrees).coerceAtMost(90.0),
-            ).joinToString(",") { String.format(Locale.ROOT, "%.2f", it) }
         }
 
         /**
@@ -136,9 +121,6 @@ class PhotonSearch(private val http: Http) {
 
         private val MARKS = Regex("\\p{M}+")
         private val NOT_LETTERS = Regex("[^\\p{L}\\p{N}]+")
-
-        /** Two decimals: about 1 km. */
-        private fun rounded(degrees: Double) = String.format(Locale.ROOT, "%.2f", (degrees * 100).roundToInt() / 100.0)
 
         /** Photon's GeoJSON as places, without repeats (a street is often one feature per segment). */
         fun parse(body: String): List<Place> = parseHits(body).map { it.place }

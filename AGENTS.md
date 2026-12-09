@@ -17,7 +17,7 @@ to the Connect IQ watch app. The watch draws a heading-up street view with the
 route, buzzes before each turn, notices when the walker leaves the route, and
 asks the phone for a new route. The usual start is two taps: Share on a place
 in Google Maps, then Send to watch. Every service is free and keyless
-(BRouter, FOSSGIS Valhalla and OSRM, Photon, OpenFreeMap): never add one
+(BRouter, FOSSGIS Valhalla and OSRM, Photon, Nominatim, OpenFreeMap): never add one
 that needs an account or an API key.
 
 The watch guides on its own: it matches GPS fixes to the route, times the
@@ -50,6 +50,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
+    search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
@@ -134,7 +135,7 @@ and the APK to the install page (`make publish-apk` retries that step).
 - **Build variants by annotation.** `monkey.jungle` excludes `(:demo)` code,
   `demo.jungle` excludes `(:live)` code, and `(:test)` code exists only in
   unit-test builds. `(:release)` and `(:debug)` are monkeyc's own; do not use them.
-- **No positions in logs** on either side. Photon gets the position rounded
+- **No positions in logs** on either side. Photon and Nominatim get the position rounded
   to two decimals (about 1 km), never the exact one.
 
 ---

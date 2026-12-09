@@ -15,7 +15,9 @@ import io.github.jsnjack.wristnav.route.OsrmRouter
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.ValhallaRouter
+import io.github.jsnjack.wristnav.search.NominatimSearch
 import io.github.jsnjack.wristnav.search.PhotonSearch
+import io.github.jsnjack.wristnav.search.PlaceFinder
 import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
@@ -35,7 +37,7 @@ import java.io.IOException
 import java.util.Locale
 
 /** Problems finding the destination or the start, before a route exists. */
-enum class SearchProblem { NOT_FOUND, NO_LOCATION, SEARCH_FAILED, LINK_FAILED }
+enum class SearchProblem { NOT_FOUND, NO_LOCATION, SEARCH_FAILED, SUGGESTIONS_DOWN, LINK_FAILED }
 
 /**
  * The search box: places that match what is typed, and the work of turning a
@@ -60,13 +62,16 @@ class Navigator(private val context: Context) {
     val watch = WatchLink(context)
     private val scope = MainScope()
     // The public services ask for a User-Agent that says who calls them.
-    private val http = UrlConnectionHttp(
-        "Wristnav/${BuildConfig.VERSION_NAME} (Android; +https://github.com/jsnjack/wristnav)",
-        readTimeoutMs = 30_000,
-    )
+    private val userAgent = "Wristnav/${BuildConfig.VERSION_NAME} (Android; +https://github.com/jsnjack/wristnav)"
+    private val http = UrlConnectionHttp(userAgent, readTimeoutMs = 30_000)
+
+    // Search answers within a second when it works, so a few seconds of
+    // silence mean it is down and the next service should answer instead.
+    private val searchHttp = UrlConnectionHttp(userAgent, connectTimeoutMs = SEARCH_TIMEOUT_MS, readTimeoutMs = SEARCH_TIMEOUT_MS)
     private val location = PhoneLocation(context)
-    private val photon = PhotonSearch(http)
+    private val photon = PhotonSearch(searchHttp)
     private val geocoder = PlaceSearch(context)
+    private val places = PlaceFinder(photon, NominatimSearch(searchHttp), geocoder::search)
     private val resolver = LinkResolver(http)
     private val routers = mapOf(
         Provider.BROUTER to BRouterRouter(http),
@@ -87,11 +92,6 @@ class Navigator(private val context: Context) {
     private var job: Job? = null
     private var suggestJob: Job? = null
     private var fixJob: Job? = null
-
-    /** Recent search answers, newest last; a few dozen are plenty for one session. */
-    private val searchCache = object : LinkedHashMap<String, List<Place>>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Place>>?) = size > 40
-    }
 
     val state: StateFlow<NavState> = session.state
     val search: StateFlow<SearchState> = mutableSearch
@@ -153,10 +153,15 @@ class Navigator(private val context: Context) {
             delay(TYPING_PAUSE_MS)
             mutableSearch.update { it.copy(suggesting = true) }
             try {
-                val places = searchNearFirst(query)
-                mutableSearch.update {
-                    it.copy(suggesting = false, suggestions = places, problem = if (places.isEmpty()) SearchProblem.NOT_FOUND else null)
+                val found = places.suggest(query, near())
+                // With Photon down the phone's geocoder answered, and it knows
+                // addresses rather than names: Search asks Nominatim instead.
+                val problem = when {
+                    found.isNotEmpty() -> null
+                    places.photonResting -> SearchProblem.SUGGESTIONS_DOWN
+                    else -> SearchProblem.NOT_FOUND
                 }
+                mutableSearch.update { it.copy(suggesting = false, suggestions = found, problem = problem) }
             } catch (e: IOException) {
                 mutableSearch.update { it.copy(suggesting = false, problem = SearchProblem.SEARCH_FAILED) }
             }
@@ -217,44 +222,12 @@ class Navigator(private val context: Context) {
         }
     }
 
-    /**
-     * Photon first, Android's geocoder when Photon cannot be reached. A Google
-     * share's first line is the place name, which OpenStreetMap may spell
-     * differently, so a share also tries the address without it, then the name.
-     */
-    private suspend fun searchPlaces(text: String, broaden: Boolean): List<Place> {
-        if (!broaden) return searchNearFirst(text)
-        val parts = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        val variants = if (parts.size > 1) listOf(text, parts.drop(1).joinToString(", "), parts.first()) else listOf(text)
-        val near = location.lastKnown() ?: here.value
-        return try {
-            // A share names the town, so Photon's preference for nearby places is enough.
-            variants.firstNotNullOfOrNull { photon.search(it, near).ifEmpty { null } }.orEmpty()
-        } catch (e: IOException) {
-            geocoder.search(text, near)
-        }
-    }
+    /** A share's text ([broaden]) or typed text the walker searched for, by [PlaceFinder]. */
+    private suspend fun searchPlaces(text: String, broaden: Boolean): List<Place> =
+        if (broaden) places.searchShared(text, near()) else places.search(text, near())
 
-    /**
-     * Typed text: places around the walker first, wider only when nothing
-     * there matches (docs/sharing.md). Photon refuses bursts of requests, so
-     * answers are kept for the session and Android's geocoder stands in when
-     * Photon fails. Throws [IOException] when both fail.
-     */
-    private suspend fun searchNearFirst(text: String): List<Place> {
-        val near = location.lastKnown() ?: here.value
-        val key = text.lowercase() + "|" + near?.let { "%.2f,%.2f".format(java.util.Locale.ROOT, it.lat, it.lon) }
-        searchCache[key]?.let { return it }
-        // Photon answers 503 to a burst of requests; the phone's geocoder stands in,
-        // and its answer is not kept so the next search asks Photon again.
-        val places = try {
-            photon.searchNearFirst(text, near)
-        } catch (e: IOException) {
-            return geocoder.search(text, near)
-        }
-        searchCache[key] = places
-        return places
-    }
+    /** Where searches look first: the phone's last known position. */
+    private fun near(): LatLon? = location.lastKnown() ?: here.value
 
     /**
      * A place shared from another app, or a geo: link. During a walk it waits
@@ -304,11 +277,16 @@ class Navigator(private val context: Context) {
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true, pin = point)
             val start = startFix()
-            val named = withTimeoutOrNull(NAME_TIMEOUT_MS) {
-                try {
-                    photon.reverse(point)
-                } catch (e: IOException) {
-                    null
+            // While Photon rests after a failure, the coordinates name the point at once.
+            val named = if (places.photonResting) {
+                null
+            } else {
+                withTimeoutOrNull(NAME_TIMEOUT_MS) {
+                    try {
+                        photon.reverse(point)
+                    } catch (e: IOException) {
+                        null
+                    }
                 }
             }
             plan(named ?: Place(describe(point), point), early = start)
@@ -374,5 +352,6 @@ class Navigator(private val context: Context) {
         const val MIN_QUERY = 2
         const val TYPING_PAUSE_MS = 250L
         const val NAME_TIMEOUT_MS = 3_000L
+        const val SEARCH_TIMEOUT_MS = 5_000
     }
 }

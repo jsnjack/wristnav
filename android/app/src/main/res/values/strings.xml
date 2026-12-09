@@ -67,6 +67,7 @@
     <string name="problem_not_found">Nothing found with that name.</string>
     <string name="problem_no_location">Your position is unknown. Allow location and turn it on, then try again.</string>
     <string name="problem_search_failed">Place search is not answering. Check the internet connection and try again.</string>
+    <string name="problem_suggestions_down">Suggestions are not working right now. Press Search to look it up.</string>
     <string name="problem_link_failed">That link could not be opened. Check the internet connection and try again.</string>
     <string name="problem_no_network">No internet connection.</string>
     <string name="problem_no_route">No route to that place was found.</string>

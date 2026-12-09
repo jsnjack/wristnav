@@ -4,7 +4,8 @@ The usual way to start a walk is Share on a place in Google Maps, then pick
 Wristnav. The app also opens `geo:` links, and its search bar suggests places
 as you type. Shares and links are parsed in `share/SharedPlace.kt` and run by
 `Navigator.find`; suggestions come from `search/Photon.kt` through
-`Navigator.suggest`.
+`Navigator.suggest`, and `search/PlaceFinder.kt` decides which service answers
+when Photon fails.
 
 ## What arrives
 
@@ -106,19 +107,45 @@ the search is worldwide.
 
 The public server answers HTTP 503 to a burst of about eight quick requests,
 and a search can take three. Answers are therefore kept for the session (40
-entries, by text and rounded position), and when Photon fails, Android's
-geocoder answers instead; its answers are not kept, so the next search asks
-Photon again.
+entries, by text and rounded position, in `PlaceFinder`).
 
 A share whose text is a name or address picks the first match. A share names
 its town, so it uses one worldwide search with the bias, not the near-first
 steps. Google's place
-name may be spelled differently in OpenStreetMap, so `Navigator.searchPlaces`
+name may be spelled differently in OpenStreetMap, so `PlaceFinder.searchShared`
 tries the whole text, then the text without its first line (usually the
-address alone), then the first line alone. When Photon cannot be reached, it
-falls back to Android's `Geocoder` (`PlaceSearch`, Google's through Play
-services), which searches within about 30 km of the phone first. If that
-fails too, the app says "Place search is not answering."
+address alone), then the first line alone.
+
+### When Photon fails
+
+Photon answers within a second when it works, so a search request gives up
+after 5 s without an answer (`Navigator.SEARCH_TIMEOUT_MS`). Any failure (a
+timeout, no connection, an HTTP error) makes the app leave Photon alone for
+2 minutes (`PlaceFinder.REST_MS`), so the searches after it do not wait for
+it again. In December 2026 Photon accepted connections but answered nothing
+for hours, and the app waited 30 s on every search before falling back to a
+geocoder that did not know the place. While Photon rests:
+
+- **Suggestions** come from Android's `Geocoder` (`PlaceSearch`, Google's
+  through Play services), which searches within about 30 km of the phone
+  first. It knows addresses rather than the names of places, so when it finds
+  nothing the app says "Suggestions are not working right now. Press Search
+  to look it up." instead of "Nothing found".
+- **The Search key and shares** ask Nominatim
+  (`nominatim.openstreetmap.org`, `NominatimSearch`), OpenStreetMap's own
+  search, free and without a key. Its usage policy allows at most one request
+  a second and forbids search as you type, so it never makes suggestions, and
+  its requests wait to stay a second apart. A request carries a viewbox of
+  ±0.25° around the rounded position, which Nominatim prefers without
+  excluding the rest, and the places found are listed nearest first. A share
+  tries the same variants of its text as with Photon. Nominatim's answers
+  are kept like Photon's.
+- When Nominatim fails too, the geocoder answers. If that fails as well, the
+  app says "Place search is not answering."
+- A tap on the map is named by its coordinates at once.
+
+The geocoder's answers are not kept, so the same text asks Photon again once
+its rest is over.
 
 ## A point tapped on the map
 
@@ -127,5 +154,6 @@ reverse search (`/reverse?lat=…&lon=…&limit=5`, `PhotonSearch.reverse`) name
 it: the nearest answer within 100 m that is not a whole area (district, city,
 county, state or country; Amsterdam's own node sits on Dam Square). The route
 goes to the tapped point, not to the named place. Without an answer within
-3 s, or with none close enough, the name is the coordinates. The point is not
+3 s, or with none close enough, the name is the coordinates; while Photon
+rests after a failure, the coordinates name the point without asking it. The point is not
 rounded: it is the destination, which the route servers get anyway.
