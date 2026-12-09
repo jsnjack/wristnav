@@ -247,6 +247,27 @@ function controllerForgetsTheWalkWhenStopped(logger as Logger) as Boolean {
     return c.track.xs.size() == 0;
 }
 
+//! A message with a field of the wrong type is dropped, not a crash.
+(:test)
+function controllerDropsMalformedMessages(logger as Logger) as Boolean {
+    var c = new NavController();
+    var route = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["lat0"] = "52.3";
+    c.onMessage(route);
+    Test.assert(c.guidance.route == null);
+    route = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE]]);
+    c.onMessage(route);
+    Test.assert(c.guidance.route == null);
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(c.guidance.route != null);
+    c.onMessage({"t" => "streets", "sid" => "4", "seq" => 0, "of" => 1, "data" => ""});
+    c.onMessage({"t" => "streets", "sid" => 4, "seq" => 0, "of" => 1, "data" => 7});
+    c.onMessage({"t" => "streets", "sid" => 4, "seq" => 0, "of" => 0, "data" => ""});
+    Test.assert(c.streets == null);
+    c.stopNavigation(false);
+    return true;
+}
+
 //! A toast leaves the screen once its time is up, even with no fix to
 //! redraw it (the phone check calls this every 5 seconds).
 (:test)

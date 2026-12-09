@@ -357,9 +357,16 @@ class NavController {
     }
 
     //! Uses a route from the phone; announce is false when restoring at start-up.
+    //! A message with a field of the wrong type is dropped rather than crash
+    //! the app; the next hello asks for the route again.
     function applyRouteMessage(message as Dictionary, announce as Boolean) as Void {
-        var lat0 = message["lat0"] as Double;
-        var lon0 = message["lon0"] as Double;
+        if (!isRouteMessage(message)) {
+            System.println("phone: ignored a malformed route");
+            return;
+        }
+        var lat0 = (message["lat0"] as Numeric).toDouble();
+        var lon0 = (message["lon0"] as Numeric).toDouble();
+
         var grid = projection;
         if (grid == null || !grid.hasOrigin(lat0, lon0)) {
             // A new walk: the old track and streets belong to another grid.
@@ -404,9 +411,15 @@ class NavController {
     //! Chunks of the set the watch already holds are resent copies (a hello
     //! that crossed the transfer) and are ignored, so it is not indexed twice.
     function addStreetChunk(message as Dictionary) as Void {
-        var id = message["sid"] as Number;
-        var seq = message["seq"] as Number;
-        var total = message["of"] as Number;
+        var id = message["sid"];
+        var seq = message["seq"];
+        var total = message["of"];
+        var data = message["data"];
+        if (!(id instanceof Number) || !(seq instanceof Number) || !(total instanceof Number)
+                || !(data instanceof String) || total < 1) {
+            System.println("phone: ignored a malformed street chunk");
+            return;
+        }
         if (id == heldStreetsId()) {
             return;
         }
@@ -417,7 +430,7 @@ class NavController {
         if (seq < 0 || seq >= total) {
             return;
         }
-        _chunks[seq] = message["data"] as String;
+        _chunks[seq] = data;
         var complete = [] as Array<String>;
         for (var i = 0; i < total; i++) {
             var chunk = _chunks[i];
@@ -479,6 +492,28 @@ class NavController {
             timer.stop();
             _indexTimer = null;
         }
+    }
+
+    //! True when a route message has every field the watch reads, of the
+    //! right type: Monkey C's "as" casts are not checked at run time.
+    private function isRouteMessage(message as Dictionary) as Boolean {
+        var lat0 = message["lat0"];
+        var lon0 = message["lon0"];
+        var turns = message["turns"];
+        if (!(message["id"] instanceof Number) || !(message["sid"] instanceof Number)
+                || !(message["pts"] instanceof String) || !(message["dest"] instanceof String)
+                || !(lat0 instanceof Double || lat0 instanceof Float)
+                || !(lon0 instanceof Double || lon0 instanceof Float) || !(turns instanceof Array)) {
+            return false;
+        }
+        for (var i = 0; i < turns.size(); i++) {
+            var turn = turns[i];
+            if (!(turn instanceof Array) || turn.size() < 3 || !(turn[0] instanceof Number)
+                    || !(turn[1] instanceof Number) || !(turn[2] instanceof String)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private function restore() as Void {
