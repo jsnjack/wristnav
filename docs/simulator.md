@@ -67,3 +67,21 @@ as connected (`phoneOverride`).
 
 Screenshots crop the 260 × 260 display; `full.png` shows the whole simulator
 window when something looks wrong.
+
+## Crashes on the watch
+
+When the app crashes on the watch (the IQ! icon), Connect IQ writes the error
+and its stack to `GARMIN/Apps/LOGS/CIQ_LOG.YML` or `CIQ_LOG.BAK`; read them
+with the watch connected by USB (`gio list` and `gio cat` on its `mtp://`
+URI). The log is not complete: the four crashes of 2026-12-07 evening showed
+the IQ! icon but left no entry, while the two of that morning did. When it
+has nothing, the modification times of `Apps/DATA/wristnav.*` (the app's
+storage) and `Apps/MAIL/wristnav.MBX` (phone messages that arrived while the
+app was closed) show when the app last ran; their contents are encrypted.
+
+Before chasing a crash, check that the watch runs the current build: the
+waiting page shows its version, and the phone warns when it differs from its
+own ([protocol.md](protocol.md#versions)). To reproduce a ride, replay real
+route and street messages in a build like the demo: the phone's own code can
+export them, and the simulator then enforces the watchdog and the 512 KB
+memory limit.

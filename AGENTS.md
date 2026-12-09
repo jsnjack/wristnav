@@ -192,6 +192,6 @@ and the APK to the install page (`make publish-apk` retries that step).
 | [docs/routing.md](docs/routing.md) | BRouter, Valhalla and OSRM, their order, turn mapping, snapping, errors |
 | [docs/streets.md](docs/streets.md) | the street tiles and their classes, clipping, the street size budget |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, Photon search and suggestions |
-| [docs/simulator.md](docs/simulator.md) | the headless simulator, watch unit tests, the demo walk, screenshots |
+| [docs/simulator.md](docs/simulator.md) | the headless simulator, watch unit tests, the demo walk, screenshots, crashes on the watch |
 | [docs/prototypes.html](docs/prototypes.html) | the approved screens and decisions |
 | [README.md](README.md) | setup, services and privacy, installing on the phone and watch, releases |
