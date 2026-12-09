@@ -160,6 +160,10 @@ street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
 | ARRIVED | `arrived` from the watch | IDLE (Done) |
 
 - **Plan:** the phone's position is the start (`PhoneLocation`, 20 s at most).
+  For a share, a link, coordinates or a tapped point, the phone asks for it
+  as the search starts, so the fix comes while the link resolves and the
+  place is found, not after (`Navigator.startFix`). A typed search that
+  shows suggestions asks only once a place is chosen.
   The route's first point becomes the grid origin for the whole walk.
 - **Send:** the route goes first, so guidance starts while the streets are
   still downloading. `openApplication` asks the watch to open the app; the

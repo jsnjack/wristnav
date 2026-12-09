@@ -20,8 +20,11 @@ import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.streets.TileStreets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -169,32 +172,46 @@ class Navigator(private val context: Context) {
         session.cancel()
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true)
-            var input = SharedText.parse(text)
-            if (input is PlaceInput.Link) {
-                input = resolver.resolve(input)
-                if (input == null) {
-                    mutableSearch.value = SearchState(problem = SearchProblem.LINK_FAILED)
-                    return@launch
+            val input = SharedText.parse(text)
+            // What will be planned at once needs the phone's position too:
+            // ask for it now, while the link resolves and the place is found.
+            val start = if (pickFirst || input !is PlaceInput.Query) startFix() else null
+            try {
+                findAndPlan(input, pickFirst, origin, start)
+            } finally {
+                // Nothing to plan (a failed link, no match): GPS can rest.
+                start?.cancel()
+            }
+        }
+    }
+
+    /** Resolves a link, finds the place and plans the way to it ([find]). */
+    private suspend fun findAndPlan(parsed: PlaceInput?, pickFirst: Boolean, origin: Grid?, start: Deferred<LatLon?>?) {
+        val input = if (parsed is PlaceInput.Link) {
+            resolver.resolve(parsed) ?: run {
+                mutableSearch.value = SearchState(problem = SearchProblem.LINK_FAILED)
+                return
+            }
+        } else {
+            parsed
+        }
+        when (input) {
+            is PlaceInput.Coordinates -> plan(Place(input.name ?: describe(input.position), input.position), origin, start)
+            is PlaceInput.Query -> {
+                val results = try {
+                    searchPlaces(input.text, broaden = pickFirst)
+                } catch (e: IOException) {
+                    mutableSearch.value = SearchState(problem = SearchProblem.SEARCH_FAILED)
+                    return
+                }
+                when {
+                    results.isEmpty() -> mutableSearch.value = SearchState(problem = SearchProblem.NOT_FOUND)
+                    pickFirst -> plan(results.first().let { if (input.name != null) it.copy(name = input.name) else it }, origin, start)
+                    else -> mutableSearch.value = SearchState(suggestions = results)
                 }
             }
-            when (input) {
-                is PlaceInput.Coordinates -> plan(Place(input.name ?: describe(input.position), input.position), origin)
-                is PlaceInput.Query -> {
-                    val results = try {
-                        searchPlaces(input.text, broaden = pickFirst)
-                    } catch (e: IOException) {
-                        mutableSearch.value = SearchState(problem = SearchProblem.SEARCH_FAILED)
-                        return@launch
-                    }
-                    when {
-                        results.isEmpty() -> mutableSearch.value = SearchState(problem = SearchProblem.NOT_FOUND)
-                        pickFirst -> plan(results.first().let { if (input.name != null) it.copy(name = input.name) else it }, origin)
-                        else -> mutableSearch.value = SearchState(suggestions = results)
-                    }
-                }
-                null -> mutableSearch.value = SearchState()
-                is PlaceInput.Link -> mutableSearch.value = SearchState(problem = SearchProblem.LINK_FAILED)
-            }
+            null -> mutableSearch.value = SearchState()
+            is PlaceInput.Link -> mutableSearch.value = SearchState(problem = SearchProblem.LINK_FAILED)
         }
     }
 
@@ -284,6 +301,7 @@ class Navigator(private val context: Context) {
         session.cancel()
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true, pin = point)
+            val start = startFix()
             val named = withTimeoutOrNull(NAME_TIMEOUT_MS) {
                 try {
                     photon.reverse(point)
@@ -291,13 +309,21 @@ class Navigator(private val context: Context) {
                     null
                 }
             }
-            plan(named ?: Place(describe(point), point))
+            plan(named ?: Place(describe(point), point), early = start)
         }
     }
 
-    private suspend fun plan(place: Place, origin: Grid? = null) {
+    /** Asks for the phone's position in the background of the current search. */
+    private fun CoroutineScope.startFix(): Deferred<LatLon?> = async { location.current() }
+
+    /**
+     * Plans from the phone's position: the fix [early] asked for while the
+     * place was being found, else a new one.
+     */
+    private suspend fun plan(place: Place, origin: Grid? = null, early: Deferred<LatLon?>? = null) {
         mutableSearch.value = SearchState(busy = true, pin = place.position)
-        val start = location.current()
+        // An early fix that found nothing already waited its 20 s.
+        val start = if (early != null) early.await() else location.current()
         if (start == null) {
             mutableSearch.value = SearchState(problem = SearchProblem.NO_LOCATION)
             return
