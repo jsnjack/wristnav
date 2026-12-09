@@ -140,7 +140,10 @@ class NavigationSession(
         when (message) {
             is WatchMessage.Hello -> {
                 if (message.routeId != routeId) sendRoute()
-                if (streetsBytes != null && message.streetsId != streetsId) sendStreets()
+                if (streetsBytes != null && message.streetsId != streetsId) {
+                    // Chunks of this set that reached the watch before its hello need not travel again.
+                    sendStreets(if (message.partialStreetsId == streetsId) message.heldChunks else emptySet())
+                }
             }
             is WatchMessage.Reroute -> if (!rerouting) reroute(message)
             is WatchMessage.Arrived -> {
@@ -240,9 +243,10 @@ class NavigationSession(
         watch.send(Protocol.routeMessage(routeId, streetsId, currentGrid, route, place.name, config(mode).watch))
     }
 
-    private fun sendStreets() {
+    /** Sends the street set, but for the chunk numbers in [held]. */
+    private fun sendStreets(held: Set<Int> = emptySet()) {
         val bytes = streetsBytes ?: return
-        Protocol.streetMessages(streetsId, bytes).forEach(watch::send)
+        Protocol.streetMessages(streetsId, bytes).filter { it["seq"] !in held }.forEach(watch::send)
     }
 
     private fun finish() {

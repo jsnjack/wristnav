@@ -15,6 +15,10 @@ class NavController {
     const TOAST_SECONDS = 5;
     //! How often the phone connection is checked when no GPS fix arrives.
     const PHONE_CHECK_MS = 5000;
+    //! The first hello waits this long after start-up, so the chunks that
+    //! reached the watch while the app was closed are read first and listed
+    //! in it (docs/protocol.md).
+    const FIRST_HELLO_MS = 1000;
     //! GPS heading is noisy at a standstill; below this speed the last one is kept.
     const MIN_HEADING_SPEED = 0.8f;
     //! Besides GPS, drawing the map is most of the app's work, so a fix redraws
@@ -95,9 +99,9 @@ class NavController {
         restore();
         _link = new PhoneLink(method(:onMessage));
         Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
-        checkPhone();
+        // One timer for both checks: the device allows only a few at once.
         var timer = new Timer.Timer();
-        timer.start(method(:checkPhone), PHONE_CHECK_MS, true);
+        timer.start(method(:firstPhoneCheck), FIRST_HELLO_MS, false);
         _phoneTimer = timer;
         Demo.start(self);
     }
@@ -209,6 +213,15 @@ class NavController {
         var word = activityWord();
         recorder.discard();
         showToast(Format.capital(word) + " discarded");
+    }
+
+    //! The first phone check, after start-up; from then on every 5 seconds.
+    function firstPhoneCheck() as Void {
+        checkPhone();
+        var timer = _phoneTimer;
+        if (timer != null) {
+            timer.start(method(:checkPhone), PHONE_CHECK_MS, true);
+        }
     }
 
     //! Says hello whenever the phone connects, so it can resend a route the
@@ -621,16 +634,32 @@ class NavController {
 
     private function sendHello() as Void {
         var link = _link;
-        if (link == null) {
-            return;
+        if (link != null) {
+            link.send(helloMessage());
         }
+    }
+
+    //! The hello: the ids the watch holds, its version, and the chunks it has
+    //! of a street set still arriving, so the phone resends only the rest.
+    function helloMessage() as Dictionary {
         var route = guidance.route;
-        link.send({
+        var hello = {
             "t" => "hello",
             "id" => route == null ? -1 : route.id,
             "sid" => heldStreetsId(),
             "v" => version()
-        });
+        };
+        if (_chunkSetId >= 0) {
+            var have = [] as Array<Number>;
+            for (var i = 0; i < _chunks.size(); i++) {
+                if (_chunks[i] != null) {
+                    have.add(i);
+                }
+            }
+            hello["psid"] = _chunkSetId;
+            hello["have"] = have;
+        }
+        return hello;
     }
 
     //! The id of the complete street set the watch holds, or -1. A set still

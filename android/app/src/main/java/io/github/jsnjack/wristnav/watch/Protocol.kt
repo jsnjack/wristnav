@@ -30,7 +30,15 @@ sealed interface WatchMessage {
      * none. [version] is the watch app's release, null from a watch app
      * before 0.6, which sends none.
      */
-    data class Hello(val routeId: Int, val streetsId: Int, val version: String? = null) : WatchMessage
+    data class Hello(
+        val routeId: Int,
+        val streetsId: Int,
+        val version: String? = null,
+        /** The street set the watch is still collecting (since 0.9), or -1. */
+        val partialStreetsId: Int = -1,
+        /** The chunk numbers ("seq") it already has of [partialStreetsId]. */
+        val heldChunks: Set<Int> = emptySet(),
+    ) : WatchMessage
 
     /** The walker is off route at [position], heading [heading] degrees. */
     data class Reroute(val routeId: Int, val position: LatLon, val heading: Int?) : WatchMessage
@@ -134,7 +142,13 @@ object Protocol {
         fun int(key: String) = (map[key] as? Number)?.toInt()
         fun double(key: String) = (map[key] as? Number)?.toDouble()
         return when (map["t"]) {
-            "hello" -> WatchMessage.Hello(int("id") ?: -1, int("sid") ?: -1, map["v"] as? String)
+            "hello" -> WatchMessage.Hello(
+                int("id") ?: -1,
+                int("sid") ?: -1,
+                map["v"] as? String,
+                int("psid") ?: -1,
+                (map["have"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() }.toSet(),
+            )
             "reroute" -> {
                 val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
                 if (!position.isValid) return null

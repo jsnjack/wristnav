@@ -109,6 +109,10 @@ class ProtocolTest {
 
     @Test
     fun ignoresMessagesItDoesNotKnow() {
+        assertEquals(
+            WatchMessage.Hello(3, -1, "0.9.1", partialStreetsId = 4, heldChunks = setOf(0, 2)),
+            Protocol.parse(mapOf("t" to "hello", "id" to 3, "sid" to -1, "v" to "0.9.1", "psid" to 4, "have" to listOf(0, 2))),
+        )
         assertNull(Protocol.parse("hello"))
         assertNull(Protocol.parse(mapOf("t" to "dance")))
         assertNull(Protocol.parse(mapOf("t" to "reroute", "id" to 1, "lat" to 52.0)))

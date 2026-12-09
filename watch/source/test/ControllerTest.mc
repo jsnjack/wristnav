@@ -67,6 +67,26 @@ function controllerIgnoresAStreetSetItHolds(logger as Logger) as Boolean {
     return c.streets == shown;
 }
 
+//! A hello during a transfer lists the chunks already in, so the phone
+//! sends only the rest; with no set arriving it lists none.
+(:test)
+function controllerListsTheChunksItHoldsInItsHello(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(!c.helloMessage().hasKey("psid"));
+    c.onMessage({"t" => "streets", "sid" => 7, "seq" => 0, "of" => 3, "data" => "AAAA"});
+    c.onMessage({"t" => "streets", "sid" => 7, "seq" => 2, "of" => 3, "data" => "AAAA"});
+    var hello = c.helloMessage();
+    Test.assertEqual(hello["sid"] as Number, -1);
+    Test.assertEqual(hello["psid"] as Number, 7);
+    var have = hello["have"] as Array<Number>;
+    Test.assertEqual(have.size(), 2);
+    Test.assertEqual(have[0], 0);
+    Test.assertEqual(have[1], 2);
+    c.stopNavigation(false);
+    return !c.helloMessage().hasKey("psid");
+}
+
 (:test)
 function controllerDropsAStreetSetBeingIndexedWhenStopped(logger as Logger) as Boolean {
     var c = new NavController();

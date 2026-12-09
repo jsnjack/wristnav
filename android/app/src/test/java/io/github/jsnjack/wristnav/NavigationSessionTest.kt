@@ -67,13 +67,16 @@ class NavigationSessionTest {
         }
     }
 
-    private class FakeStreets(var failures: Int = 0) : StreetSource {
+    private class FakeStreets(
+        var failures: Int = 0,
+        val ways: List<Way> = listOf(Way(StreetKind.MINOR, listOf(at(-50.0, 100.0), at(50.0, 100.0)))),
+    ) : StreetSource {
         var calls = 0
 
         override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): List<Way> {
             calls++
             if (failures-- > 0) throw StreetsException("busy")
-            return listOf(Way(StreetKind.MINOR, listOf(at(-50.0, 100.0), at(50.0, 100.0))))
+            return ways
         }
     }
 
@@ -152,6 +155,26 @@ class NavigationSessionTest {
         h.watch.sent.clear()
         h.session.onWatchMessage(WatchMessage.Hello(routeId, -1))
         assertEquals(listOf("streets"), h.watch.types())
+    }
+
+    /** Chunks that reached the watch before its hello (listed in "have") do not travel again. */
+    @Test
+    fun helloResendsOnlyTheChunksTheWatchLacks() = test { scope ->
+        // 800 short streets across the route: a set of several chunks.
+        val ways = (0 until 800).map { Way(StreetKind.MINOR, listOf(at(-20.0, it * 0.25), at(20.0, it * 0.25))) }
+        val h = Harness(FakeRouter(Fixtures.lRoute()), FakeStreets(ways = ways), scope).planned()
+        h.session.send()
+        val routeId = h.watch.sent[0]["id"] as Int
+        val chunks = h.watch.sent.filter { it["t"] == "streets" }
+        assertTrue("${chunks.size}", chunks.size >= 3)
+        val streetsId = chunks[0]["sid"] as Int
+        h.watch.sent.clear()
+        h.session.onWatchMessage(WatchMessage.Hello(routeId, -1, partialStreetsId = streetsId, heldChunks = setOf(0, 2)))
+        assertEquals((0 until chunks.size).filter { it != 0 && it != 2 }, h.watch.sent.map { it["seq"] })
+        // Chunks of an older set say nothing about this one.
+        h.watch.sent.clear()
+        h.session.onWatchMessage(WatchMessage.Hello(routeId, -1, partialStreetsId = streetsId - 1, heldChunks = setOf(0, 2)))
+        assertEquals((0 until chunks.size).toList(), h.watch.sent.map { it["seq"] })
     }
 
     @Test

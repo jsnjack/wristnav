@@ -67,7 +67,7 @@ main streets on top.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `hello` | `id`, `sid`, `v` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). |
+| `hello` | `id`, `sid`, `v`, `psid`, `have` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `arrived` | `id` | The walker is within 20 m of the end. |
 | `stop` | | Navigation was stopped from the watch menu. |
@@ -83,9 +83,13 @@ replaces any route still queued, a newer street set replaces older chunks,
 `stop` drops both, and a chunk already queued or on its way is not queued
 again. The watch ignores chunks of the set it already holds, so a copy is
 never indexed twice. The hello repairs anything lost: the phone resends the route when the watch's `id`
-differs from the current one, and the street set when `sid` differs. The watch
-sends hello when the app starts and when it sees the phone connect again (it
-checks every 5 seconds), so a walk survives the phone going out of range.
+differs from the current one, and the street set when `sid` differs, but for
+the chunks listed in `have` when `psid` is the current set: those reached the
+watch already. The watch sends hello 1 second after the app starts, so that
+the messages that came while it was closed are read first and listed, and
+whenever it sees the phone connect again (it checks every 5 seconds), so a
+walk survives the phone going out of range. A chunk that arrives after the
+hello left the watch may still be sent twice; the watch ignores the copy.
 
 ## Versions
 
