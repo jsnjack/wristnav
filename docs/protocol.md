@@ -101,4 +101,8 @@ across walks, so a route left on the watch from an earlier walk never matches.
 
 The watch stores the last route message and the street chunks in
 `Application.Storage` and restores them on start-up, so a restarted app shows
-the walk at once.
+the walk at once. A new street set deletes the old set's key first, then
+writes its chunks and its key last, so a write cut short leaves no set rather
+than one set's key with another's chunks; chunks the old set had beyond the
+new count are deleted. When storage is full, the route or set stays in memory
+until the app closes.

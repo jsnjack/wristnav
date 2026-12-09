@@ -245,13 +245,7 @@ class NavController {
         hasFix = false;
         track.clear();
         Application.Storage.deleteValue(KEY_ROUTE);
-        var meta = Application.Storage.getValue(KEY_STREETS);
-        if (meta instanceof Array && meta.size() == 2) {
-            for (var i = 0; i < (meta[1] as Number); i++) {
-                Application.Storage.deleteValue(KEY_STREET_CHUNK + i);
-            }
-        }
-        Application.Storage.deleteValue(KEY_STREETS);
+        deleteStoredStreets(0);
         var link = _link;
         if (tellPhone && link != null) {
             link.send({"t" => "stop"});
@@ -366,7 +360,6 @@ class NavController {
         }
         var lat0 = (message["lat0"] as Numeric).toDouble();
         var lon0 = (message["lon0"] as Numeric).toDouble();
-
         var grid = projection;
         if (grid == null || !grid.hasOrigin(lat0, lon0)) {
             // A new walk: the old track and streets belong to another grid.
@@ -400,7 +393,12 @@ class NavController {
             handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
         }
         // Phone messages hold only storable values (docs/protocol.md).
-        Application.Storage.setValue(KEY_ROUTE, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+        try {
+            Application.Storage.setValue(KEY_ROUTE, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+        } catch (e instanceof Lang.StorageFullException) {
+            // The route lasts until the app closes; the hello asks for it again.
+            System.println("route: storage full");
+        }
         if (announce) {
             showToast(wasOff ? "New route " + Format.difference(extra) : "Route received");
             Buzz.short();
@@ -439,13 +437,43 @@ class NavController {
             }
             complete.add(chunk);
         }
-        Application.Storage.setValue(KEY_STREETS, [id, total]);
-        for (var i = 0; i < total; i++) {
-            Application.Storage.setValue(KEY_STREET_CHUNK + i, complete[i]);
-        }
+        storeStreets(id, complete);
         _chunkSetId = -1;
         _chunks = [] as Array<String?>;
         beginStreets(id, complete, true);
+    }
+
+    //! Keeps a complete street set for the next start. The set's key goes
+    //! last and only after the old one is gone, so a write cut short never
+    //! pairs one set's key with another set's chunks; chunks the old set had
+    //! beyond the new count are deleted. When storage is full nothing is
+    //! kept, and the set lasts until the app closes.
+    private function storeStreets(id as Number, chunks as Array<String>) as Void {
+        deleteStoredStreets(chunks.size());
+        try {
+            for (var i = 0; i < chunks.size(); i++) {
+                Application.Storage.setValue(KEY_STREET_CHUNK + i, chunks[i]);
+            }
+            Application.Storage.setValue(KEY_STREETS, [id, chunks.size()]);
+        } catch (e instanceof Lang.StorageFullException) {
+            // The key was not written, so only the new chunks are there.
+            System.println("streets: storage full");
+            for (var i = 0; i < chunks.size(); i++) {
+                Application.Storage.deleteValue(KEY_STREET_CHUNK + i);
+            }
+        }
+    }
+
+    //! Deletes the stored street set's key, and its chunks from number from
+    //! on; the chunks before it are about to be overwritten.
+    private function deleteStoredStreets(from as Number) as Void {
+        var meta = Application.Storage.getValue(KEY_STREETS);
+        Application.Storage.deleteValue(KEY_STREETS);
+        if (meta instanceof Array && meta.size() == 2 && meta[1] instanceof Number) {
+            for (var i = from; i < (meta[1] as Number); i++) {
+                Application.Storage.deleteValue(KEY_STREET_CHUNK + i);
+            }
+        }
     }
 
     //! Indexes a complete street set and then draws it. With indexNow the

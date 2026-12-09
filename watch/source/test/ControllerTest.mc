@@ -247,6 +247,27 @@ function controllerForgetsTheWalkWhenStopped(logger as Logger) as Boolean {
     return c.track.xs.size() == 0;
 }
 
+//! A smaller street set replaces a bigger one without leaving the bigger
+//! one's extra chunks behind.
+(:test)
+function controllerStoresOnlyTheCurrentStreetSet(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]], [[2, TurnCode.ARRIVE, ""]]));
+    var street = Fixtures.base64(Fixtures.street(StreetKind.MAIN, [[0, -50], [0, 300]]));
+    for (var seq = 0; seq < 3; seq++) {
+        c.onMessage({"t" => "streets", "sid" => 4, "seq" => seq, "of" => 3, "data" => street});
+    }
+    Test.assert(Application.Storage.getValue("streets.2") != null);
+    c.onMessage({"t" => "streets", "sid" => 5, "seq" => 0, "of" => 1, "data" => street});
+    var meta = Application.Storage.getValue("streets") as Array<Number>;
+    Test.assertEqual(meta[0], 5);
+    Test.assertEqual(meta[1], 1);
+    Test.assert(Application.Storage.getValue("streets.1") == null);
+    Test.assert(Application.Storage.getValue("streets.2") == null);
+    c.stopNavigation(false);
+    return Application.Storage.getValue("streets.0") == null;
+}
+
 //! A message with a field of the wrong type is dropped, not a crash.
 (:test)
 function controllerDropsMalformedMessages(logger as Logger) as Boolean {
