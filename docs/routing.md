@@ -132,11 +132,19 @@ do not include the maneuver locations.
 
 A step becomes a turn on the watch unless it is the departure, a notification,
 straight on, or a slight bend on a `continue` or `new name` step (where the
-road just curves). A `roundabout`, `rotary` or `roundabout turn` step is always
-a turn, STRAIGHT when its modifier says so. OSRM documents that a roundabout's
-modifier describes the way in, so its arrow may not show the way out; no
-fixture has checked this yet. The arrival is always the last turn. Modifiers map to turn
+road just curves). The arrival is always the last turn. Modifiers map to turn
 codes with `TurnCode.fromModifier`.
+
+A `roundabout` or `rotary` step is always a turn, but its modifier is the turn
+onto the ring, not off it, and OSRM follows it with an `exit roundabout` (or
+`exit rotary`) step whose modifier is the turn off the ring. A real bike route
+through a roundabout in Münster (`osrm-muenster-roundabout.json`) came in at
+46° and left at 35°, straight across, yet said "right" and then "slight
+right". So the turn comes from the step's `bearing_before` to the exit step's
+`bearing_after` (or, without them, from the bearings of the lines before and
+through the roundabout), its name from the exit step's street, and the exit
+step itself is no turn: one alert per roundabout. A `roundabout turn` (a small
+roundabout OSRM treats as a junction) keeps its modifier.
 
 ### Snapping
 

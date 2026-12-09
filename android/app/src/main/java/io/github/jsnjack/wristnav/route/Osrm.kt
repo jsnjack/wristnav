@@ -80,15 +80,24 @@ object Osrm {
             val points = ArrayList<LatLon>()
             val turns = ArrayList<Turn>()
             for (leg in route["legs"]!!.jsonArray) {
-                for (stepElement in leg.jsonObject["steps"]!!.jsonArray) {
-                    val step = stepElement.jsonObject
-                    val geometry = Polyline.decode(step["geometry"]!!.jsonPrimitive.content, 6)
+                val steps = leg.jsonObject["steps"]!!.jsonArray.map { it.jsonObject }
+                val geometries = steps.map { Polyline.decode(it["geometry"]!!.jsonPrimitive.content, 6) }
+                for ((i, step) in steps.withIndex()) {
+                    val geometry = geometries[i]
                     if (geometry.isEmpty()) continue
                     val index = if (points.isEmpty()) 0 else points.size - 1
                     if (points.isEmpty()) points.add(geometry.first())
                     // Each step starts where the last one ended; the arrival repeats one point.
                     for (point in geometry.drop(1)) if (point != points.last()) points.add(point)
-                    turnFor(step)?.let { turns.add(Turn(index, it, nameFor(step))) }
+                    val exit = steps.getOrNull(i + 1)?.takeIf { it.type()?.startsWith("exit ") == true }
+                    if (step.type() in RINGS) {
+                        val into = step.bearing("bearing_before") ?: geometries.getOrNull(i - 1)?.lastBearing()
+                        val out = exit?.bearing("bearing_after") ?: geometry.lastBearing()
+                        val code = TurnCode.atRoundabout(if (into != null && out != null) out - into else null)
+                        turns.add(Turn(index, code, Turn.roundaboutName(step.exitNumber(), (exit ?: step).name())))
+                    } else {
+                        turnFor(step)?.let { turns.add(Turn(index, it, nameFor(step))) }
+                    }
                 }
             }
             if (points.size < 2) throw RouteException(RouteException.Reason.NO_ROUTE, "OSRM route has no line")
@@ -106,17 +115,17 @@ object Osrm {
 
     /**
      * The turn a step starts with, or null when the walker just carries on:
-     * the departure, straight on, and bends where the street only changes name.
-     * A roundabout is always a turn, STRAIGHT when its modifier says so.
+     * the departure, straight on, bends where the street only changes name,
+     * and the way off a roundabout, which is part of the roundabout's turn.
+     * A small roundabout that OSRM treats as a turn is always a turn.
      */
     private fun turnFor(step: JsonObject): TurnCode? {
-        val maneuver = step["maneuver"]?.jsonObject ?: return null
-        val type = maneuver["type"]?.jsonPrimitive?.contentOrNull
-        val code = TurnCode.fromModifier(maneuver["modifier"]?.jsonPrimitive?.contentOrNull)
+        val type = step.type()
+        val code = TurnCode.fromModifier(step["maneuver"]?.jsonObject?.get("modifier")?.jsonPrimitive?.contentOrNull)
         return when {
             type == "arrive" -> TurnCode.ARRIVE
-            type == "depart" || type == "notification" -> null
-            type in ROUNDABOUTS -> code ?: TurnCode.STRAIGHT
+            type == "depart" || type == "notification" || type?.startsWith("exit ") == true -> null
+            type == "roundabout turn" -> code ?: TurnCode.STRAIGHT
             code == null || code == TurnCode.STRAIGHT -> null
             (type == "continue" || type == "new name") &&
                 (code == TurnCode.SLIGHT_LEFT || code == TurnCode.SLIGHT_RIGHT) -> null
@@ -124,16 +133,33 @@ object Osrm {
         }
     }
 
-    /** The street a step leads into; at a roundabout, the exit to take first. */
-    private fun nameFor(step: JsonObject): String {
-        val maneuver = step["maneuver"]?.jsonObject
-        val type = maneuver?.get("type")?.jsonPrimitive?.contentOrNull
-        if (type !in ROUNDABOUTS) return step.name()
-        return Turn.roundaboutName(maneuver?.get("exit")?.jsonPrimitive?.intOrNull ?: 0, step.name())
-    }
+    /** The street a step leads into; at a small roundabout, the exit to take first. */
+    private fun nameFor(step: JsonObject): String =
+        if (step.type() == "roundabout turn") Turn.roundaboutName(step.exitNumber(), step.name()) else step.name()
 
     private fun JsonObject.name(): String = this["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
 
-    /** Step types that go round a roundabout; "exit" counts the exits from the way in. */
-    private val ROUNDABOUTS = setOf("roundabout", "rotary", "roundabout turn")
+    private fun JsonObject.type(): String? = this["maneuver"]?.jsonObject?.get("type")?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.exitNumber(): Int = this["maneuver"]?.jsonObject?.get("exit")?.jsonPrimitive?.intOrNull ?: 0
+
+    private fun JsonObject.bearing(key: String): Double? = this["maneuver"]?.jsonObject?.get(key)?.jsonPrimitive?.doubleOrNull
+
+    /** The compass bearing of a line's last stretch, or null when it has none. */
+    private fun List<LatLon>.lastBearing(): Double? {
+        if (size < 2) return null
+        val a = this[size - 2]
+        val b = this[size - 1]
+        val east = (b.lon - a.lon) * kotlin.math.cos(Math.toRadians(a.lat))
+        val north = b.lat - a.lat
+        return if (east == 0.0 && north == 0.0) null else Math.toDegrees(kotlin.math.atan2(east, north))
+    }
+
+    /**
+     * Step types that go round a roundabout, with the exit to take counted
+     * from the way in. Their modifier is the turn onto the ring, not off it
+     * (OSRM API, StepManeuver): the turn comes from the heading in and the
+     * heading out of the "exit roundabout" or "exit rotary" step after them.
+     */
+    private val RINGS = setOf("roundabout", "rotary")
 }

@@ -275,6 +275,21 @@ class RouteTest {
         )
     }
 
+    /**
+     * A real OSRM bike route through a roundabout in Münster, recorded
+     * 2026-12-09: in at 46°, out at 35°. OSRM's modifier says "right", the
+     * turn onto the ring, and a separate "exit roundabout" step says "slight
+     * right". The rider goes straight across, with one alert.
+     */
+    @Test
+    fun osrmRoundaboutsPointAtTheExitNotTheWayOntoTheRing() {
+        val turns = Osrm.parse(resource("osrm-muenster-roundabout.json")).turns
+        assertEquals(
+            listOf(TurnCode.STRAIGHT to "Exit 6", TurnCode.LEFT to "", TurnCode.ARRIVE to ""),
+            turns.map { it.code to it.name },
+        )
+    }
+
     @Test
     fun turnsFromAChangeOfHeading() {
         assertNull(TurnCode.fromAngle(10.0))
