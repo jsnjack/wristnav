@@ -101,7 +101,9 @@ GPS uses most of the watch's power during a walk or ride. The app asks for
 GPS L1 only, Connect IQ's default when an app names no satellite system
 (`Position.enableLocationEvents` with `LOCATION_CONTINUOUS`); adding Galileo,
 GLONASS or a second band would be more accurate between tall buildings and
-cost more power.
+cost more power. GPS rests on the arrival page unless a recording runs
+(`NavController.setGps`): nothing there follows the walker. It starts again
+with BACK to the map, START to record, a new route, or the waiting page.
 
 Besides GPS, drawing the map is the app's main work, so it draws as little
 as it can (`NavController.updatePosition`, `MapView`):
@@ -112,9 +114,10 @@ as it can (`NavController.updatePosition`, `MapView`):
   GPS course noise does not turn it. While the next turn lies beyond the top
   of the map (110 px ahead), a move must reach 3 px; standing still (under
   0.8 m/s), GPS wander must reach 4 m. At 0.75 px per metre a walker's map
-  redraws about every other second near a turn and every third far from one, and standing at a traffic light costs
-  no drawing. The data page and the arrival page redraw on every fix, since
-  their timers run.
+  redraws about every other second near a turn and every third far from
+  one, and standing at a traffic light costs no drawing. The data page
+  redraws on every fix, since its timer runs, and so does the arrival page
+  while a recording runs.
 - Each drawing reads only what can be on the screen: the grid box around the
   visible map, the round screen between the banner and the bottom strip.
   Route and track segments wholly beyond one side of it are skipped, and

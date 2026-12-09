@@ -161,18 +161,25 @@ function controllerShowsArrivalUntilBack(logger as Logger) as Boolean {
         var p = grid.toDegrees(walk[i][0].toFloat(), walk[i][1].toFloat());
         c.updatePosition(p[0], p[1], null, 1.4f, walk[i][2]);
         Test.assertEqual(c.showsArrival(), i == walk.size() - 1);
+        // GPS rests on the arrival page, with nothing recording.
+        Test.assertEqual(c.gpsOn, i < walk.size() - 1);
     }
     c.dismissArrival();
     Test.assert(!c.showsArrival());
+    Test.assert(c.gpsOn);
     // A new route for the same walk shows the next arrival again.
     c.onMessage(Fixtures.routeMessage(2, [[0, 190], [100, 190]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(!c.showsArrival());
     var p = grid.toDegrees(95.0f, 190.0f);
     c.updatePosition(p[0], p[1], null, 1.4f, 200);
     Test.assert(c.showsArrival());
+    Test.assert(!c.gpsOn);
+    // So does a route that arrives while it rests.
+    c.onMessage(Fixtures.routeMessage(3, [[95, 190], [300, 190]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(c.gpsOn);
     c.stopNavigation(false);
     Test.assert(!c.showsArrival());
-    return true;
+    return c.gpsOn;
 }
 
 (:test)

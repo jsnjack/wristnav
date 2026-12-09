@@ -72,6 +72,12 @@ class NavController {
     //! A fix on the current route's grid; gpsReady is any fix, with or without a route.
     public var hasFix as Boolean = false;
     public var gpsReady as Boolean = false;
+    //! GPS runs while something uses it: the waiting page, guidance or a
+    //! recording. It stops on the arrival page when nothing records
+    //! (docs/navigation.md, "Battery").
+    public var gpsOn as Boolean = true;
+    //! start() ran, so setGps switches the real GPS; unit tests never do.
+    private var _gpsStarted as Boolean = false;
     //! The data page instead of the map, toggled by BACK.
     public var showData as Boolean = false;
     public var x as Float = 0.0f;
@@ -121,7 +127,8 @@ class NavController {
         loadZoom();
         restore();
         _link = new PhoneLink(method(:onMessage));
-        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        _gpsStarted = true;
+        enableGps();
         // One timer for both checks: the device allows only a few at once.
         var timer = new Timer.Timer();
         timer.start(method(:firstPhoneCheck), FIRST_HELLO_MS, false);
@@ -142,6 +149,26 @@ class NavController {
         if (recorder.hasSession()) {
             recorder.save();
         }
+    }
+
+    //! Turns GPS on or off.
+    function setGps(on as Boolean) as Void {
+        if (on == gpsOn) {
+            return;
+        }
+        gpsOn = on;
+        if (!_gpsStarted) {
+            return;
+        }
+        if (on) {
+            enableGps();
+        } else {
+            Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+        }
+    }
+
+    private function enableGps() as Void {
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
     }
 
     //! The map scale in pixels per metre.
@@ -223,9 +250,10 @@ class NavController {
         return guidance.route != null && guidance.hasArrived && !_arrivalDismissed;
     }
 
-    //! BACK on the arrival page: back to the map.
+    //! BACK on the arrival page: back to the map, which follows GPS again.
     function dismissArrival() as Void {
         _arrivalDismissed = true;
+        setGps(true);
     }
 
     //! Saves the recorded walk or ride, from the menu or the arrival page.
@@ -233,6 +261,7 @@ class NavController {
         var word = activityWord();
         recorder.save();
         showToast(Format.capital(word) + " saved");
+        gpsAfterRecording();
     }
 
     //! Throws the recorded walk or ride away, from the menu or the arrival page.
@@ -240,6 +269,14 @@ class NavController {
         var word = activityWord();
         recorder.discard();
         showToast(Format.capital(word) + " discarded");
+        gpsAfterRecording();
+    }
+
+    //! On the arrival page GPS serves only a recording.
+    private function gpsAfterRecording() as Void {
+        if (showsArrival() && !recorder.isRecording()) {
+            setGps(false);
+        }
     }
 
     //! The first phone check, after start-up; from then on every 5 seconds.
@@ -269,8 +306,14 @@ class NavController {
 
     //! Starts, pauses or resumes recording, from the START button.
     function toggleRecording() as Void {
-        showToast(recorder.toggle(riding) ? "Recording" : "Paused");
+        var recording = recorder.toggle(riding);
+        showToast(recording ? "Recording" : "Paused");
         Buzz.short();
+        if (recording) {
+            setGps(true);
+        } else {
+            gpsAfterRecording();
+        }
     }
 
     //! Ends navigation on the watch, and on the phone too when asked. The
@@ -288,6 +331,8 @@ class NavController {
         }
         projection = null;
         hasFix = false;
+        // The waiting page says when GPS is ready for the next walk.
+        setGps(true);
         Application.Storage.deleteValue(KEY_ROUTE);
         deleteStoredStreets(0);
         var link = _link;
@@ -393,7 +438,9 @@ class NavController {
     //! the map moved or turned visibly, the guidance changed, or a page with
     //! a running timer or a toast is showing.
     private function changedOnScreen(speed as Float) as Boolean {
-        if (showData || showsArrival() || (toast != null && now() <= _toastUntil) || guidanceState() != _drawnState) {
+        // The arrival page changes with each fix only while a recording's timer runs.
+        if (showData || (showsArrival() && recorder.isRecording()) || (toast != null && now() <= _toastUntil)
+                || guidanceState() != _drawnState) {
             return true;
         }
         var turned = (heading - _drawnHeading).abs();
@@ -493,6 +540,7 @@ class NavController {
         guidance.setRoute(route);
         rerouting = false;
         _arrivalDismissed = false;
+        setGps(true);
         if (hasFix) {
             handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
         }
@@ -688,6 +736,9 @@ class NavController {
             if (link != null && route != null) {
                 link.send({"t" => "arrived", "id" => route.id});
             }
+            // Nothing on the arrival page follows the walker, so GPS rests
+            // unless a recording needs it.
+            gpsAfterRecording();
         }
     }
 
