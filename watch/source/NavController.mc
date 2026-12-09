@@ -232,13 +232,18 @@ class NavController {
         Buzz.short();
     }
 
-    //! Ends navigation on the watch, and on the phone too when asked.
+    //! Ends navigation on the watch, and on the phone too when asked. The
+    //! walk's grid goes too, so the waiting page neither grows the track nor
+    //! redraws on every fix.
     function stopNavigation(tellPhone as Boolean) as Void {
         guidance.clear();
         streets = null;
         cancelStreets();
         rerouting = false;
         _chunkSetId = -1;
+        projection = null;
+        hasFix = false;
+        track.clear();
         Application.Storage.deleteValue(KEY_ROUTE);
         var meta = Application.Storage.getValue(KEY_STREETS);
         if (meta instanceof Array && meta.size() == 2) {

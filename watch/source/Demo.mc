@@ -64,7 +64,13 @@ module Demo {
             controller.onMessage(routeMessage(2, [here, [450, 400], [450, 750], [650, 750]],
                 [[1, TurnCode.LEFT, "Kerkstraat"], [2, TurnCode.RIGHT, "Havenkade"], [3, TurnCode.ARRIVE, ""]]));
         }
-        var degrees = (controller.projection as Geo.Projection).toDegrees(point[0], point[1]);
+        var grid = controller.projection;
+        if (grid == null) {
+            // "Stop navigation" from the menu ends the demo walk.
+            (_timer as Timer.Timer).stop();
+            return;
+        }
+        var degrees = grid.toDegrees(point[0], point[1]);
         controller.updatePosition(degrees[0], degrees[1], point[2], 1.4f, _clock);
     }
 

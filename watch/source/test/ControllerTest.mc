@@ -228,6 +228,24 @@ function controllerKnowsTheVersionOfItsBuild(logger as Logger) as Boolean {
     return true;
 }
 
+//! After "Stop navigation" the waiting page shows: the walk's grid and fix
+//! go, so fixes neither grow the track nor redraw the screen.
+(:test)
+function controllerForgetsTheWalkWhenStopped(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200], [200, 200]], [[2, TurnCode.ARRIVE, ""]]));
+    var grid = c.projection as Geo.Projection;
+    var p = grid.toDegrees(0.0f, 10.0f);
+    Test.assert(c.updatePosition(p[0], p[1], 0.0f, 1.4f, 1));
+    c.stopNavigation(false);
+    Test.assert(c.projection == null);
+    Test.assert(!c.hasFix);
+    Test.assertEqual(c.track.xs.size(), 0);
+    var q = grid.toDegrees(0.0f, 30.0f);
+    Test.assert(!c.updatePosition(q[0], q[1], 0.0f, 1.4f, 2));
+    return c.track.xs.size() == 0;
+}
 
 //! A toast leaves the screen once its time is up, even with no fix to
 //! redraw it (the phone check calls this every 5 seconds).
