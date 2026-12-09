@@ -65,6 +65,10 @@ class MainActivity : ComponentActivity() {
 
         override fun stop() = navigator.stop()
 
+        override fun replaceWalk() = navigator.replaceWalk()
+
+        override fun keepWalk() = navigator.keepWalk()
+
         override fun settings() {
             showSettings.value = true
         }
@@ -93,7 +97,9 @@ class MainActivity : ComponentActivity() {
                     val watch by navigator.watch.state.collectAsStateWithLifecycle()
                     val here by navigator.here.collectAsStateWithLifecycle()
                     val values by navigator.settings.values.collectAsStateWithLifecycle()
-                    MainScreen(MainUi(nav, search, watch, here, values.travelMode), actions) { model, padding, onPick ->
+                    val heldShare by navigator.heldShare.collectAsStateWithLifecycle()
+                    val ui = MainUi(nav, search, watch, here, values.travelMode, shareDuringWalk = heldShare != null)
+                    MainScreen(ui, actions) { model, padding, onPick ->
                         RouteMap(model, padding, onPick, Modifier.fillMaxSize())
                     }
                 }
@@ -124,7 +130,7 @@ class MainActivity : ComponentActivity() {
         }
         if (text.isNullOrBlank()) return false
         showSettings.value = false
-        withLocation { navigator.find(text, pickFirst = true) }
+        withLocation { navigator.share(text) }
         return true
     }
 

@@ -167,6 +167,14 @@ during a walk; while the keyboard is open a tap only closes it. A pin appears
 at once, Photon names the point after what is there (`Navigator.pick`,
 [sharing.md](sharing.md)), and the route is planned as for a search.
 
+A place shared during a walk asks first, "Go to the shared place?"
+(`Navigator.share`, `heldShare`): "Go there" stops the walk on the watch and
+plans the new place; "Keep going", BACK or a tap outside drops the share. A
+share that waits while the walk ends is planned at once. Planning always ends
+a walk in progress on the watch too (`NavigationSession.plan` sends `stop`):
+the phone answers hello and reroute requests only while NAVIGATING, so a
+watch left guiding on its own would get no reroutes.
+
 The Walk/Cycle switch is kept in Settings and used for every new route. A
 change while a route is planning or on preview, or after a plan failed,
 plans the same place again for the new mode (`Navigator.setMode`); a walk on

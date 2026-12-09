@@ -53,6 +53,10 @@
     <string name="action_reroute_now">Reroute now</string>
     <string name="action_stop">Stop</string>
     <string name="stop_navigation">Stop</string>
+    <string name="share_during_walk_title">Go to the shared place?</string>
+    <string name="share_during_walk_text">The watch is guiding you to %1$s. Going to the shared place instead ends that on the watch.</string>
+    <string name="share_during_walk_replace">Go there</string>
+    <string name="share_during_walk_keep">Keep going</string>
     <string name="arrived_title">You have arrived</string>
 
     <string name="problem_not_found">Nothing found with that name.</string>

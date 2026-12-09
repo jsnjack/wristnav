@@ -105,6 +105,11 @@ class ScreenshotTest {
     }
 
     @Test
+    fun shareDuringWalk() = capture("4-share-during-walk") {
+        Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.NAVIGATING), shareDuringWalk = true) })
+    }
+
+    @Test
     fun arrived() = capture("5-arrived") { Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.ARRIVED)) }) }
 
     @Test

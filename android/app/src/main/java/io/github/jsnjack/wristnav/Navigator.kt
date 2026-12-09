@@ -79,6 +79,7 @@ class Navigator(private val context: Context) {
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
+    private val mutableHeldShare = MutableStateFlow<String?>(null)
     private var job: Job? = null
     private var suggestJob: Job? = null
     private var fixJob: Job? = null
@@ -94,9 +95,25 @@ class Navigator(private val context: Context) {
     /** The phone's last known position: the map's centre and the distances to places. */
     val here: StateFlow<LatLon?> = mutableHere
 
+    /**
+     * A place shared during a walk, held until the walker says whether it
+     * replaces the walk ([replaceWalk]) or not ([keepWalk]); null otherwise.
+     */
+    val heldShare: StateFlow<String?> = mutableHeldShare
+
     init {
         watch.onMessage = { message -> scope.launch { session.onWatchMessage(message) } }
         watch.start()
+        // A walk that ends while a share waits has nothing left to replace.
+        scope.launch {
+            state.collect { now ->
+                val held = mutableHeldShare.value
+                if (held != null && now.phase != Phase.NAVIGATING) {
+                    mutableHeldShare.value = null
+                    find(held, pickFirst = true)
+                }
+            }
+        }
     }
 
     fun hasLocationPermission() = location.hasPermission()
@@ -218,6 +235,33 @@ class Navigator(private val context: Context) {
         return places
     }
 
+    /**
+     * A place shared from another app, or a geo: link. During a walk it waits
+     * for the walker to decide ([heldShare]): planning it ends the walk on the
+     * watch, and a stray share should not do that by itself.
+     */
+    fun share(text: String) {
+        if (state.value.phase == Phase.NAVIGATING) {
+            mutableHeldShare.value = text
+        } else {
+            mutableHeldShare.value = null
+            find(text, pickFirst = true)
+        }
+    }
+
+    /** Ends the walk on the watch and plans the way to the held share instead. */
+    fun replaceWalk() {
+        val text = mutableHeldShare.value ?: return
+        mutableHeldShare.value = null
+        session.stop()
+        find(text, pickFirst = true)
+    }
+
+    /** Drops the held share; the walk goes on. */
+    fun keepWalk() {
+        mutableHeldShare.value = null
+    }
+
     /** Plans a walk from here to a place the walker picked. */
     fun choose(place: Place) {
         job?.cancel()
@@ -279,7 +323,10 @@ class Navigator(private val context: Context) {
 
     fun rerouteNow() = session.rerouteNow()
 
-    fun stop() = session.stop()
+    fun stop() {
+        mutableHeldShare.value = null
+        session.stop()
+    }
 
     /** Drops the search, the plan or a finished walk, back to the empty map. */
     fun cancel() {

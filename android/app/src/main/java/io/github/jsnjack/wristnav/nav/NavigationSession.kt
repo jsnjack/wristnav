@@ -94,8 +94,13 @@ class NavigationSession(
     private val phase get() = mutableState.value.phase
     private val mode get() = mutableState.value.mode
 
-    /** Finds a route from [start] for [mode] and shows it for the walker to send. */
+    /**
+     * Finds a route from [start] for [mode] and shows it for the walker to
+     * send. A walk in progress ends first, on the watch too: from here on the
+     * phone no longer answers its hello or reroute requests.
+     */
     suspend fun plan(start: LatLon, place: Place, mode: TravelMode = TravelMode.WALK): Boolean {
+        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
         reset()
         val plan = ++planCount
         mutableState.value = NavState(Phase.PLANNING, place, mode = mode)

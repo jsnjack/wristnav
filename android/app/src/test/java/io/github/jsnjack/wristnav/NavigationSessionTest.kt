@@ -258,6 +258,23 @@ class NavigationSessionTest {
         assertEquals(Phase.IDLE, h.state.phase)
     }
 
+    /**
+     * A new plan during a walk ends it on the watch too; otherwise the watch
+     * would guide on alone while the phone ignores its reroute requests.
+     */
+    @Test
+    fun planningDuringAWalkStopsItOnTheWatch() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute(north = 300.0), Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        h.watch.sent.clear()
+        h.planned()
+        assertEquals(listOf("stop"), h.watch.types())
+        assertEquals(Phase.PREVIEW, h.state.phase)
+        // A plan from the preview has no walk to stop.
+        h.planned()
+        assertEquals(listOf("stop"), h.watch.types())
+    }
+
     @Test
     fun rerouteNowAsksTheWatchWhereItIs() = test { scope ->
         val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()

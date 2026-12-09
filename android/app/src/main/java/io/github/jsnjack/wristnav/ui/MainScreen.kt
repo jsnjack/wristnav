@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +54,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,6 +103,8 @@ data class MainUi(
     val here: LatLon? = null,
     /** The mode the next route is planned for. */
     val mode: TravelMode = TravelMode.WALK,
+    /** A place was shared during a walk, and the walker must say whether it replaces the walk. */
+    val shareDuringWalk: Boolean = false,
 )
 
 /** What the main screen's controls do; the defaults do nothing, for previews and tests. */
@@ -122,6 +126,12 @@ interface MainActions {
     fun reroute() {}
 
     fun stop() {}
+
+    /** The place shared during a walk replaces it. */
+    fun replaceWalk() {}
+
+    /** The walk goes on; the shared place is dropped. */
+    fun keepWalk() {}
 
     fun settings() {}
 }
@@ -224,6 +234,25 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
             }
         }
     }
+
+    if (ui.shareDuringWalk && phase == Phase.NAVIGATING) {
+        ShareDuringWalk(ui.nav.place?.name.orEmpty(), actions::replaceWalk, actions::keepWalk)
+    }
+}
+
+/**
+ * A place shared during a walk would end the walk on the watch, so the
+ * walker decides; back or a tap outside keeps the walk.
+ */
+@Composable
+private fun ShareDuringWalk(destination: String, onReplace: () -> Unit, onKeep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text(stringResource(R.string.share_during_walk_title)) },
+        text = { Text(stringResource(R.string.share_during_walk_text, destination)) },
+        confirmButton = { TextButton(onClick = onReplace) { Text(stringResource(R.string.share_during_walk_replace)) } },
+        dismissButton = { TextButton(onClick = onKeep) { Text(stringResource(R.string.share_during_walk_keep)) } },
+    )
 }
 
 @Composable
