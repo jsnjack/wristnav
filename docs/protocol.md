@@ -96,6 +96,13 @@ whenever it sees the phone connect again (it checks every 5 seconds), so a
 walk survives the phone going out of range. A chunk that arrives after the
 hello left the watch may still be sent twice; the watch ignores the copy.
 
+The Connect IQ SDK itself can fail or shut down, as when Garmin Connect
+restarts. During a walk `WatchLink` then starts it again on its own, after
+5 s, 10 s, 20 s … up to every 2 minutes (`keepConnected`, `Backoff`), so the
+watch's reroute requests are answered again with the phone in a pocket.
+Without a walk it starts again when the app comes to the front. Garmin
+Connect missing or too old needs the user, so neither case retries then.
+
 ## Versions
 
 The phone app updates from the install page, but the watch app only by a USB

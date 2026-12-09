@@ -10,6 +10,7 @@ import com.garmin.android.connectiq.IQDevice
 import com.garmin.android.connectiq.exception.InvalidStateException
 import com.garmin.android.connectiq.exception.ServiceUnavailableException
 import io.github.jsnjack.wristnav.nav.WatchChannel
+import io.github.jsnjack.wristnav.watch.Backoff
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.SendQueue
 import io.github.jsnjack.wristnav.watch.WatchMessage
@@ -51,12 +52,33 @@ class WatchLink(private val context: Context) : WatchChannel {
     private var device: IQDevice? = null
     private var starting = false
     private var ready = false
+    private val restartWait = Backoff(FIRST_RESTART_MS, MAX_RESTART_MS)
+    private val restart = Runnable { if (!ready) start() }
     private val mutableState = MutableStateFlow(State())
 
     val state: StateFlow<State> = mutableState
 
     /** Receives every message from the watch app, on the main thread. */
     var onMessage: (WatchMessage) -> Unit = {}
+
+    /**
+     * True during a walk: an SDK that fails or shuts down, as when Garmin
+     * Connect restarts, is started again on its own after 5 s, 10 s, 20 s …
+     * up to 2 minutes, so the watch's reroute requests get answers again
+     * with the phone in a pocket. Otherwise it starts again only when the
+     * app comes to the front ([refresh]).
+     */
+    var keepConnected = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value) {
+                main.removeCallbacks(restart)
+                restartWait.reset()
+            } else if (!ready) {
+                scheduleRestart()
+            }
+        }
 
     fun start() {
         if (ready || starting) return
@@ -66,6 +88,8 @@ class WatchLink(private val context: Context) : WatchChannel {
                 main.post {
                     starting = false
                     ready = true
+                    restartWait.reset()
+                    main.removeCallbacks(restart)
                     refresh()
                 }
             }
@@ -80,6 +104,12 @@ class WatchLink(private val context: Context) : WatchChannel {
                             else -> Status.SDK_ERROR
                         },
                     )
+                    // Garmin Connect missing or too old needs the user; anything else may pass.
+                    if (status != ConnectIQ.IQSdkErrorStatus.GCM_NOT_INSTALLED &&
+                        status != ConnectIQ.IQSdkErrorStatus.GCM_UPGRADE_NEEDED
+                    ) {
+                        scheduleRestart()
+                    }
                 }
             }
 
@@ -87,9 +117,18 @@ class WatchLink(private val context: Context) : WatchChannel {
                 main.post {
                     ready = false
                     registered.clear()
+                    scheduleRestart()
                 }
             }
         })
+    }
+
+    private fun scheduleRestart() {
+        if (!keepConnected) return
+        main.removeCallbacks(restart)
+        val wait = restartWait.next()
+        Log.i(TAG, "Connect IQ: starting again in ${wait / 1000} s")
+        main.postDelayed(restart, wait)
     }
 
     /** Looks for the watch again, for example when the app comes to the front. */
@@ -202,6 +241,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         ready = false
         registered.clear()
         mutableState.value = State(Status.SDK_ERROR)
+        scheduleRestart()
     }
 
     /** The SDK serialises java.util maps and lists. */
@@ -219,5 +259,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         const val TAG = "Wristnav"
         private const val MAX_ATTEMPTS = 3
         private const val RETRY_MS = 2_000L
+        private const val FIRST_RESTART_MS = 5_000L
+        private const val MAX_RESTART_MS = 120_000L
     }
 }

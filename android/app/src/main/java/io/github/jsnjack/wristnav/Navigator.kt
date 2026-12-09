@@ -108,9 +108,11 @@ class Navigator(private val context: Context) {
     init {
         watch.onMessage = { message -> scope.launch { session.onWatchMessage(message) } }
         watch.start()
-        // A walk that ends while a share waits has nothing left to replace.
         scope.launch {
             state.collect { now ->
+                // During a walk the link to the watch mends itself (WatchLink.keepConnected).
+                watch.keepConnected = now.phase == Phase.NAVIGATING
+                // A walk that ends while a share waits has nothing left to replace.
                 val held = mutableHeldShare.value
                 if (held != null && now.phase != Phase.NAVIGATING) {
                     mutableHeldShare.value = null
