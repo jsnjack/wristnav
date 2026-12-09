@@ -127,8 +127,8 @@ and the APK to the install page (`make publish-apk` retries that step).
   updates from the install page, the watch only by `make install-watch`.
 - **Ids are unique across walks** (`Settings.nextId`), so a watch that kept an
   old route never mistakes it for the current one.
-- **The watch decides when to reroute.** Off-route detection, the 20-second
-  request limit and the alerts run on the watch with the `cfg` values from the
+- **The watch decides when to reroute.** Off-route detection, the request
+  limit (20 s, growing to 2 minutes while unanswered) and the alerts run on the watch with the `cfg` values from the
   phone's settings. The phone only answers requests (and "Reroute now" asks the
   watch for its position with `locate`).
 - **Build variants by annotation.** `monkey.jungle` excludes `(:demo)` code,

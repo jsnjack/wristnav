@@ -308,6 +308,24 @@ function controllerKeepsTheMapSteadyOnTheRoute(logger as Logger) as Boolean {
     return Fixtures.near(c.heading.abs(), Math.PI, 0.01f);
 }
 
+//! The wait between reroute requests doubles while the phone does not
+//! answer, up to 2 minutes; a new route starts it again at 20 s.
+(:test)
+function controllerWaitsLongerForAPhoneThatDoesNotAnswer(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    var waits = [20, 20, 40, 80, 120, 120];
+    for (var i = 0; i < waits.size(); i++) {
+        c.reroutesUnanswered = i;
+        Test.assertEqual(c.rerouteWait(), waits[i]);
+    }
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assertEqual(c.reroutesUnanswered, 0);
+    c.reroutesUnanswered = 3;
+    c.stopNavigation(false);
+    return c.reroutesUnanswered == 0;
+}
+
 (:test)
 function controllerKnowsTheVersionOfItsBuild(logger as Logger) as Boolean {
     // The Makefile writes monova's version, such as "0.6.0", into the build.

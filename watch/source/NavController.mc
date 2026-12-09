@@ -10,8 +10,11 @@ import Toybox.WatchUi;
 //! recording. Position fixes and phone messages come in here; the view reads
 //! the state and the delegate calls the actions.
 class NavController {
-    //! At most one reroute request per this many seconds (docs/navigation.md).
+    //! At most one reroute request per this many seconds; the wait doubles
+    //! with each request the phone leaves unanswered, up to
+    //! MAX_REROUTE_INTERVAL_SECONDS (docs/navigation.md).
     const REROUTE_INTERVAL_SECONDS = 20;
+    const MAX_REROUTE_INTERVAL_SECONDS = 120;
     const TOAST_SECONDS = 5;
     //! How often the phone connection is checked when no GPS fix arrives.
     const PHONE_CHECK_MS = 5000;
@@ -109,6 +112,9 @@ class NavController {
     //! The time of the last fix, in the clock updatePosition was given.
     private var _lastFixTime as Number = 0;
     private var _lastRerouteAt as Number = -1000;
+    //! Reroute requests sent since the last route arrived or the walker
+    //! came back to the route.
+    public var reroutesUnanswered as Number = 0;
     private var _arrivalDismissed as Boolean = false;
     private var _chunkSetId as Number = -1;
     private var _chunks as Array<String?> = [] as Array<String?>;
@@ -355,6 +361,7 @@ class NavController {
         streets = null;
         cancelStreets();
         rerouting = false;
+        reroutesUnanswered = 0;
         _chunkSetId = -1;
         if (projection != null) {
             _endedGrid = projection;
@@ -572,6 +579,7 @@ class NavController {
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
         guidance.setRoute(route);
         rerouting = false;
+        reroutesUnanswered = 0;
         _arrivalDismissed = false;
         setGps(true);
         if (hasFix) {
@@ -761,6 +769,7 @@ class NavController {
             Buzz.long();
         } else if (event == GuidanceEvent.BACK_ON_ROUTE) {
             rerouting = false;
+            reroutesUnanswered = 0;
             Buzz.short();
         } else if (event == GuidanceEvent.ARRIVED) {
             Buzz.long();
@@ -778,10 +787,21 @@ class NavController {
     //! Returns true when it asked the phone for a new route.
     private function requestRerouteIfDue(time as Number) as Boolean {
         if (!guidance.isOffRoute || guidance.hasArrived || !autoReroute || !isPhoneConnected()
-                || time - _lastRerouteAt < REROUTE_INTERVAL_SECONDS) {
+                || time - _lastRerouteAt < rerouteWait()) {
             return false;
         }
         return sendReroute(time);
+    }
+
+    //! Seconds from the last reroute request to the next: 20, then 40, 80
+    //! and 120 while the phone does not answer, so a phone whose routers
+    //! fail is not asked every 20 s for the rest of the walk.
+    function rerouteWait() as Number {
+        var wait = REROUTE_INTERVAL_SECONDS;
+        for (var i = 1; i < reroutesUnanswered && wait < MAX_REROUTE_INTERVAL_SECONDS; i++) {
+            wait *= 2;
+        }
+        return wait < MAX_REROUTE_INTERVAL_SECONDS ? wait : MAX_REROUTE_INTERVAL_SECONDS;
     }
 
     //! Sends the position and heading to the phone, which answers with a new
@@ -794,6 +814,7 @@ class NavController {
             return false;
         }
         _lastRerouteAt = time;
+        reroutesUnanswered++;
         rerouting = true;
         var degrees = grid.toDegrees(x, y);
         var bearing = Math.toDegrees(heading).toNumber();

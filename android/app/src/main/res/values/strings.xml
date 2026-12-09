@@ -68,7 +68,7 @@
     <string name="problem_limit">The routing servers are busy. Try again in a minute.</string>
     <string name="problem_service_down">The routing servers are not answering. Try again in a minute.</string>
     <string name="problem_too_far">That place is too far for the watch (more than 30 km).</string>
-    <string name="problem_reroute_failed">The last reroute failed; the watch asks again in 20 seconds.</string>
+    <string name="problem_reroute_failed">The last reroute failed; the watch asks again within 2 minutes.</string>
 
     <string name="section_watch">On the watch</string>
     <string name="auto_reroute">Automatic reroute</string>

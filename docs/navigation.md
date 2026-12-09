@@ -41,7 +41,7 @@ alerts earlier and notices a wrong way sooner:
 | Turn passed | 2 m beyond it | the same | `PASSED_METRES` |
 | Missed turn | at the turn but farther than half the off-route distance (15 m) from the route: "Turn back", three buzzes once | the same | `Guidance.checkMissed` |
 | Arrival, one long buzz | 20 m before the end | 30 m before | `ARRIVE_METRES`, `RIDE_ARRIVE_METRES` |
-| Reroute requests | at most one every 20 s while off route | the same | `NavController.REROUTE_INTERVAL_SECONDS` |
+| Reroute requests | at most one every 20 s while off route; 40 s, 80 s, then 2 minutes while the phone does not answer | the same | `NavController.rerouteWait` |
 
 The first alert scales with the GPS speed as OsmAnd's does (speeds above
 12 m/s count as 12, against GPS glitches), so a faster rider is warned
@@ -166,7 +166,8 @@ street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
   watch shows a prompt when it is closed.
 - **Reroute:** the phone routes from the watch's position, with its heading so
   the route prefers to continue ahead. One reroute runs at a time; requests that
-  arrive meanwhile are dropped, and the watch asks again after 20 s. When the
+  arrive meanwhile are dropped, and the watch asks again after 20 s, waiting
+  longer while no route comes (`rerouteWait`). When the
   new route leaves the street corridor (any point more than radius − 40 m from
   the old route), new streets are downloaded and sent with a new `sid`.
 - **Streets:** the download retries after 15 s, 30 s, 60 s … up to 5 minutes

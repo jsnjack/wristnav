@@ -245,7 +245,7 @@ sequenceDiagram
 <li><b>When you count as off route:</b> more than 30 m from the line for 10 seconds. On foot in a city, GPS is often 10–20 m off, and you walk on the pavement rather than down the middle of the street, so a smaller distance would cause false alarms. At walking pace, 10 seconds is about 14 m. You can change both numbers in the settings.</li>
 <li><b>Shortcuts are not errors:</b> before it asks for a new route, the watch checks whether you joined the route further ahead. If you did, it simply continues. That happens often on foot, for example when you cut across a square.</li>
 <li><b>The new route goes to the destination:</b> it does not send you back to the missed turn. Wahoo riders complain about that behaviour.</li>
-<li><b>No reroute storms:</b> the watch asks for at most one new route every 20 seconds, so a GPS glitch can't flood the routing service.</li>
+<li><b>No reroute storms:</b> the watch asks for at most one new route every 20 seconds, and less often while the phone does not answer, so a GPS glitch can't flood the routing service.</li>
 <li><b>No needless "turn around":</b> the phone sends your direction of travel with the request (Mapbox's <code>bearings</code> parameter), so the new route starts in the direction you are walking.</li>
 <li><b>Fast first:</b> the phone sends the next 2 km first, so guidance resumes before the whole route has transferred.</li>
 </ul>
