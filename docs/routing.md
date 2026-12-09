@@ -20,7 +20,7 @@ route line sits on the drawn streets.
 | Cycling profile | `trekking` | `costing: bicycle`, `bicycle_type: City`, `cycling_speed: 25` | the bike server |
 | Request | GET `/brouter?lonlats=…&format=geojson&timode=2` | GET `/route?json={…}` | GET `/route/v1/foot/{lon},{lat};{lon},{lat}?steps=true…` (`/v1/bike/` by bike) |
 | Geometry | GeoJSON line; voice hints index into it | polyline6, one shape per leg; maneuvers index into it | polyline6 per step, joined end to end |
-| Street names | none | named ways | named ways |
+| Street names | none; the phone takes them from the tiles | named ways | named ways |
 | Longest walk | none; the app stops at 100 km | 100 km (error 154) | none: see "Snapping" below |
 | Code | `route/BRouter.kt` | `route/Valhalla.kt` | `route/Osrm.kt` |
 
@@ -90,7 +90,18 @@ few metres comes as "left, then right 4 m later". Turns closer than 10 m
 cancel out (but a roundabout stays a turn); otherwise the watch would buzz
 twice for one crossing.
 
-BRouter has no street names, so the watch shows none with its routes. It also
+BRouter has no street names. The phone names its turns from the
+`transportation_name` layer of the street tiles it downloads anyway
+(`StreetNames`): the street a turn leads into is the named line within 12 m
+of the route 15 m and 35 m after the turn and within 30° of its direction
+there, so a crossing street or one beside the route does not name it. Any
+router's unnamed turn is named the same way, and a roundabout's bare "Exit 2"
+becomes "Exit 2 · Overtoom". Names usually arrive while the preview shows;
+when the streets come after Send, the route goes to the watch again under
+the same id (docs/protocol.md). A reroute is named at once from the streets
+already downloaded. On the real walk from Dam to Centraal both turns onto
+Damrak get its name, and the four at the station, on unnamed paths, stay
+blank as with OSRM and Valhalla (`StreetNamesTest`). BRouter also
 has no distance limit (Amsterdam to Paris took 12.8 s and 534 km), so the app
 refuses a place more than 100 km away in a straight line without asking.
 Errors come as plain text with HTTP 400: "not mapped in existing datafile"

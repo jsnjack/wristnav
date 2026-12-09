@@ -559,6 +559,18 @@ class NavController {
         }
         _endedGrid = null;
         var route = Route.fromMessage(message);
+        var current = guidance.route;
+        if (current != null && current.id == route.id && current.xs.size() == route.xs.size()
+                && current.turns.size() == route.turns.size()) {
+            // The route the watch follows, again: with street names the phone
+            // found after sending it, or a copy. Only the names change, so no
+            // alert repeats (docs/protocol.md).
+            for (var i = 0; i < route.turns.size(); i++) {
+                current.turns[i].name = route.turns[i].name;
+            }
+            storeRoute(message);
+            return;
+        }
         var config = message["cfg"];
         if (config instanceof Array && config.size() >= 4) {
             guidance.offRouteMetres = (config[0] as Number).toFloat();
@@ -585,16 +597,20 @@ class NavController {
         if (hasFix) {
             handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
         }
+        storeRoute(message);
+        if (announce) {
+            showToast(wasOff ? "New route " + Format.difference(extra) : "Route received");
+            Buzz.short();
+        }
+    }
+
+    private function storeRoute(message as Dictionary) as Void {
         // Phone messages hold only storable values (docs/protocol.md).
         try {
             Application.Storage.setValue(KEY_ROUTE, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
         } catch (e instanceof Lang.StorageFullException) {
             // The route lasts until the app closes; the hello asks for it again.
             System.println("route: storage full");
-        }
-        if (announce) {
-            showToast(wasOff ? "New route " + Format.difference(extra) : "Route received");
-            Buzz.short();
         }
     }
 

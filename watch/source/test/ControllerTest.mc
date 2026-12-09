@@ -326,6 +326,33 @@ function controllerWaitsLongerForAPhoneThatDoesNotAnswer(logger as Logger) as Bo
     return c.reroutesUnanswered == 0;
 }
 
+//! The phone sends the route again under its id once it has found street
+//! names: the names change, and nothing else does, so no alert repeats.
+(:test)
+function controllerTakesNamesForTheRouteItFollows(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    var points = [[0, 0], [0, 200], [200, 200]];
+    c.onMessage(Fixtures.routeMessage(7, points, [[1, TurnCode.RIGHT, ""], [2, TurnCode.ARRIVE, ""]]));
+    var grid = c.projection as Geo.Projection;
+    // 40 m before the turn: the first alert.
+    var p = grid.toDegrees(0.0f, 160.0f);
+    c.updatePosition(p[0], p[1], 0.0f, 1.4f, 0);
+    c.toast = null;
+    var route = c.guidance.route;
+    c.onMessage(Fixtures.routeMessage(7, points, [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.ARRIVE, ""]]));
+    Test.assert(c.guidance.route == route);
+    Test.assertEqual((c.guidance.upcomingTurn() as Turn).name, "Lindenstraat");
+    Test.assert(c.toast == null);
+    // The first alert does not come again, as it would for a new route.
+    Test.assertEqual(c.guidance.update(0.0f, 165.0f, 1), GuidanceEvent.NONE);
+    // Another id is a new route.
+    c.onMessage(Fixtures.routeMessage(8, points, [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.ARRIVE, ""]]));
+    Test.assert(c.guidance.route != route);
+    c.stopNavigation(false);
+    return true;
+}
+
 (:test)
 function controllerKnowsTheVersionOfItsBuild(logger as Logger) as Boolean {
     // The Makefile writes monova's version, such as "0.6.0", into the build.

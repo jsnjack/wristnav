@@ -11,6 +11,7 @@ import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
+import io.github.jsnjack.wristnav.streets.StreetNames
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.watch.Protocol
@@ -85,6 +86,8 @@ class NavigationSession(
     private var streetsId = NONE
     private var streetsBytes: ByteArray? = null
     private var streetsCover: List<Point> = emptyList()
+    /** The street names from the last download, for naming turns (StreetNames). */
+    private var streetNames: List<StreetNames.Line> = emptyList()
     private var rerouting = false
     private var planCount = 0
 
@@ -192,7 +195,8 @@ class NavigationSession(
         val currentGrid = grid ?: return
         rerouting = true
         try {
-            val route = router.route(request.position, place.position, request.heading, mode).timedFor(mode)
+            val found = router.route(request.position, place.position, request.heading, mode).timedFor(mode)
+            val route = withContext(Dispatchers.Default) { named(found, currentGrid) }
             if (phase != Phase.NAVIGATING) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
             routeId = nextId()
@@ -223,11 +227,12 @@ class NavigationSession(
                 mutableState.update { it.copy(streets = StreetsStatus.LOADING) }
                 val radius = config(mode).streetRadius
                 val result = try {
-                    val ways = streetSource.fetch(route.points, radius)
+                    val data = streetSource.fetch(route.points, radius)
                     withContext(Dispatchers.Default) {
                         val cover = route.points.map(currentGrid::toPoint)
                         val turns = route.turns.filter { it.code != TurnCode.ARRIVE }.map { cover[it.index] }
-                        cover to StreetEncoder.encode(ways, currentGrid, cover, radius, turns, mode).toBytes()
+                        val bytes = StreetEncoder.encode(data.ways, currentGrid, cover, radius, turns, mode).toBytes()
+                        Triple(cover, bytes, StreetNames.onGrid(data.names, currentGrid))
                     }
                 } catch (e: StreetsException) {
                     null
@@ -240,7 +245,9 @@ class NavigationSession(
                 }
                 streetsCover = result.first
                 streetsBytes = result.second
+                streetNames = result.third
                 streetsId = nextId()
+                nameTurns()
                 mutableState.update { it.copy(streets = StreetsStatus.READY) }
                 if (phase == Phase.NAVIGATING) sendStreets()
                 // A reroute during the download may have left the corridor.
@@ -248,6 +255,27 @@ class NavigationSession(
                 attempt = 0
             }
         }
+    }
+
+    /**
+     * Names the current route's unnamed turns from the street names. During a
+     * walk the watch gets the named route under the same id, which changes
+     * only its names there (docs/protocol.md).
+     */
+    private suspend fun nameTurns() {
+        val route = mutableState.value.route ?: return
+        val currentGrid = grid ?: return
+        val named = withContext(Dispatchers.Default) { named(route, currentGrid) }
+        if (named == route || mutableState.value.route !== route) return
+        watchRoute = Protocol.watchRoute(named, currentGrid)
+        mutableState.update { it.copy(route = named) }
+        if (phase == Phase.NAVIGATING) sendRoute()
+    }
+
+    private fun named(route: WalkRoute, grid: Grid): WalkRoute {
+        if (streetNames.isEmpty()) return route
+        val turns = StreetNames.name(route.points.map(grid::toPoint), route.turns, streetNames)
+        return if (turns == route.turns) route else route.copy(turns = turns)
     }
 
     /** True when the street set reaches every part of the route. */
@@ -293,6 +321,7 @@ class NavigationSession(
         streetsId = NONE
         streetsBytes = null
         streetsCover = emptyList()
+        streetNames = emptyList()
         rerouting = false
     }
 

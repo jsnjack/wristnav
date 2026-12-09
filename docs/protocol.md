@@ -37,6 +37,11 @@ carries the track on into it.
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
 
 - `id`: the route id; `sid`: the street set it is drawn with (−1 when none yet).
+  A route with the id the watch follows, the same number of points and the
+  same number of turns changes only the turn names there: the phone sends
+  one when it found street names after sending the route (docs/routing.md),
+  and a copy leaves guidance alone. A watch app before 0.12 takes it as a
+  new route, which shows "Route received" and gives the next alert again.
 - `pts`: base64 of int16 pairs `x, y`, one per route point. The phone
   simplifies the route to at most 800 points (Douglas–Peucker, from 1.5 m up),
   always keeping the turn points.

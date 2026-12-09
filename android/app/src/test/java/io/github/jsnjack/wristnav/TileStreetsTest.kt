@@ -21,8 +21,9 @@ import java.util.zip.GZIPOutputStream
 
 /**
  * openfreemap-dam-14-8414-5384.pbf is OpenFreeMap's real tile around Dam
- * Square (2026-12-07), cut down to its transportation layer. The expected
- * numbers come from a separate decoder written in Python.
+ * Square (build 20261122), cut down to its transportation and
+ * transportation_name layers. The expected numbers come from a separate
+ * decoder written in Python.
  */
 class TileStreetsTest {
     private val dam = Tile(8414, 5384)
@@ -86,7 +87,7 @@ class TileStreetsTest {
     fun fetchReadsTheTileListThenTheTilesAroundTheRoute() = runBlocking {
         val http = FakeHttp(HttpResponse(200, """{"tiles":["https://t.example/planet/1/{z}/{x}/{y}.pbf"]}"""))
         http.bytes = { url -> BytesResponse(200, if (url.endsWith("/14/8414/5384.pbf")) tile else ByteArray(0)) }
-        val ways = TileStreets(http, "https://t.example/planet").fetch(listOf(LatLon(52.3731, 4.8926), LatLon(52.3791, 4.9003)), 150)
+        val ways = TileStreets(http, "https://t.example/planet").fetch(listOf(LatLon(52.3731, 4.8926), LatLon(52.3791, 4.9003)), 150).ways
         assertEquals("https://t.example/planet", http.requests.first())
         assertTrue(http.requests.toString(), "https://t.example/planet/1/14/8414/5384.pbf" in http.requests)
         assertEquals(1273, ways.size)

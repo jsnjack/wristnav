@@ -17,6 +17,8 @@ import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetKind
+import io.github.jsnjack.wristnav.streets.NamedLine
+import io.github.jsnjack.wristnav.streets.StreetData
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.streets.Way
@@ -73,13 +75,14 @@ class NavigationSessionTest {
     private class FakeStreets(
         var failures: Int = 0,
         val ways: List<Way> = listOf(Way(StreetKind.MINOR, listOf(at(-50.0, 100.0), at(50.0, 100.0)))),
+        val names: List<NamedLine> = emptyList(),
     ) : StreetSource {
         var calls = 0
 
-        override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): List<Way> {
+        override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): StreetData {
             calls++
             if (failures-- > 0) throw StreetsException("busy")
-            return ways
+            return StreetData(ways, names)
         }
     }
 
@@ -142,6 +145,42 @@ class NavigationSessionTest {
         assertEquals(listOf("route", "streets"), h.watch.types())
         assertEquals(listOf(0, 1), h.delays)
         assertEquals(StreetsStatus.READY, h.state.streets)
+    }
+
+    /** BRouter's turns come without names; the tiles have them. */
+    private val unnamed = Fixtures.lRoute(provider = Provider.BROUTER).let { route ->
+        route.copy(turns = route.turns.map { it.copy(name = "") })
+    }
+    private val lindenstraat = listOf(NamedLine("Lindenstraat", listOf(at(-50.0, 200.0), at(300.0, 200.0))))
+
+    private fun firstTurnName(message: Map<String, Any>) = ((message["turns"] as List<*>)[0] as List<*>)[2]
+
+    @Test
+    fun namesFromTheStreetsReachThePreviewBeforeSend() = test { scope ->
+        val h = Harness(FakeRouter(unnamed), FakeStreets(names = lindenstraat), scope).planned()
+        assertEquals("Lindenstraat", h.state.route!!.turns[0].name)
+        h.session.send()
+        assertEquals(listOf("route", "streets"), h.watch.types())
+        assertEquals("Lindenstraat", firstTurnName(h.watch.sent[0]))
+    }
+
+    /**
+     * Streets that arrive after Send name the turns; the watch gets the route
+     * again under the same id, which changes only its names there. A reroute
+     * is named at once from the streets already downloaded.
+     */
+    @Test
+    fun namesThatComeAfterSendResendTheRouteUnderItsId() = test { scope ->
+        val h = Harness(FakeRouter(unnamed, unnamed), FakeStreets(names = lindenstraat), scope)
+        assertTrue(h.session.plan(start, place))
+        h.session.send()
+        h.session.streetsJob?.join()
+        assertEquals(listOf("route", "route", "streets"), h.watch.types())
+        assertEquals(h.watch.sent[0]["id"], h.watch.sent[1]["id"])
+        assertEquals(listOf("", "Lindenstraat"), h.watch.sent.take(2).map(::firstTurnName))
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(0.0, 0.0), 0))
+        assertNotEquals(h.watch.sent[0]["id"], h.lastRouteId())
+        assertEquals("Lindenstraat", firstTurnName(h.watch.sent.last { it["t"] == "route" }))
     }
 
     @Test

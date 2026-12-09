@@ -32,13 +32,14 @@ import kotlin.math.tan
  * corridor around the route. A CDN serves them in a fraction of a second.
  */
 class TileStreets(private val http: Http, private val tileJson: String = Tiles.TILE_JSON) : StreetSource {
-    override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): List<Way> {
+    override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): StreetData {
         val template = template()
         val tiles = Tiles.along(line, radiusMetres + Tiles.MARGIN_METRES).take(Tiles.MAX_TILES)
-        return coroutineScope {
+        val each = coroutineScope {
             val gate = Semaphore(PARALLEL)
-            tiles.map { tile -> async { gate.withPermit { download(template, tile) } } }.awaitAll().flatten()
+            tiles.map { tile -> async { gate.withPermit { download(template, tile) } } }.awaitAll()
         }
+        return StreetData(each.flatMap { it.ways }, each.flatMap { it.names })
     }
 
     /** The tile URL, which names the current weekly build of the tiles. */
@@ -53,16 +54,16 @@ class TileStreets(private val http: Http, private val tileJson: String = Tiles.T
         return Tiles.template(response.body) ?: throw StreetsException("the tile server sent no tile URL")
     }
 
-    private suspend fun download(template: String, tile: Tile): List<Way> {
+    private suspend fun download(template: String, tile: Tile): StreetData {
         val response = try {
             http.getBytes(tile.url(template), cache = true)
         } catch (e: IOException) {
             throw StreetsException("tile $tile failed", e)
         }
         // Empty tiles come as a tiny tile with 200; tolerate servers that say so with 204 or 404.
-        if (response.code == 204 || response.code == 404) return emptyList()
+        if (response.code == 204 || response.code == 404) return StreetData(emptyList())
         if (response.code != 200) throw StreetsException("tile $tile answered ${response.code}")
-        return withContext(Dispatchers.Default) { VectorTile.streets(response.body, tile) }
+        return withContext(Dispatchers.Default) { VectorTile.read(response.body, tile) }
     }
 
     private companion object {
@@ -151,29 +152,35 @@ object Tiles {
 
 /**
  * Reads the streets from a Mapbox Vector Tile (protobuf, specification 2.1):
- * the lines of its `transportation` layer, in the OpenMapTiles schema.
+ * the lines of its `transportation` layer, and their names from its
+ * `transportation_name` layer, in the OpenMapTiles schema.
  */
 object VectorTile {
     private const val LAYER = "transportation"
+    private const val NAME_LAYER = "transportation_name"
 
     /** Returns the streets and paths a walker can use, sorted into the watch's kinds. */
-    fun streets(bytes: ByteArray, tile: Tile): List<Way> {
+    fun streets(bytes: ByteArray, tile: Tile): List<Way> = read(bytes, tile).ways
+
+    /** The streets and paths a walker can use, and the names of those that have one. */
+    fun read(bytes: ByteArray, tile: Tile): StreetData {
         val data = if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
             GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
         } else {
             bytes
         }
         val ways = ArrayList<Way>()
+        val names = ArrayList<NamedLine>()
         try {
             val reader = Proto(data)
             while (reader.more()) {
                 val (field, wire) = reader.key()
-                if (field == 3 && wire == Proto.LENGTH) readLayer(reader.bytes(), tile, ways) else reader.skip(wire)
+                if (field == 3 && wire == Proto.LENGTH) readLayer(reader.bytes(), tile, ways, names) else reader.skip(wire)
             }
         } catch (e: IndexOutOfBoundsException) {
             throw StreetsException("tile $tile is cut short", e)
         }
-        return ways
+        return StreetData(ways, names)
     }
 
     /** The watch's kind for an OpenMapTiles line, or null when it is no place to walk. */
@@ -194,7 +201,7 @@ object VectorTile {
 
     private val LEFT_OUT_SERVICE = setOf("driveway", "parking_aisle", "drive-through")
 
-    private fun readLayer(layer: ByteArray, tile: Tile, ways: MutableList<Way>) {
+    private fun readLayer(layer: ByteArray, tile: Tile, ways: MutableList<Way>, names: MutableList<NamedLine>) {
         var name = ""
         var extent = 4096
         val keys = ArrayList<String>()
@@ -212,8 +219,10 @@ object VectorTile {
                 else -> reader.skip(wire)
             }
         }
-        if (name != LAYER) return
-        for (feature in features) readFeature(feature, keys, values, extent, tile, ways)
+        when (name) {
+            LAYER -> for (feature in features) readFeature(feature, keys, values, extent, tile, ways, null)
+            NAME_LAYER -> for (feature in features) readFeature(feature, keys, values, extent, tile, null, names)
+        }
     }
 
     private fun readFeature(
@@ -222,7 +231,8 @@ object VectorTile {
         values: List<Any?>,
         extent: Int,
         tile: Tile,
-        ways: MutableList<Way>,
+        ways: MutableList<Way>?,
+        names: MutableList<NamedLine>?,
     ) {
         var tags = IntArray(0)
         var type = 0
@@ -246,10 +256,14 @@ object VectorTile {
         if (properties["access"] == "no" || truthy(properties["indoor"])) return
         val kind = kindOf(properties["class"] as? String, properties["subclass"] as? String, properties["service"] as? String)
             ?: return
+        // The local name, as the street signs show it.
+        val label = (properties["name"] as? String)?.trim()
+        if (names != null && label.isNullOrEmpty()) return
         for (line in lines(geometry)) {
-            if (line.size >= 4) {
-                ways.add(Way(kind, (line.indices step 2).map { tile.toLatLon(line[it].toDouble(), line[it + 1].toDouble(), extent) }))
-            }
+            if (line.size < 4) continue
+            val points = (line.indices step 2).map { tile.toLatLon(line[it].toDouble(), line[it + 1].toDouble(), extent) }
+            ways?.add(Way(kind, points))
+            if (label != null) names?.add(NamedLine(label, points))
         }
     }
 

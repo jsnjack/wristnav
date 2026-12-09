@@ -32,8 +32,9 @@ tiles, and the streets after a reroute come sooner. Only requests that pass
 router and search answers never do, so a route is always fresh.
 
 `VectorTile` reads the tile's protobuf itself (Mapbox Vector Tile 2.1) and
-keeps only the lines of the `transportation` layer, in the OpenMapTiles
-schema:
+keeps only the lines of the `transportation` layer, and the names of the
+`transportation_name` layer for naming turns (docs/routing.md), in the
+OpenMapTiles schema:
 
 | `class` (`subclass`) | Kind |
 |----------------------|------|
@@ -60,7 +61,8 @@ retries after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts
 without streets still has the route, the turns and the track.
 
 The fixture `src/test/resources/tiles/openfreemap-dam-14-8414-5384.pbf` is the
-real tile around Dam Square, cut down to its transportation layer.
+real tile around Dam Square, cut down to its `transportation` and
+`transportation_name` layers (OpenFreeMap build 20261122).
 
 ## Encoding
 
