@@ -64,11 +64,13 @@ class NavigationService : Service() {
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val name = state.place?.name.orEmpty()
-        val left = state.route?.let { Units.distance(it.distanceMetres) }.orEmpty()
+        // The length of the route as planned: the phone does not follow the
+        // walk, so it cannot count down what is left.
+        val length = state.route?.let { Units.distance(it.distanceMetres) }.orEmpty()
         val text = when {
             state.problem != null -> getString(R.string.notification_problem)
-            state.reroutes > 0 -> resources.getQuantityString(R.plurals.notification_rerouted, state.reroutes, state.reroutes, left)
-            else -> getString(R.string.notification_on_watch, left)
+            state.reroutes > 0 -> resources.getQuantityString(R.plurals.notification_rerouted, state.reroutes, state.reroutes, length)
+            else -> getString(R.string.notification_on_watch, length)
         }
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

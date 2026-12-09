@@ -108,8 +108,8 @@
     <string name="notification_title">Navigating to %1$s</string>
     <string name="notification_on_watch">Route on your watch · %1$s</string>
     <plurals name="notification_rerouted">
-        <item quantity="one">Rerouted %1$d× · %2$s left</item>
-        <item quantity="other">Rerouted %1$d× · %2$s left</item>
+        <item quantity="one">Rerouted %1$d× · new route %2$s</item>
+        <item quantity="other">Rerouted %1$d× · new route %2$s</item>
     </plurals>
     <string name="notification_problem">Rerouting failed; the watch asks again shortly.</string>
 </resources>

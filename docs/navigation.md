@@ -136,8 +136,9 @@ street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
 
 `NavigationService` is a foreground service of type `connectedDevice` that
 lives exactly as long as the NAVIGATING phase. It keeps Android from stopping
-the app with the screen off, and its notification shows "Rerouted N× · X left"
-with Stop and Reroute now. It needs no background location: positions come
+the app with the screen off, and its notification shows "Rerouted N× · new
+route X" with Stop and Reroute now. X is the length of the latest route as
+planned, not what is left: the phone does not follow the walk. It needs no background location: positions come
 from the watch. If Android still kills the app, the watch keeps guiding on its
 last route and reroute requests go unanswered until the app is opened again.
 
