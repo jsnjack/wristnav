@@ -73,7 +73,10 @@ grey, paths thin. The top banner shows the next turn's arrow, distance and
 street. At a roundabout the arrow is a ring (`Draw.roundabout`): a thin
 circle, with a thick line from below, round it the way traffic goes, and out
 in the exit's direction; the street line starts with the exit ("Exit 2 ·
-Overtoom"). After a missed turn it shows a U-turn arrow, "Turn back" and the
+Overtoom"). When the turn after it follows within 30 m on foot or 100 m by
+bike (about 20 s and 15 s), a smaller "then" sign stands after the distance,
+behind a thin bar (`Guidance.thenTurn`), so two quick turns, such as at a
+canal bridge, are no surprise. After a missed turn it shows a U-turn arrow, "Turn back" and the
 distance back to the turn, until the walker returns or the off-route wait
 ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
 the phone ("Back to route: 40 m", with a dashed line to the route). The bottom

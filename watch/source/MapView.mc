@@ -24,6 +24,9 @@ class MapView extends WatchUi.View {
     const COLOR_MAIN = 0xAAAAAA;
     const COLOR_MINOR = 0x555555;
     const COLOR_OLD_ROUTE = 0xAAAAAA;
+    //! The "then" sign: smaller than the next turn's and set off by a bar.
+    const COLOR_THEN = 0xFFFFFF;
+    const THEN_WIDTH = 33;
 
     //! The visible map is the round screen between the banner and the bottom
     //! strip. Widened by half the widest pen (main streets at the closest
@@ -507,11 +510,21 @@ class MapView extends WatchUi.View {
         }
         var distance = Format.distance(_c.guidance.distanceToNextTurn());
         var font = Graphics.FONT_MEDIUM;
-        var groupWidth = 34 + 8 + dc.getTextWidthInPixels(distance, font);
+        var textWidth = dc.getTextWidthInPixels(distance, font);
+        // A turn that follows closely shows small after the distance, behind
+        // a thin bar: "then" (Guidance.thenTurn).
+        var then = _c.guidance.thenTurn();
+        var groupWidth = 34 + 8 + textWidth + (then != null ? THEN_WIDTH : 0);
         var left = CX - groupWidth / 2;
         Draw.turnSign(dc, turn, left + 17, 36, 30, Graphics.COLOR_WHITE);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 42, 36, font, distance, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (then != null) {
+            var barX = left + 42 + textWidth + 7;
+            dc.setColor(COLOR_THEN, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(barX, 24, 2, 24);
+            Draw.turnSign(dc, then, barX + 16, 36, 20, COLOR_THEN);
+        }
         var name = turn.code == TurnCode.ARRIVE ? route.destination : turn.name;
         dc.drawText(CX, 54, Graphics.FONT_XTINY, name, Graphics.TEXT_JUSTIFY_CENTER);
     }

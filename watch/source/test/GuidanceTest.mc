@@ -167,6 +167,30 @@ function guidanceTimesTheFirstAlertBySpeed(logger as Logger) as Boolean {
     return g.update(0.0f, 150.0f, 20) == GuidanceEvent.TURN_SOON;
 }
 
+//! The banner shows the turn after next when it follows within 30 m on
+//! foot or 100 m by bike, never after the destination.
+(:test)
+function guidanceKnowsTheTurnThatFollowsClosely(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.setRoute(Fixtures.route([[0, 0], [0, 100], [25, 100], [25, 180], [100, 180]],
+        [[1, TurnCode.RIGHT, ""], [2, TurnCode.LEFT, ""], [3, TurnCode.RIGHT, ""], [4, TurnCode.ARRIVE, ""]]));
+    // The left follows the right 25 m on.
+    var then = g.thenTurn();
+    Test.assert(then != null && then.code == TurnCode.LEFT);
+    // The next right is 80 m beyond the left: only a rider sees it early.
+    g.update(10.0f, 100.0f, 0);
+    Test.assertEqual(g.nextTurn, 1);
+    Test.assert(g.thenTurn() == null);
+    g.setRiding(true);
+    Test.assert(g.thenTurn() != null);
+    // After the last turn comes the destination; after that, nothing.
+    g.update(25.0f, 170.0f, 1);
+    Test.assertEqual(g.nextTurn, 2);
+    Test.assertEqual((g.thenTurn() as Turn).code, TurnCode.ARRIVE);
+    g.update(60.0f, 180.0f, 2);
+    return g.thenTurn() == null;
+}
+
 //! A roundabout taken straight through comes from the phone as STRAIGHT
 //! ("Exit 2") and buzzes like any other turn (docs/routing.md).
 (:test)

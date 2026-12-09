@@ -40,12 +40,17 @@ class Guidance {
     //! A first alert this close in time to the turn-now alert is skipped, so
     //! two alerts never run together (at a turn just after another one).
     const ALERT_GAP_SECONDS = 5.0f;
+    //! The banner shows the turn after next when it follows the next one
+    //! this closely: about 20 s on foot and 15 s at 25 km/h.
+    const THEN_METRES = 30.0f;
+    const RIDE_THEN_METRES = 100.0f;
 
     public var offRouteMetres as Float = 30.0f;
     public var offRouteSeconds as Number = 10;
     public var alertMetres as Float = 50.0f;
     public var turnNowMetres as Float = TURN_NOW_METRES;
     public var arriveMetres as Float = ARRIVE_METRES;
+    public var thenMetres as Float = THEN_METRES;
     //! The GPS speed in metres per second at the last fix.
     public var speed as Float = 0.0f;
 
@@ -88,6 +93,7 @@ class Guidance {
     function setRiding(riding as Boolean) as Void {
         turnNowMetres = riding ? RIDE_TURN_NOW_METRES : TURN_NOW_METRES;
         arriveMetres = riding ? RIDE_ARRIVE_METRES : ARRIVE_METRES;
+        thenMetres = riding ? RIDE_THEN_METRES : THEN_METRES;
     }
 
     //! Starts following a new route from its first point.
@@ -129,6 +135,22 @@ class Guidance {
             return null;
         }
         return current.turns[nextTurn];
+    }
+
+    //! The turn after next when it follows the next turn within thenMetres,
+    //! else null. It depends only on nextTurn, so the screen that shows it
+    //! changes when nextTurn does.
+    function thenTurn() as Turn? {
+        var current = route;
+        if (current == null || nextTurn + 1 >= current.turns.size()) {
+            return null;
+        }
+        var turn = current.turns[nextTurn];
+        var then = current.turns[nextTurn + 1];
+        if (turn.code == TurnCode.ARRIVE || then.along - turn.along > thenMetres) {
+            return null;
+        }
+        return then;
     }
 
     //! Metres from the last match to the next turn; 0 when it is behind.
