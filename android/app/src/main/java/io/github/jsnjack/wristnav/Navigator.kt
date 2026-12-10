@@ -184,11 +184,18 @@ class Navigator(private val context: Context) {
             mutableSearch.update { it.copy(suggesting = false, suggestions = emptyList(), problem = null) }
             return
         }
+        // The suggestions for the text before that still match stay on the
+        // screen until Photon answers, which can take seconds.
+        mutableSearch.update { state ->
+            state.copy(suggestions = state.suggestions.filter { PhotonSearch.matches(query, it.name + " " + it.address.orEmpty()) })
+        }
         suggestJob = scope.launch {
             delay(TYPING_PAUSE_MS)
             mutableSearch.update { it.copy(suggesting = true) }
+            val askedMs = SystemClock.elapsedRealtime()
             try {
                 val found = places.suggest(query, near())
+                Log.i(WatchLink.TAG, "search: %d suggestions in %.1f s".format(Locale.ROOT, found.size, (SystemClock.elapsedRealtime() - askedMs) / 1000.0))
                 // With Photon down the phone's geocoder answered, and it knows
                 // addresses rather than names: Search asks Nominatim instead.
                 val problem = when {

@@ -95,6 +95,14 @@ wider only when nothing near matches (`PhotonSearch.searchNearFirst`):
 2. then ±1.8° (about 200 km, the region or a small country);
 3. then the whole world, still biased to the walker.
 
+Photon can take seconds to answer (about 2.5 s a request in December 2026),
+so the first two boxes are asked at the same time, and the region's answer
+counts only when the town has no match: a place in another town then takes
+one wait instead of two. While a new answer is on its way, the suggestions
+for the text before that still match what is typed stay on the screen
+(`Navigator.suggest`), and the log says how long each answer took
+(`search: 7 suggestions in 2.2 s`), never the text.
+
 Inside a box Photon also returns loose matches (De Ruijterkade for "rue de
 rivoli" in Amsterdam), so a nearby place counts only when every typed word
 starts a word of its name or address, ignoring case and accents
@@ -106,7 +114,7 @@ fix as soon as the screen opens (`Navigator.refreshHere`), and until it comes
 the search is worldwide.
 
 The public server answers HTTP 503 to a burst of about eight quick requests,
-and a search can take three. Answers are therefore kept for the session (40
+and a search can take three (two of them at once). Answers are therefore kept for the session (40
 entries, by text and rounded position, in `PlaceFinder`).
 
 A share whose text is a name or address picks the first match. A share names

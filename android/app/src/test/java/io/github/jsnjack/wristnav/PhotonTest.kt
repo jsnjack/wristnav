@@ -2,9 +2,12 @@ package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.net.Http
 import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.search.PhotonSearch
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -76,7 +79,28 @@ class PhotonTest {
 
         val local = FakeHttp(HttpResponse(200, """{"features":[${feature("Kalverstraat", "Amsterdam", 4.89, 52.37)}]}"""))
         assertEquals(listOf("Kalverstraat"), PhotonSearch(local).searchNearFirst("kalverstraat", LatLon(52.3731, 4.8926)).map { it.name })
-        assertEquals(1, local.requests.size)
+        assertTrue(local.requests.first().contains("&bbox=4.48,52.12,5.30,52.62"))
+    }
+
+    @Test
+    fun theRegionIsAskedWhileTheTownsAnswerIsStillOnItsWay() = runBlocking {
+        val regionAsked = CompletableDeferred<Unit>()
+        val asked = ArrayList<String>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean, cache: Boolean): HttpResponse {
+                asked.add(url)
+                // The town answers only once the region was asked: one after the other, this never ends.
+                if (url.contains("&bbox=4.48,52.12,5.30,52.62")) regionAsked.await() else regionAsked.complete(Unit)
+                return HttpResponse(200, """{"features":[]}""")
+            }
+
+            override suspend fun post(url: String, body: String, contentType: String, headers: Map<String, String>) = error("not used")
+
+            override suspend fun getBytes(url: String, cache: Boolean) = error("not used")
+        }
+        withTimeout(5_000) { PhotonSearch(http).searchNearFirst("utrecht centraal", LatLon(52.3731, 4.8926)) }
+        assertEquals(3, asked.size)
+        assertTrue(asked.last(), !asked.last().contains("bbox"))
     }
 
     @Test

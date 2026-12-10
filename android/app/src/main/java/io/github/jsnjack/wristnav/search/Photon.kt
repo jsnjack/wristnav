@@ -4,6 +4,8 @@ import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.net.Http
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -42,15 +44,24 @@ class PhotonSearch(private val http: Http) {
      * matches, so "kalverstraat" stays in the walker's town while "rue de
      * rivoli" still reaches Paris. Inside a box Photon also returns loose
      * matches (De Ruijterkade for "rue de rivoli"), so a nearby place counts
-     * only when it [matches] every word typed. Throws [IOException] like [search].
+     * only when it [matches] every word typed. Photon can take seconds to
+     * answer, so the region is asked at the same time as the town, not
+     * after it, and its answer counts only when the town has no match.
+     * Throws [IOException] like [search].
      */
     suspend fun searchNearFirst(text: String, near: LatLon?, limit: Int = LIMIT): List<Place> {
         if (near == null) return search(text, null, limit)
-        for (scope in listOf(Scope.NEAR, Scope.REGION)) {
-            val matching = hits(text, near, limit, scope).filter { matches(text, it.text) }
-            if (matching.isNotEmpty()) return matching.map { it.place }
+        return coroutineScope {
+            // A failed region search matters only when the town has no match.
+            val region = async { runCatching { hits(text, near, limit, Scope.REGION) } }
+            val inTown = hits(text, near, limit, Scope.NEAR).filter { matches(text, it.text) }
+            if (inTown.isNotEmpty()) {
+                region.cancel()
+                return@coroutineScope inTown.map { it.place }
+            }
+            val inRegion = region.await().getOrThrow().filter { matches(text, it.text) }
+            if (inRegion.isNotEmpty()) inRegion.map { it.place } else search(text, near, limit)
         }
-        return search(text, near, limit)
     }
 
     /**
