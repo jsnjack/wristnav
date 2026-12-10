@@ -115,6 +115,8 @@
 
 <p class="small">Changed after the first walks (December 2026): the turn moved from a banner at the top to a panel at the bottom, so the map ahead, where the turn is, stays clear; the map zooms in on each junction from the first alert until 20 m past it; the default zoom is closer (1.1 px per metre on foot, 0.75 by bike); recording starts with the route, and START pauses with Resume, Save and Discard, as in the watch's own activities (Save or Discard closes the app); the colours follow the sun (light by day, dark at night), or stay dark or light, from the phone's settings; a ring round the edge turns while the watch looks for GPS.</p>
 
+<p class="small">Added in December 2026, public transport: from the stop until you get off, a ride page replaces the map. It shows the line in its own colour and its direction, then the departure time and platform while you wait, then the stops left while you ride. Two vibrations say the next stop is yours, three say get off now; without GPS, as underground, the stops count by the timetable. The recording pauses during the ride.</p>
+
 <div class="sim">
   <div class="watch-wrap">
     <div class="bezel"><canvas class="watch" id="watch" width="260" height="260"></canvas></div>
@@ -212,6 +214,24 @@
       </div>
     </div>
     <div class="cap"><b>4.</b> Settings, with the free allowance used this month.</div>
+  </div>
+
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>09:58</span><span>80%</span></div>
+      <div class="search">⌕ Noorderpark</div>
+      <div class="pad">
+        <div class="row"><span>Walk</span><span>Cycle</span><span><b>Public transport</b></span></div>
+        <div class="row"><span class="muted">Leave now ▾</span><span class="muted">Options</span></div>
+        <div class="row"><span><b>10:02 – 10:27</b></span><span>25 min</span></div>
+        <div class="muted">🚶 9 › <b style="background:#00adef;color:#fff;padding:0 4px">52</b> › 🚶 11</div>
+        <div class="muted">10:11 from Vijzelgracht · platform 2</div>
+        <div class="row"><span><b>10:03 – 10:27</b></span><span>24 min</span></div>
+        <div class="muted">🚶 3 › <b style="background:#ddd;padding:0 4px">1</b> › 🚶 2 › <b style="background:#00adef;color:#fff;padding:0 4px">52</b> › 🚶 11</div>
+        <div class="small">Earlier · Later · Public transport by Transitous</div>
+      </div>
+    </div>
+    <div class="cap"><b>5.</b> Public transport lists trips as Google Maps does, with when to leave or arrive and the options; a tapped trip shows its steps and <b>Send to watch</b>.</div>
   </div>
 </div>
 
@@ -367,12 +387,18 @@ sequenceDiagram
       track: [[0, 0], [0, 400], [345, 400]], ahead: [[300, 400], [300, 650], [450, 750], [650, 750]],
       marks: [[300, 400], [300, 650]], back: [300, 400], backDist: '45 m', banner: 'nophone', bottom: 'No phone link', phone: false,
       text: 'If the phone is out of reach, the watch cannot reroute, because the FR255 has no maps to route on. The streets are already on the watch, so you can find your own way. A dashed line shows the way back to the route, and the watch reroutes as soon as the phone reconnects.' },
+    stop: { label: 'At the stop', title: 'Public transport: waiting at the stop', page: 'ride', ride: 'wait',
+      text: 'On a public transport trip the walk to the stop is guided as usual. From 40 m before the stop (or 300 m when GPS is lost on the way down to a metro) the ride page replaces the map: the line in its own colour and direction, when it leaves, from which platform, and how many stops to ride.' },
+    ride: { label: 'Riding', title: 'Public transport: riding', page: 'ride', ride: 'aboard',
+      text: 'Once the vehicle leaves, the page counts the stops left to yours. GPS decides where it can; underground the timetable does, and the page says so. The recording pauses while you ride, and the watch never calls you off route.' },
+    getoff: { label: 'Get off', title: 'Public transport: get off', page: 'ride', ride: 'off', vib: true,
+      text: 'Two vibrations when the vehicle leaves the stop before yours ("Next stop"), three just before your stop ("Get off now"). Then the map comes back for the walk to the destination, and the recording goes on.' },
     data: { label: 'Data (BACK)', title: 'Data page', page: 'data',
       text: 'Press BACK to switch between the map and the data page. The strip at the top keeps the next turn in view, and the watch still vibrates for turns. The walk is recorded and saved to Garmin Connect like a normal walk.' },
     arrived: { label: 'Arrived', title: 'Arrived', page: 'arrived',
       text: 'At the destination the watch vibrates and offers to save the walk.' }
   };
-  const ORDER = ['gps', 'nav', 'turn', 'offroute', 'newroute', 'nophone', 'data', 'arrived'];
+  const ORDER = ['gps', 'nav', 'turn', 'offroute', 'newroute', 'nophone', 'stop', 'ride', 'getoff', 'data', 'arrived'];
   const STORY = ['nav', 'turn', 'offroute', 'newroute', 'arrived'];
 
   const canvas = document.getElementById('watch');
@@ -506,6 +532,28 @@ sequenceDiagram
     const f = [[80, 82, 124, 'ARRIVE', '14:32'], [180, 82, 124, 'LEFT km', '1.10'], [80, 172, 214, 'LEFT min', '15'], [180, 172, 214, 'TIMER', '3:36']];
     f.forEach(([x, ly, vy, l, v]) => { text(l, x, ly, 12, T.muted, { bold: true }); text(v, x, vy, 34, T.fg, { bold: true }); });
   }
+  // The ride page: the line's band, then the departure, the stops left, or the get-off alert.
+  function drawRide(st, T) {
+    const LINE = '#00AAFF', GUIDE = BANNER.guide[0];
+    ctx.fillStyle = LINE; ctx.fillRect(0, 0, 260, 78);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(96, 24, 18, 20); line([[96, 34], [114, 34]], '#fff', 2);
+    text('52', 124, 46, 30, '#fff', { bold: true, align: 'left' });
+    text('to Noord', 130, 70, 15, '#fff');
+    if (st.ride === 'off') {
+      ctx.fillStyle = GUIDE; ctx.fillRect(0, 84, 260, 128);
+      text('Get off now', 130, 124, 28, '#fff', { bold: true });
+      text('Noorderpark', 130, 156, 20, '#fff', { bold: true });
+      text('then follow the map', 130, 184, 14, '#fff');
+      vib(20, 110, { fg: '#fff' });
+      return;
+    }
+    const wait = st.ride === 'wait';
+    text(wait ? 'DEPARTS' : 'STOPS LEFT', 130, 101, 12, T.muted, { bold: true });
+    text(wait ? '10:11' : '3', 130, 141, 34, T.fg, { bold: true });
+    text(wait ? 'in 3 min · platform 2' : 'Noorderpark', 130, 170, 18, T.fg, { bold: true });
+    text(wait ? '3 stops to Noorderpark' : 'get off · 10:16', 130, 197, 14, T.muted);
+    if (!wait) text('by timetable', 130, 226, 13, T.muted);
+  }
   function drawArrived(T) {
     flag(138, 80, 50, T.fg);
     text('Arrived', 130, 144, 30, T.fg, { bold: true });
@@ -528,6 +576,7 @@ sequenceDiagram
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, 260, 260);
     if (st.page === 'data') drawData(T);
     else if (st.page === 'arrived') drawArrived(T);
+    else if (st.page === 'ride') drawRide(st, T);
     else drawMap(st, T);
     quantize();
     document.getElementById('caption').innerHTML =

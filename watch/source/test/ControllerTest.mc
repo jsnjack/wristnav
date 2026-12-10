@@ -3,6 +3,7 @@ import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
 import Toybox.Test;
+import Toybox.Time;
 
 (:test)
 function controllerFollowsPhoneMessages(logger as Logger) as Boolean {
@@ -532,4 +533,26 @@ function controllerSearchesForGpsUntilTheFirstFix(logger as Logger) as Boolean {
     Test.assert(!c.gpsLost());
     c.setGps(false);
     return !c.gpsSearching();
+}
+
+(:test)
+function controllerPausesTheRecordingForARide(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.onMessage(Fixtures.tripMessage(RIDE_T0));
+    var grid = c.projection as Geo.Projection;
+    Test.assert(c.recorder.isRecording());
+    // [x, y, seconds after t0]: at the stop, aboard, the stop before, get off, walking on.
+    var fixes = [[0.0f, 70.0f, 10], [0.0f, 160.0f, 330], [0.0f, 760.0f, 500], [0.0f, 905.0f, 560], [45.0f, 1000.0f, 620]];
+    var recording = [true, false, false, false, true];
+    var phases = [RidePhase.WAITING, RidePhase.ABOARD, RidePhase.NEXT_OFF, RidePhase.GET_OFF, RidePhase.NONE];
+    for (var i = 0; i < fixes.size(); i++) {
+        var t = fixes[i][2] as Number;
+        c.clockShift = RIDE_T0 + t - Time.now().value();
+        var p = grid.toDegrees(fixes[i][0] as Float, fixes[i][1] as Float);
+        c.updatePosition(p[0], p[1], null, 8.0f, t);
+        Test.assertEqual(c.guidance.ridePhase, phases[i]);
+        Test.assertEqual(c.recorder.isRecording(), recording[i]);
+    }
+    // The timetable times the trip: the ride is over, so 100 m on foot are left.
+    return c.minutesLeft() == 1 && c.reroutesUnanswered == 0;
 }

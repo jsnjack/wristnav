@@ -5,6 +5,9 @@ import androidx.core.content.edit
 import io.github.jsnjack.wristnav.nav.SessionConfig
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.transit.TransitPreference
 import io.github.jsnjack.wristnav.watch.WatchColours
 import io.github.jsnjack.wristnav.watch.WatchConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +37,10 @@ data class SettingsValues(
     /** GPS alone on the watch, to save battery; otherwise SatIQ where the watch has it. */
     val gpsOnly: Boolean = false,
     val watchColours: WatchColours = WatchColours.AUTO,
+    /** Public transport: what to ride, which trips first, and step-free trips; the time is chosen per search. */
+    val transitKinds: Set<TransitKind> = TransitOptions.CHOOSABLE,
+    val transitPreference: TransitPreference = TransitPreference.BEST,
+    val wheelchair: Boolean = false,
 ) {
     fun session(mode: TravelMode): SessionConfig {
         val ride = mode == TravelMode.CYCLE
@@ -77,6 +84,9 @@ class Settings(context: Context) {
             putString(ROUTE_ORDER, Provider.formatOrder(next.routeOrder))
             putBoolean(GPS_ONLY, next.gpsOnly)
             putString(WATCH_COLOURS, next.watchColours.name)
+            putStringSet(TRANSIT_KINDS, next.transitKinds.map { it.name }.toSet())
+            putString(TRANSIT_PREFERENCE, next.transitPreference.name)
+            putBoolean(WHEELCHAIR, next.wheelchair)
         }
         mutableValues.value = next
     }
@@ -101,6 +111,12 @@ class Settings(context: Context) {
         routeOrder = Provider.parseOrder(prefs.getString(ROUTE_ORDER, null)),
         gpsOnly = prefs.getBoolean(GPS_ONLY, false),
         watchColours = WatchColours.parse(prefs.getString(WATCH_COLOURS, null)),
+        transitKinds = prefs.getStringSet(TRANSIT_KINDS, null)
+            ?.mapNotNull { name -> TransitKind.entries.firstOrNull { it.name == name } }?.toSet()
+            ?.takeIf { it.isNotEmpty() } ?: TransitOptions.CHOOSABLE,
+        transitPreference = TransitPreference.entries.firstOrNull { it.name == prefs.getString(TRANSIT_PREFERENCE, null) }
+            ?: TransitPreference.BEST,
+        wheelchair = prefs.getBoolean(WHEELCHAIR, false),
     )
 
     private companion object {
@@ -116,6 +132,9 @@ class Settings(context: Context) {
         const val ROUTE_ORDER = "route_order"
         const val GPS_ONLY = "gps_only"
         const val WATCH_COLOURS = "watch_colours"
+        const val TRANSIT_KINDS = "transit_kinds"
+        const val TRANSIT_PREFERENCE = "transit_preference"
+        const val WHEELCHAIR = "wheelchair"
         const val NEXT_ID = "next_id"
         const val MAX_ID = 1_000_000_000
         val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests")

@@ -78,6 +78,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.jsnjack.wristnav.BuildConfig
@@ -96,6 +97,8 @@ import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.Units
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.transit.Trip
 
 /** Everything the main screen shows. */
 data class MainUi(
@@ -107,6 +110,8 @@ data class MainUi(
     val mode: TravelMode = TravelMode.WALK,
     /** A place was shared during a walk, and the walker must say whether it replaces the walk. */
     val shareDuringWalk: Boolean = false,
+    /** What public transport is planned with. */
+    val transit: TransitOptions = TransitOptions(),
 )
 
 /** What the main screen's controls do; the defaults do nothing, for previews and tests. */
@@ -120,6 +125,18 @@ interface MainActions {
     fun pick(point: LatLon) {}
 
     fun mode(mode: TravelMode) {}
+
+    /** New options for public transport; trips on the screen are planned again. */
+    fun transitOptions(options: TransitOptions) {}
+
+    /** Shows one of the listed trips on the map. */
+    fun chooseTrip(trip: Trip) {}
+
+    /** From a trip back to the list. */
+    fun backToTrips() {}
+
+    /** Earlier trips, or later ones with [later]. */
+    fun moreTrips(later: Boolean) {}
 
     fun send() {}
 
@@ -156,8 +173,10 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
     var topHeight by remember { mutableIntStateOf(0) }
     var sheetHeight by remember { mutableIntStateOf(0) }
     val phase = ui.nav.phase
-    val planned = phase == Phase.PLANNING || phase == Phase.PREVIEW
+    val planned = phase == Phase.PLANNING || phase == Phase.TRIPS || phase == Phase.PREVIEW
     val onTheWay = phase == Phase.NAVIGATING || phase == Phase.ARRIVED
+    // Back from a trip shows the other trips again.
+    val toTrips = phase == Phase.PREVIEW && ui.nav.trips != null
 
     // A destination from a share, a suggestion or the map shows its name in the search bar.
     LaunchedEffect(ui.nav.place) {
@@ -166,8 +185,12 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
     }
     BackHandler(enabled = searching) { focus.clearFocus() }
     BackHandler(enabled = !searching && planned) {
-        query = ""
-        actions.cancel()
+        if (toTrips) {
+            actions.backToTrips()
+        } else {
+            query = ""
+            actions.cancel()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -180,7 +203,9 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
             onTheWay -> null
             else -> { point -> actions.pick(point) }
         }
-        map(MapModel(ui.nav.route?.points, ui.search.pin ?: ui.nav.place?.position, ui.here), padding, onPick)
+        val route = ui.nav.route
+        val rides = route?.rides.orEmpty().map { MapRide(route!!.points.subList(it.board, it.alight + 1), it.colour) }
+        map(MapModel(route?.points, ui.search.pin ?: ui.nav.place?.position, ui.here, rides), padding, onPick)
 
         Column(
             Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -199,7 +224,9 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                     },
                     onBack = {
                         focus.clearFocus()
-                        if (planned) {
+                        if (toTrips) {
+                            actions.backToTrips()
+                        } else if (planned) {
                             query = ""
                             actions.cancel()
                         }
@@ -226,9 +253,20 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                 when (phase) {
                     Phase.IDLE -> Start(ui, actions::mode, actions::importTrack)
                     Phase.PLANNING -> Planning(ui, actions::mode)
-                    Phase.PREVIEW -> Preview(ui, actions::mode, actions::send) {
+                    Phase.TRIPS -> Trips(ui, actions) {
                         query = ""
                         actions.cancel()
+                    }
+                    Phase.PREVIEW -> if (ui.nav.trip != null) {
+                        TripPreview(ui, actions) {
+                            query = ""
+                            actions.cancel()
+                        }
+                    } else {
+                        Preview(ui, actions::mode, actions::send) {
+                            query = ""
+                            actions.cancel()
+                        }
                     }
                     Phase.NAVIGATING -> Navigating(ui, actions::reroute, actions::stop)
                     Phase.ARRIVED -> Arrived(ui.nav) {
@@ -439,7 +477,36 @@ private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit, onImport: () -> Unit
 private fun Planning(ui: MainUi, onMode: (TravelMode) -> Unit) {
     PlaceTitle(ui.nav.place, onClose = null)
     ModeSwitch(ui.mode, onMode)
-    Busy(stringResource(R.string.planning))
+    Busy(stringResource(if (ui.mode == TravelMode.TRANSIT) R.string.planning_trips else R.string.planning))
+}
+
+/** Public transport: the trips to choose from, with when and how to travel. */
+@Composable
+private fun Trips(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
+    val page = ui.nav.trips ?: return
+    PlaceTitle(ui.nav.place, onClose = onCancel)
+    ModeSwitch(ui.nav.mode, actions::mode)
+    TransitBar(ui.transit, actions::transitOptions)
+    TripList(page, ui.nav.loadingMore, actions::chooseTrip, actions::moreTrips)
+}
+
+/** One trip on the map: its times, its steps, and Send to watch. */
+@Composable
+private fun TripPreview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
+    val trip = ui.nav.trip ?: return
+    PlaceTitle(ui.nav.place, onClose = onCancel)
+    TextButton(onClick = actions::backToTrips, contentPadding = PaddingValues(0.dp)) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.trips_all))
+    }
+    TripRow(trip)
+    TripSteps(trip, ui.nav.place?.name.orEmpty())
+    Attribution()
+    StreetsLine(ui.nav.streets, ui.nav.mode, ui.nav.streetsTrimmed)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    WatchStatus(ui.watch)
+    SendButton(actions::send)
 }
 
 @Composable
@@ -465,6 +532,11 @@ private fun Preview(ui: MainUi, onMode: (TravelMode) -> Unit, onSend: () -> Unit
     StreetsLine(ui.nav.streets, ui.nav.mode, ui.nav.streetsTrimmed)
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     WatchStatus(ui.watch)
+    SendButton(onSend)
+}
+
+@Composable
+private fun SendButton(onSend: () -> Unit) {
     Button(
         onClick = onSend,
         modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -491,7 +563,8 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onStop: () -> Unit) {
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
-    nav.route?.let { route ->
+    nav.trip?.let { TripRow(it) }
+    nav.route?.takeIf { nav.trip == null }?.let { route ->
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             Stat(Units.distance(route.distanceMetres), stringResource(if (nav.reroutes > 0) R.string.stat_new_route else R.string.stat_distance))
             Stat(Units.duration(route.durationSeconds), stringResource(timeLabel(nav.mode)))
@@ -536,7 +609,7 @@ private fun Arrived(nav: NavState, onDone: () -> Unit) {
     Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.done)) }
 }
 
-/** Walk or cycle; a change plans the route on the screen again. */
+/** Walk, cycle or public transport; a change plans the route on the screen again. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
@@ -546,18 +619,31 @@ private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
                 selected = option == mode,
                 onClick = { onMode(option) },
                 shape = SegmentedButtonDefaults.itemShape(index, TravelMode.entries.size),
-                icon = {
-                    val icon = if (option == TravelMode.CYCLE) AppIcons.Bike else AppIcons.Walk
-                    Icon(icon, null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize))
-                },
+                icon = { Icon(modeIcon(option), null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) },
             ) {
-                Text(stringResource(if (option == TravelMode.CYCLE) R.string.mode_cycle else R.string.mode_walk))
+                Text(stringResource(modeName(option)), maxLines = 2, textAlign = TextAlign.Center)
             }
         }
     }
 }
 
-private fun timeLabel(mode: TravelMode) = if (mode == TravelMode.CYCLE) R.string.stat_ride else R.string.stat_walk
+private fun modeIcon(mode: TravelMode) = when (mode) {
+    TravelMode.WALK -> AppIcons.Walk
+    TravelMode.CYCLE -> AppIcons.Bike
+    TravelMode.TRANSIT -> AppIcons.Bus
+}
+
+private fun modeName(mode: TravelMode) = when (mode) {
+    TravelMode.WALK -> R.string.mode_walk
+    TravelMode.CYCLE -> R.string.mode_cycle
+    TravelMode.TRANSIT -> R.string.mode_transit
+}
+
+private fun timeLabel(mode: TravelMode) = when (mode) {
+    TravelMode.WALK -> R.string.stat_walk
+    TravelMode.CYCLE -> R.string.stat_ride
+    TravelMode.TRANSIT -> R.string.stat_trip
+}
 
 @Composable
 private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?) {

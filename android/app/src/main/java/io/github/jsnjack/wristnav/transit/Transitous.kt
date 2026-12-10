@@ -1,0 +1,223 @@
+package io.github.jsnjack.wristnav.transit
+
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.geo.Polyline
+import io.github.jsnjack.wristnav.net.Http
+import io.github.jsnjack.wristnav.route.RouteException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.format.DateTimeParseException
+import java.util.Locale
+
+/** Plans public transport; tests use fakes. */
+interface TransitPlanner {
+    /**
+     * The trips from [from] to [to] with [options]; [cursor], from an earlier
+     * [TripPage], asks for earlier or later ones with the same options.
+     * Throws [RouteException] when there are none or the planner fails.
+     */
+    suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String? = null): TripPage
+}
+
+/**
+ * Public transport from Transitous (transitous.org), a community-run server
+ * of the MOTIS 2 planner: free, without a key, for most of Europe, with
+ * live times where the operators publish them (docs/routing.md, "Public
+ * transport"). Its terms ask open-source apps for light use, a User-Agent
+ * that names the app and a link to its sources, which the app shows.
+ */
+class TransitousPlanner(private val http: Http) : TransitPlanner {
+    override suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String?): TripPage {
+        val response = try {
+            http.get(Transitous.url(from, to, options, cursor))
+        } catch (e: IOException) {
+            throw RouteException(RouteException.Reason.NETWORK, "Transitous unreachable", e)
+        }
+        when {
+            response.code == 429 -> throw RouteException(RouteException.Reason.LIMIT_REACHED, "Transitous rate limit")
+            response.code in 400..499 -> throw RouteException(RouteException.Reason.NO_ROUTE, "Transitous: ${response.body.take(200)}")
+            response.code !in 200..299 -> throw RouteException(RouteException.Reason.SERVICE_DOWN, "Transitous failed (${response.code})")
+        }
+        val page = Transitous.parse(response.body)
+        if (page.trips.isEmpty()) throw RouteException(RouteException.Reason.NO_ROUTE, "Transitous found no trip")
+        return Transitous.sorted(page, options)
+    }
+}
+
+object Transitous {
+    private const val BASE = "https://api.transitous.org/api/v6/plan"
+
+    /** The trips asked for at a time; Google Maps shows about as many. */
+    const val TRIPS = 5
+
+    /** Walking to the first stop and from the last, with "Less walking": 10 minutes rather than 15. */
+    private const val LESS_WALKING_SECONDS = 600
+
+    /** Where the planner's sources are listed, which its terms ask the app to link to. */
+    const val SOURCES_URL = "https://transitous.org/sources"
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun url(from: LatLon, to: LatLon, options: TransitOptions, cursor: String? = null): String {
+        val query = StringBuilder()
+        // Its logs keep request URLs for two days: both ends go rounded to
+        // about 10 m, as precise as a walk to a stop needs.
+        query.append(String.format(Locale.ROOT, "fromPlace=%.4f,%.4f&toPlace=%.4f,%.4f", from.lat, from.lon, to.lat, to.lon))
+        query.append("&numItineraries=$TRIPS&maxItineraries=$TRIPS&detailedLegs=true")
+        options.time?.let { query.append("&time=").append(it) }
+        if (options.arriveBy) query.append("&arriveBy=true")
+        if (options.kinds != TransitOptions.CHOOSABLE) {
+            val modes = options.kinds.flatMap(::modesFor).ifEmpty { modesFor(TransitKind.BUS) }
+            query.append("&transitModes=").append(modes.joinToString(","))
+        }
+        if (options.wheelchair) query.append("&pedestrianProfile=WHEELCHAIR")
+        if (options.preference == TransitPreference.LESS_WALKING) {
+            query.append("&maxPreTransitTime=$LESS_WALKING_SECONDS&maxPostTransitTime=$LESS_WALKING_SECONDS")
+        }
+        cursor?.let { query.append("&pageCursor=").append(URLEncoder.encode(it, Charsets.UTF_8)) }
+        return "$BASE?$query"
+    }
+
+    /** MOTIS's transit modes for a kind the walker chooses. */
+    private fun modesFor(kind: TransitKind): List<String> = when (kind) {
+        TransitKind.BUS -> listOf("BUS", "COACH")
+        TransitKind.METRO -> listOf("SUBWAY")
+        TransitKind.TRAM -> listOf("TRAM")
+        TransitKind.TRAIN -> listOf("HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL", "REGIONAL_RAIL", "SUBURBAN")
+        TransitKind.FERRY -> listOf("FERRY")
+        TransitKind.OTHER -> listOf("FUNICULAR", "AERIAL_LIFT", "OTHER")
+    }
+
+    /** The kind of a MOTIS leg mode. */
+    fun kindOf(mode: String): TransitKind = when (mode) {
+        "BUS", "COACH" -> TransitKind.BUS
+        "SUBWAY", "METRO" -> TransitKind.METRO
+        "TRAM" -> TransitKind.TRAM
+        "RAIL", "HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL", "REGIONAL_RAIL", "REGIONAL_FAST_RAIL", "SUBURBAN" -> TransitKind.TRAIN
+        "FERRY" -> TransitKind.FERRY
+        else -> TransitKind.OTHER
+    }
+
+    /**
+     * The trips in a plan answer: the transit itineraries, and first the
+     * quickest walk-only one when the planner offers it ("direct").
+     */
+    fun parse(body: String): TripPage {
+        try {
+            val root = json.parseToJsonElement(body).jsonObject
+            val direct = root.array("direct").mapNotNull { trip(it.jsonObject) }.minByOrNull { it.seconds }
+            val trips = root.array("itineraries").mapNotNull { trip(it.jsonObject) }
+            return TripPage(
+                trips = listOfNotNull(direct) + trips,
+                earlier = root.text("previousPageCursor"),
+                later = root.text("nextPageCursor"),
+            )
+        } catch (e: RuntimeException) {
+            throw RouteException(RouteException.Reason.SERVICE_DOWN, "unexpected Transitous response", e)
+        }
+    }
+
+    /**
+     * The trips in the order the [options] prefer: fewer transfers or less
+     * walking first, and otherwise as the planner found them (by time). A
+     * walk-only trip stays first either way.
+     */
+    fun sorted(page: TripPage, options: TransitOptions): TripPage {
+        val (walks, rides) = page.trips.partition { it.walkOnly }
+        val ordered = when (options.preference) {
+            TransitPreference.BEST -> rides
+            TransitPreference.FEWER_TRANSFERS -> rides.sortedWith(compareBy({ it.transfers }, { it.end }))
+            TransitPreference.LESS_WALKING -> rides.sortedWith(compareBy({ it.walkSeconds }, { it.end }))
+        }
+        return page.copy(trips = walks + ordered)
+    }
+
+    private fun trip(itinerary: JsonObject): Trip? {
+        val legs = itinerary.array("legs").mapNotNull { leg(it.jsonObject) }
+        if (legs.isEmpty()) return null
+        return Trip(
+            legs = legs,
+            start = itinerary.time("startTime") ?: legs.first().start,
+            end = itinerary.time("endTime") ?: legs.last().end,
+            transfers = itinerary["transfers"]?.jsonPrimitive?.intOrNull ?: maxOf(0, legs.count { it is RideLeg } - 1),
+        )
+    }
+
+    private fun leg(leg: JsonObject): Leg? {
+        val mode = leg.text("mode") ?: return null
+        val from = stop(leg["from"]?.jsonObject ?: return null)
+        val to = stop(leg["to"]?.jsonObject ?: return null)
+        val start = leg.time("startTime") ?: return null
+        val end = leg.time("endTime") ?: return null
+        val geometry = leg["legGeometry"]?.jsonObject
+        val decoded = geometry?.text("points")?.let { Polyline.decode(it, geometry["precision"]?.jsonPrimitive?.intOrNull ?: 6) }.orEmpty()
+        val points = decoded.zipWithNext().filter { (a, b) -> a != b }.map { it.first } + listOfNotNull(decoded.lastOrNull())
+        if (mode == "WALK") {
+            val line = points.ifEmpty { listOf(from.position, to.position) }
+            return WalkLeg(from, to, line, start, end, leg.number("distance") ?: 0.0)
+        }
+        val stops = leg.array("intermediateStops").map { stop(it.jsonObject) }
+        return RideLeg(
+            from = from,
+            to = to,
+            points = points.ifEmpty { listOf(from.position) + stops.map { it.position } + to.position },
+            start = start,
+            end = end,
+            kind = kindOf(mode),
+            line = leg.text("routeShortName")?.ifEmpty { null } ?: leg.text("displayName").orEmpty(),
+            headsign = leg.text("headsign").orEmpty(),
+            agency = leg.text("agencyName").orEmpty(),
+            colour = leg.text("routeColor")?.let(::colour),
+            textColour = leg.text("routeTextColor")?.let(::colour),
+            stops = stops,
+            realTime = leg["realTime"]?.jsonPrimitive?.booleanOrNull ?: false,
+        )
+    }
+
+    private fun stop(place: JsonObject): Stop {
+        val name = place.text("name").orEmpty()
+        return Stop(
+            name = if (name == "START" || name == "END") "" else shortName(name),
+            position = LatLon(place.number("lat") ?: 0.0, place.number("lon") ?: 0.0),
+            arrival = place.time("arrival"),
+            departure = place.time("departure"),
+            platform = place.text("track")?.ifEmpty { null },
+            level = place.number("level"),
+        )
+    }
+
+    /** "Vijzelgracht" for "Amsterdam, Vijzelgracht": the Dutch feed puts the town first. */
+    fun shortName(name: String): String {
+        val comma = name.indexOf(", ")
+        return if (comma in 1 until name.length - 2) name.substring(comma + 2) else name
+    }
+
+    /** "00adef" as opaque ARGB; null for anything else. */
+    private fun colour(hex: String): Int? =
+        hex.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+
+    private fun JsonObject.array(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
+
+    private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.number(key: String): Double? = this[key]?.jsonPrimitive?.doubleOrNull
+
+    private fun JsonObject.time(key: String): Instant? = text(key)?.let {
+        try {
+            Instant.parse(it)
+        } catch (e: DateTimeParseException) {
+            null
+        }
+    }
+}

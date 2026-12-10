@@ -19,4 +19,10 @@ class StreetsException(message: String, cause: Throwable? = null) : Exception(me
 /** Downloads the streets near a route. */
 fun interface StreetSource {
     suspend fun fetch(line: List<LatLon>, radiusMetres: Int): StreetData
+
+    /** The streets near several lines: the walking parts of a public transport trip. */
+    suspend fun fetchAll(lines: List<List<LatLon>>, radiusMetres: Int): StreetData {
+        val each = lines.map { fetch(it, radiusMetres) }
+        return StreetData(each.flatMap { it.ways }, each.flatMap { it.names })
+    }
 }

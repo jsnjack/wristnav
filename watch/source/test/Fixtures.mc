@@ -52,6 +52,18 @@ module Fixtures {
             [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.ARRIVE, ""]]);
     }
 
+    //! Public transport: walk north 100 m to a stop, ride on north past
+    //! two stops at 400 and 700 m to the walker's at 1000 m, then walk
+    //! east 100 m. The vehicle leaves at t0 + 300 and the stops follow at
+    //! t0 + 400, 500 and 600 (seconds since 1970).
+    function tripMessage(t0 as Number) as Dictionary {
+        var message = routeMessage(1, [[0, 0], [0, 100], [0, 400], [0, 700], [0, 1000], [100, 1000]],
+            [[1, TurnCode.BOARD, "52 to Noord"], [4, TurnCode.ALIGHT, "Noorderpark"], [5, TurnCode.ARRIVE, ""]]);
+        message["legs"] = [[1, 4, "52", "Noord", 0x00ADEF, "2", t0 + 300, t0 + 600,
+            [[2, "Rokin", t0 + 400], [3, "Centraal", t0 + 500], [4, "Noorderpark", t0 + 600]]]];
+        return message;
+    }
+
     //! One street record: [kind][count][count x (x, y)].
     function street(kind as Number, list as Array<Array<Number>>) as ByteArray {
         var bytes = [kind, list.size()]b;

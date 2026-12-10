@@ -1,0 +1,138 @@
+package io.github.jsnjack.wristnav
+
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.net.HttpResponse
+import io.github.jsnjack.wristnav.route.RouteException
+import io.github.jsnjack.wristnav.transit.RideLeg
+import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.transit.TransitPreference
+import io.github.jsnjack.wristnav.transit.Transitous
+import io.github.jsnjack.wristnav.transit.TransitousPlanner
+import io.github.jsnjack.wristnav.transit.TripPage
+import io.github.jsnjack.wristnav.transit.WalkLeg
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.time.Instant
+
+/**
+ * Transitous, the public transport planner. The transitous-*.json fixtures
+ * are its real answers of 2026-12-10 for trips on 2026-12-11 at 10:00 in
+ * Amsterdam, trimmed to the fields the app reads: from the Rijksmuseum to
+ * Noorderpark (metro 52, or tram 1 and metro 52, some with bus 36), and from
+ * Dam to Centraal, short enough to walk.
+ */
+class TransitousTest {
+    private fun resource(name: String) = javaClass.getResource("/routes/$name")!!.readText()
+
+    private val rijksmuseum = LatLon(52.3600, 4.8852)
+    private val noorderpark = LatLon(52.3893, 4.9255)
+
+    @Test
+    fun aMetroTripHasItsLineStopsPlatformAndColour() {
+        val trip = Transitous.parse(resource("transitous-rijks-noorderpark.json")).trips.first()
+        assertEquals(Instant.parse("2026-12-11T09:02:00Z"), trip.start)
+        assertEquals(Instant.parse("2026-12-11T09:27:00Z"), trip.end)
+        assertEquals(0, trip.transfers)
+        assertEquals(listOf(WalkLeg::class, RideLeg::class, WalkLeg::class), trip.legs.map { it::class })
+        val metro = trip.rides.single()
+        assertEquals(TransitKind.METRO, metro.kind)
+        assertEquals("52", metro.line)
+        assertEquals("Noord", metro.headsign)
+        assertEquals("GVB", metro.agency)
+        assertEquals(0xFF00ADEF.toInt(), metro.colour)
+        assertEquals("Vijzelgracht", metro.from.name)
+        assertEquals("2", metro.from.platform)
+        assertEquals(-2.0, metro.from.level!!, 0.0)
+        assertEquals(listOf("Rokin", "Centraal Station"), metro.stops.map { it.name })
+        assertEquals(Instant.parse("2026-12-11T09:14:00Z"), metro.stops[1].arrival)
+        assertEquals("Noorderpark", metro.to.name)
+        assertEquals(3, metro.stopCount)
+        assertFalse(metro.realTime)
+        assertTrue(metro.points.size > 10)
+        // The walk to the station starts at the walker's own position, which has no name.
+        val walk = trip.legs.first() as WalkLeg
+        assertEquals("", walk.from.name)
+        assertEquals(637.0, walk.metres, 0.0)
+        assertEquals(637.0 + 739.0, trip.walkMetres, 0.0)
+        assertEquals(walk.points.first(), trip.points.first())
+        assertEquals(trip.legs.last().points.last(), trip.points.last())
+    }
+
+    @Test
+    fun aWalkComesFirstWhenThePlannerOffersOne() {
+        val page = Transitous.parse(resource("transitous-dam-centraal.json"))
+        assertTrue(page.trips.first().walkOnly)
+        assertEquals(905.0, page.trips.first().walkMetres, 0.0)
+        assertEquals(listOf("52", "17", "14"), page.trips.drop(1).map { it.rides.single().line })
+        assertTrue(page.earlier!!.startsWith("EARLIER|"))
+        assertTrue(page.later!!.startsWith("LATER|"))
+    }
+
+    @Test
+    fun theOptionsBecomeTheRequest() {
+        val now = Transitous.url(rijksmuseum, noorderpark, TransitOptions())
+        assertTrue(now, now.startsWith("https://api.transitous.org/api/v6/plan?fromPlace=52.3600,4.8852&toPlace=52.3893,4.9255&"))
+        // Rounded to about 10 m: the planner's logs never hold the exact position.
+        assertTrue(Transitous.url(LatLon(52.360049, 4.885249), noorderpark, TransitOptions()).contains("fromPlace=52.3600,4.8852&"))
+        assertFalse(now, now.contains("time=") || now.contains("transitModes") || now.contains("arriveBy"))
+        val chosen = Transitous.url(
+            rijksmuseum,
+            noorderpark,
+            TransitOptions(
+                time = Instant.parse("2026-12-11T17:30:00Z"),
+                arriveBy = true,
+                kinds = setOf(TransitKind.METRO, TransitKind.TRAM),
+                preference = TransitPreference.LESS_WALKING,
+                wheelchair = true,
+            ),
+            cursor = "LATER|1796980020",
+        )
+        assertTrue(chosen, chosen.contains("&time=2026-12-11T17:30:00Z&arriveBy=true"))
+        assertTrue(chosen, chosen.contains("&transitModes=SUBWAY,TRAM"))
+        assertTrue(chosen, chosen.contains("&pedestrianProfile=WHEELCHAIR"))
+        assertTrue(chosen, chosen.contains("&maxPreTransitTime=600&maxPostTransitTime=600"))
+        assertTrue(chosen, chosen.endsWith("&pageCursor=LATER%7C1796980020"))
+    }
+
+    @Test
+    fun thePreferenceOrdersTheTripsButTheWalkStaysFirst() {
+        val page = Transitous.parse(resource("transitous-rijks-noorderpark.json"))
+        val fewer = Transitous.sorted(page, TransitOptions(preference = TransitPreference.FEWER_TRANSFERS)).trips
+        assertEquals(listOf(0, 1, 1, 2), fewer.map { it.transfers })
+        val lessWalking = Transitous.sorted(page, TransitOptions(preference = TransitPreference.LESS_WALKING)).trips
+        assertEquals(lessWalking.map { it.walkSeconds }.sorted(), lessWalking.map { it.walkSeconds })
+        val withWalk = TripPage(Transitous.parse(resource("transitous-dam-centraal.json")).trips)
+        assertTrue(Transitous.sorted(withWalk, TransitOptions(preference = TransitPreference.FEWER_TRANSFERS)).trips.first().walkOnly)
+    }
+
+    @Test
+    fun stopNamesLoseTheirTown() {
+        assertEquals("Centraal Station", Transitous.shortName("Amsterdam, Centraal Station"))
+        assertEquals("Utrecht Centraal", Transitous.shortName("Utrecht Centraal"))
+        assertNull(Transitous.parse("""{"itineraries":[]}""").earlier)
+    }
+
+    @Test
+    fun failuresBecomeRouteProblems() = runBlocking {
+        suspend fun reason(http: FakeHttp) = try {
+            TransitousPlanner(http).plan(rijksmuseum, noorderpark, TransitOptions())
+            null
+        } catch (e: RouteException) {
+            e.reason
+        }
+        assertEquals(RouteException.Reason.NO_ROUTE, reason(FakeHttp(HttpResponse(200, """{"itineraries":[],"direct":[]}"""))))
+        assertEquals(RouteException.Reason.LIMIT_REACHED, reason(FakeHttp(HttpResponse(429, ""))))
+        assertEquals(RouteException.Reason.SERVICE_DOWN, reason(FakeHttp(HttpResponse(503, ""))))
+        assertEquals(RouteException.Reason.NO_ROUTE, reason(FakeHttp(HttpResponse(400, "missing parameter: fromPlace"))))
+        assertEquals(RouteException.Reason.NETWORK, reason(FakeHttp().apply { failWith = IOException("offline") }))
+        assertThrows(RouteException::class.java) { Transitous.parse("not json") }
+        Unit
+    }
+}

@@ -5,7 +5,9 @@
 Wristnav is built for two uses: walking in town or out in nature, and riding
 a city bike in town at about 25 km/h. The mode is chosen on the phone for each
 route (Walk or Cycle) and reaches the watch in `cfg`. The words "walker" and
-"walk" below cover a rider and a ride too.
+"walk" below cover a rider and a ride too. A third mode, Public transport,
+is a walk with rides on buses, trams, metros, trains or ferries in between
+(see "Public transport" below); the watch guides its walking parts as a walk.
 
 The watch guides. It matches GPS fixes to the route, gives the turn alerts,
 decides when the walker is off route, records the walk and draws the map. The
@@ -146,6 +148,43 @@ and the destination, and when the walk is recorded, its distance and time
 with "START: save or discard", which shows the pause menu. BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
 
+## Public transport
+
+A public transport trip reaches the watch as one route: the walks and the
+vehicles' lines end to end, a turn 9 "board" where each ride starts ("52 to
+Noord"), a turn 10 "get off" at the walker's stop, and in `legs` each
+ride's line, colour, platform, timetable and stops ([protocol.md](protocol.md)).
+The walking parts are guided as any walk. The ride has a phase of its own
+(`Guidance.updateRide`, `RidePhase`), which the watch updates after each
+fix and once a second:
+
+| Phase | From | The watch |
+|-------|------|-----------|
+| WAITING | 40 m before the stop; 300 m when GPS is lost on the way, as on the stairs to a metro | the ride page: the line in its colour and direction, "DEPARTS 9:11", "in 3 min · platform 2", "3 stops to Noorderpark" |
+| ABOARD | the vehicle is 50 m past the stop; without a fix on the line, the departure time | "STOPS LEFT 3", the stop to get off at and its time; the recording pauses |
+| NEXT_OFF | the vehicle left the stop before the walker's (50 m past it, or 20 s after its time) | two buzzes and the light; "Next stop" on green |
+| GET_OFF | 100 m before the walker's stop, or 20 s before its time | three buzzes and the light; "Get off now", "then follow the map" |
+
+The ride ends when the walker is 40 m along the walk after the stop, or
+without GPS 90 s after the arrival time; the map returns and the
+recording goes on, so the walk in Garmin Connect has no stretch at 30 km/h.
+A position on the route always decides; only without one (no fix for
+10 s, as underground, or a fix more than the off-route distance from the
+line the planner drew) the timetable does, and the page says "by
+timetable". A metro that runs late therefore gets the alerts early by as
+much. A fix on the route 80 m or more before the stop undoes the ride, for
+a walker whose GPS dropped out in the street while the timetable ran on.
+
+From the stop until the walker gets off, the watch never calls the walker
+off route or past a turn, and asks for no reroute: a vehicle often runs
+beside the line the planner drew. The phone answers a reroute on a walking
+part with a new trip from the walker, leaving now, the one that arrives
+first, which also covers a missed vehicle. The time left (top line and
+data page) runs by the timetable to the end of the last ride and then at
+the walker's speed; the arc on the data page shows the part of the route
+behind the walker, since the recording leaves out the rides. The walked
+path leaves out the rides too.
+
 ## GPS
 
 Until the first fix a ring turns round the screen's edge, a quarter of it
@@ -246,8 +285,9 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
 | Phase | Entered by | Leaves to |
 |-------|-----------|-----------|
 | IDLE | start, Stop, Done, a failed plan | PLANNING |
-| PLANNING | a chosen or shared place | PREVIEW, or IDLE with a problem |
-| PREVIEW | a route found; streets start downloading | NAVIGATING (Send to watch) or IDLE (Cancel) |
+| PLANNING | a chosen or shared place | PREVIEW, TRIPS, or IDLE with a problem |
+| TRIPS | public transport trips found (`planTrips`) | PREVIEW (a trip chosen), IDLE (Cancel) |
+| PREVIEW | a route found or a trip chosen; streets start downloading | NAVIGATING (Send to watch), TRIPS (All trips) or IDLE (Cancel) |
 | NAVIGATING | Send to watch: route, streets when ready, open the watch app | ARRIVED, IDLE |
 | ARRIVED | `arrived` from the watch | IDLE (Done) |
 
@@ -288,8 +328,10 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you going?", the Walk/Cycle switch, the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
-| PLANNING | the place, the switch and "Finding a route…" with a spinner |
+| IDLE | "Where are you going?", the Walk/Cycle/Public transport switch, the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
+| PLANNING | the place, the switch and "Finding a route…" (or "Finding trips…") with a spinner |
+| TRIPS | the place; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves; **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
+| PREVIEW of a trip | **All trips**, the trip, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), the streets, the watch's status, **Send to watch** |
 | PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; which server planned the route ("Route from BRouter"); whether the streets are ready, and when some were left out to fit the watch; the watch's status; **Send to watch** |
 | NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), the streets, what reached the watch ("On the watch: route ✓ · streets 7/11", `NavState.delivery`), a failed reroute, the watch's status, **Reroute now** and **Stop** |
 | ARRIVED | "You have arrived" and **Done** |
@@ -316,10 +358,15 @@ a walk in progress on the watch too (`NavigationSession.plan` sends `stop`):
 the phone answers hello and reroute requests only while NAVIGATING, so a
 watch left guiding on its own would get no reroutes.
 
-The Walk/Cycle switch is kept in Settings and used for every new route. A
-change while a route is planning or on preview, or after a plan failed,
-plans the same place again for the new mode (`Navigator.setMode`); a walk on
-the watch keeps its mode, and its reroutes use it too.
+The Walk/Cycle/Public transport switch is kept in Settings and used for
+every new route. A change while a route is planning, on preview or the trips
+are listed, or after a plan failed, plans the same place again for the new
+mode (`Navigator.setMode`); a walk on the watch keeps its mode, and its
+reroutes use it too. The public transport options are kept in Settings
+too, except the time, which goes back to "Leave now" when the app starts;
+a change plans the trips again (`Navigator.setTransitOptions`). On a trip
+the map draws each ride in its line's colour over the route. A GPX track
+is walked, also when Public transport is chosen.
 
 `make phone-screenshots` renders every state into `bin/phone-shots` with
 Robolectric and Roborazzi (`screenshots/ScreenshotTest.kt`). MapLibre's

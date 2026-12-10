@@ -8,8 +8,9 @@
 ## Overview
 
 Wristnav is walking and cycling navigation for a Garmin Forerunner 255, built
-for walks in town and in nature and for city-bike rides in town at about
-25 km/h (`TravelMode`, sent to the watch as `cfg[4]`). The Android app
+for walks in town and in nature, for city-bike rides in town at about
+25 km/h (`TravelMode`, sent to the watch as `cfg[4]`), and for walks with
+public transport between (`TravelMode.TRANSIT`, planned by Transitous). The Android app
 plans a route (BRouter, Valhalla and OSRM in the order set in
 Settings, each the fallback of the one before), takes the
 streets around it from OpenFreeMap's vector tiles, and sends both
@@ -17,7 +18,7 @@ to the Connect IQ watch app. The watch draws a heading-up street view with the
 route, buzzes before each turn, notices when the walker leaves the route, and
 asks the phone for a new route. The usual start is two taps: Share on a place
 in Google Maps, then Send to watch. Every service is free and keyless
-(BRouter, FOSSGIS Valhalla and OSRM, Photon, Nominatim, OpenFreeMap): never add one
+(BRouter, FOSSGIS Valhalla and OSRM, Transitous, Photon, Nominatim, OpenFreeMap): never add one
 that needs an account or an API key.
 
 The watch guides on its own: it matches GPS fixes to the route, times the
@@ -36,7 +37,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
   source/
     WristnavApp.mc         entry; skips start-up under unit tests
     NavController.mc       owns all state: GPS, phone messages, guidance, reroute requests, storage
-    Guidance.mc            route matching, turn alerts, off-route and arrival (pure logic)
+    Guidance.mc            route matching, turn alerts, off-route and arrival, rides on public transport (pure logic)
     Route.mc Streets.mc    decode the phone's messages; Codec.mc base64 and int16, Geo.mc the grid
     Track.mc               the walked path, thinned to 400 points
     MapView.mc Draw.mc     the map page, data page and waiting page; arrows, flag, icons
@@ -50,6 +51,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order), Turns (which turns buzz)
+    transit/               Transitous (public transport trips and options), TripRoute (a trip as one route with rides)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)

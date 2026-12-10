@@ -96,7 +96,7 @@ object TrackRoute {
         val cum = cumulative(points)
         val boxes = ways.map(::Box)
         return turns.filter { turn ->
-            if (turn.code == TurnCode.ARRIVE) return@filter true
+            if (turn.code == TurnCode.ARRIVE || turn.code.isTransit) return@filter true
             val v = points[turn.index]
             val arms = arms(v, ways, boxes)
             if (arms.size >= 3) return@filter true

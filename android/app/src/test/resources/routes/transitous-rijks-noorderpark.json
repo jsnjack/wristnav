@@ -1,0 +1,861 @@
+{
+ "itineraries": [
+  {
+   "duration": 1500,
+   "startTime": "2026-12-11T09:02:00Z",
+   "endTime": "2026-12-11T09:27:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.36,
+      "lon": 4.8852,
+      "departure": "2026-12-11T09:02:00Z",
+      "scheduledDeparture": "2026-12-11T09:02:00Z"
+     },
+     "to": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "arrival": "2026-12-11T09:11:00Z",
+      "scheduledArrival": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "2",
+      "track": "2"
+     },
+     "duration": 540,
+     "startTime": "2026-12-11T09:02:00Z",
+     "endTime": "2026-12-11T09:11:00Z",
+     "scheduledStartTime": "2026-12-11T09:02:00Z",
+     "scheduledEndTime": "2026-12-11T09:11:00Z",
+     "realTime": false,
+     "distance": 637.0,
+     "legGeometry": {
+      "points": "ytxzbBkhdiHcQgW??eAw@??_LgI??m@aA??wAwB??aBcC??s@gA??}@uA??rAqD??b@aA??b@cA??d@gA??h@kA??}@{@??eLiP??gGgN??qAiA??qAiA??US??US??k@g@??w@s@??cA}@??`d@ykA??r@oB??bAaC??tf@opAjCmJf@_Dx@sIz@{]PyE??k@SuI_C??LuClA\\??fEnA??~Bp@??HcDHwC??DkB??cD_@??wQeB??GxA??E`A??uKyBWG",
+      "precision": 6,
+      "length": 85
+     }
+    },
+    {
+     "mode": "SUBWAY",
+     "from": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "departure": "2026-12-11T09:11:00Z",
+      "scheduledDeparture": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "duration": 300,
+     "startTime": "2026-12-11T09:11:00Z",
+     "endTime": "2026-12-11T09:16:00Z",
+     "scheduledStartTime": "2026-12-11T09:11:00Z",
+     "scheduledEndTime": "2026-12-11T09:16:00Z",
+     "realTime": false,
+     "headsign": "Noord",
+     "routeColor": "00adef",
+     "routeTextColor": "ffffff",
+     "agencyName": "GVB",
+     "routeShortName": "52",
+     "displayName": "52",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, Rokin",
+       "lat": 52.36974,
+       "lon": 4.892612,
+       "arrival": "2026-12-11T09:12:00Z",
+       "departure": "2026-12-11T09:13:00Z",
+       "scheduledArrival": "2026-12-11T09:12:00Z",
+       "scheduledDeparture": "2026-12-11T09:13:00Z",
+       "scheduledTrack": "2",
+       "track": "2",
+       "cancelled": false
+      },
+      {
+       "name": "Amsterdam, Centraal Station",
+       "lat": 52.37821,
+       "lon": 4.899949,
+       "arrival": "2026-12-11T09:14:00Z",
+       "departure": "2026-12-11T09:15:00Z",
+       "scheduledArrival": "2026-12-11T09:14:00Z",
+       "scheduledDeparture": "2026-12-11T09:15:00Z",
+       "cancelled": false
+      }
+     ],
+     "legGeometry": {
+      "points": "{eyzbBquoiHNwA_Dw@s@oDoFw@kFuA_NiDqGuAsQcFaHqB{GqBeNgEM?oJkDqRaGkUyHcLmC_IqBqb@mK}TaGkUaFgIqBs[uI{o@_Oij@gLoKsAwBy@wNoBwDY{A[{A?sMu@wA@{K~@oDz@wDz@iBz@uIrDgJnF_NdJkP~KwJpEkCz@gJzAoK~@kKYwIu@oA[yIsAia@yGsQoBc[gCoPW_RU_D@cC@_MWiLu@mFw@cFw@cGsB_IiEoFoCaFiE{EkEuEkEgIyJsp@w}@yAqCuc@km@cQwUiNaS_IoN}IiPeFuLeEuLcGmOcCeGsEuLeE{JoHoNsGwKqEcHsCmDwDkEgI_IiGaHeJ{IoJ}ImDiEqBwA_DmDqCsBaHaHoCqCcVwTkCqCeI_IiFgFsH_IcQgPcMoMsEiFwIuKkKqMoJsLgJuLcN}SaHwKgEcHwMwU}OkZsE{J{E{J{EyJoGoNuI_T_Yyu@cQke@}JqXeEuLyQif@eEuLiN}^{Qeg@wW}t@iRie@iSch@g^g{@oLi[}JyUoXgq@yFoNu@wAu@sBs@uBwD}IkKsWoO{_@cHkP_DaIkEwKcJ}TaYas@uUqm@sI}TcHmOsGoNoGsM_@y@qGuLW[]{@{AqCu@uAu@wAs@wAkAsBK]mBqCyAqCoAuA?]V]",
+      "precision": 6,
+      "length": 164
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "departure": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledDeparture": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3893,
+      "lon": 4.9255,
+      "arrival": "2026-12-11T09:27:00Z",
+      "scheduledArrival": "2026-12-11T09:27:00Z"
+     },
+     "duration": 660,
+     "startTime": "2026-12-11T09:16:00Z",
+     "endTime": "2026-12-11T09:27:00Z",
+     "scheduledStartTime": "2026-12-11T09:16:00Z",
+     "scheduledEndTime": "2026-12-11T09:27:00Z",
+     "realTime": false,
+     "distance": 739.0,
+     "legGeometry": {
+      "points": "gyq|bBargkHeFhRhAv@??p@j@??bAv@??dB~A??bAbAVaAr@f@??vGkV??bBmGh@sBV}@Vu@Rs@??j@h@VV??d@h@xBrCrFjKb@b@b@Hj@C`@MZU??jAiC??tAaC??aIkU??kEkM??gKcZ??}FaQ??kAsG??tBoGrLwb@??pPwl@??pEsO??nAcFrNch@??`Ko^Jg@De@??Ac@Ga@MYwJqJoNuK??p@iD??d@kD??NqA??LsA??j@mF??\\_I??eQmHeMcDeUeDgC[wAW??YgAImC",
+      "precision": 6,
+      "length": 88
+     }
+    }
+   ]
+  },
+  {
+   "duration": 1200,
+   "startTime": "2026-12-11T09:02:00Z",
+   "endTime": "2026-12-11T09:22:00Z",
+   "transfers": 1,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.36,
+      "lon": 4.8852,
+      "departure": "2026-12-11T09:02:00Z",
+      "scheduledDeparture": "2026-12-11T09:02:00Z"
+     },
+     "to": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "arrival": "2026-12-11T09:11:00Z",
+      "scheduledArrival": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "2",
+      "track": "2"
+     },
+     "duration": 540,
+     "startTime": "2026-12-11T09:02:00Z",
+     "endTime": "2026-12-11T09:11:00Z",
+     "scheduledStartTime": "2026-12-11T09:02:00Z",
+     "scheduledEndTime": "2026-12-11T09:11:00Z",
+     "realTime": false,
+     "distance": 637.0,
+     "legGeometry": {
+      "points": "ytxzbBkhdiHcQgW??eAw@??_LgI??m@aA??wAwB??aBcC??s@gA??}@uA??rAqD??b@aA??b@cA??d@gA??h@kA??}@{@??eLiP??gGgN??qAiA??qAiA??US??US??k@g@??w@s@??cA}@??`d@ykA??r@oB??bAaC??tf@opAjCmJf@_Dx@sIz@{]PyE??k@SuI_C??LuClA\\??fEnA??~Bp@??HcDHwC??DkB??cD_@??wQeB??GxA??E`A??uKyBWG",
+      "precision": 6,
+      "length": 85
+     }
+    },
+    {
+     "mode": "SUBWAY",
+     "from": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "departure": "2026-12-11T09:11:00Z",
+      "scheduledDeparture": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "duration": 300,
+     "startTime": "2026-12-11T09:11:00Z",
+     "endTime": "2026-12-11T09:16:00Z",
+     "scheduledStartTime": "2026-12-11T09:11:00Z",
+     "scheduledEndTime": "2026-12-11T09:16:00Z",
+     "realTime": false,
+     "headsign": "Noord",
+     "routeColor": "00adef",
+     "routeTextColor": "ffffff",
+     "agencyName": "GVB",
+     "routeShortName": "52",
+     "displayName": "52",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, Rokin",
+       "lat": 52.36974,
+       "lon": 4.892612,
+       "arrival": "2026-12-11T09:12:00Z",
+       "departure": "2026-12-11T09:13:00Z",
+       "scheduledArrival": "2026-12-11T09:12:00Z",
+       "scheduledDeparture": "2026-12-11T09:13:00Z",
+       "scheduledTrack": "2",
+       "track": "2",
+       "cancelled": false
+      },
+      {
+       "name": "Amsterdam, Centraal Station",
+       "lat": 52.37821,
+       "lon": 4.899949,
+       "arrival": "2026-12-11T09:14:00Z",
+       "departure": "2026-12-11T09:15:00Z",
+       "scheduledArrival": "2026-12-11T09:14:00Z",
+       "scheduledDeparture": "2026-12-11T09:15:00Z",
+       "cancelled": false
+      }
+     ],
+     "legGeometry": {
+      "points": "{eyzbBquoiHNwA_Dw@s@oDoFw@kFuA_NiDqGuAsQcFaHqB{GqBeNgEM?oJkDqRaGkUyHcLmC_IqBqb@mK}TaGkUaFgIqBs[uI{o@_Oij@gLoKsAwBy@wNoBwDY{A[{A?sMu@wA@{K~@oDz@wDz@iBz@uIrDgJnF_NdJkP~KwJpEkCz@gJzAoK~@kKYwIu@oA[yIsAia@yGsQoBc[gCoPW_RU_D@cC@_MWiLu@mFw@cFw@cGsB_IiEoFoCaFiE{EkEuEkEgIyJsp@w}@yAqCuc@km@cQwUiNaS_IoN}IiPeFuLeEuLcGmOcCeGsEuLeE{JoHoNsGwKqEcHsCmDwDkEgI_IiGaHeJ{IoJ}ImDiEqBwA_DmDqCsBaHaHoCqCcVwTkCqCeI_IiFgFsH_IcQgPcMoMsEiFwIuKkKqMoJsLgJuLcN}SaHwKgEcHwMwU}OkZsE{J{E{J{EyJoGoNuI_T_Yyu@cQke@}JqXeEuLyQif@eEuLiN}^{Qeg@wW}t@iRie@iSch@g^g{@oLi[}JyUoXgq@yFoNu@wAu@sBs@uBwD}IkKsWoO{_@cHkP_DaIkEwKcJ}TaYas@uUqm@sI}TcHmOsGoNoGsM_@y@qGuLW[]{@{AqCu@uAu@wAs@wAkAsBK]mBqCyAqCoAuA?]V]",
+      "precision": 6,
+      "length": 164
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "departure": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledDeparture": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.38907999999999,
+      "lon": 4.919631000000001,
+      "arrival": "2026-12-11T09:18:00Z",
+      "scheduledArrival": "2026-12-11T09:18:00Z"
+     },
+     "duration": 120,
+     "startTime": "2026-12-11T09:16:00Z",
+     "endTime": "2026-12-11T09:18:00Z",
+     "scheduledStartTime": "2026-12-11T09:16:00Z",
+     "scheduledEndTime": "2026-12-11T09:18:00Z",
+     "realTime": false,
+     "distance": 79.0,
+     "legGeometry": {
+      "points": "gyq|bBargkHeFhRhAv@??p@j@??bAv@??dB~A??tAaF??pF{R??T}@",
+      "precision": 6,
+      "length": 15
+     }
+    },
+    {
+     "mode": "BUS",
+     "from": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.38907999999999,
+      "lon": 4.919631000000001,
+      "departure": "2026-12-11T09:19:00Z",
+      "scheduledDeparture": "2026-12-11T09:19:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Merelstraat",
+      "lat": 52.389956999999995,
+      "lon": 4.925057,
+      "arrival": "2026-12-11T09:20:00Z",
+      "scheduledArrival": "2026-12-11T09:20:00Z",
+      "cancelled": false
+     },
+     "duration": 60,
+     "startTime": "2026-12-11T09:19:00Z",
+     "endTime": "2026-12-11T09:20:00Z",
+     "scheduledStartTime": "2026-12-11T09:19:00Z",
+     "scheduledEndTime": "2026-12-11T09:20:00Z",
+     "realTime": false,
+     "headsign": "Olof Palmeplein",
+     "agencyName": "GVB",
+     "routeShortName": "36",
+     "displayName": "36",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, Johan van Hasseltweg",
+       "lat": 52.388138000000005,
+       "lon": 4.924634999999999,
+       "arrival": "2026-12-11T09:20:00Z",
+       "departure": "2026-12-11T09:20:00Z",
+       "scheduledArrival": "2026-12-11T09:20:00Z",
+       "scheduledDeparture": "2026-12-11T09:20:00Z",
+       "cancelled": false
+      }
+     ],
+     "legGeometry": {
+      "points": "olq|bB}sgkHg@qC^uB~CiRsAmE^y@~BqDxBqDxBkFjBgH`CeHlDsOpC}JdUex@~Mue@vQqs@lBoDp@A|A?t@{@d@]bAwAXsC?sBYuBa@uBgAy@kAy@sA@kA\\s@vAg@\\gEkEiGaHuEkEwHaHcFkE{FmDmFkDeJmDgIoCgGqBsHw@wIYeJWwI|@eJ|@_Dz@UqC",
+      "precision": 6,
+      "length": 49
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Merelstraat",
+      "lat": 52.389956999999995,
+      "lon": 4.925057,
+      "arrival": "2026-12-11T09:20:00Z",
+      "departure": "2026-12-11T09:20:00Z",
+      "scheduledArrival": "2026-12-11T09:20:00Z",
+      "scheduledDeparture": "2026-12-11T09:20:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3893,
+      "lon": 4.9255,
+      "arrival": "2026-12-11T09:22:00Z",
+      "scheduledArrival": "2026-12-11T09:22:00Z"
+     },
+     "duration": 120,
+     "startTime": "2026-12-11T09:20:00Z",
+     "endTime": "2026-12-11T09:22:00Z",
+     "scheduledStartTime": "2026-12-11T09:20:00Z",
+     "scheduledEndTime": "2026-12-11T09:22:00Z",
+     "realTime": false,
+     "distance": 92.0,
+     "legGeometry": {
+      "points": "ofs|bBoorkHo@cM??lF_AzFeAnLe@rGI??zCD??B`@",
+      "precision": 6,
+      "length": 11
+     }
+    }
+   ]
+  },
+  {
+   "duration": 1440,
+   "startTime": "2026-12-11T09:03:00Z",
+   "endTime": "2026-12-11T09:27:00Z",
+   "transfers": 1,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.36,
+      "lon": 4.8852,
+      "departure": "2026-12-11T09:03:00Z",
+      "scheduledDeparture": "2026-12-11T09:03:00Z"
+     },
+     "to": {
+      "name": "Amsterdam, Rijksmuseum",
+      "lat": 52.361262999999994,
+      "lon": 4.886438,
+      "arrival": "2026-12-11T09:06:00Z",
+      "scheduledArrival": "2026-12-11T09:06:00Z"
+     },
+     "duration": 180,
+     "startTime": "2026-12-11T09:03:00Z",
+     "endTime": "2026-12-11T09:06:00Z",
+     "scheduledStartTime": "2026-12-11T09:03:00Z",
+     "scheduledEndTime": "2026-12-11T09:06:00Z",
+     "realTime": false,
+     "distance": 182.0,
+     "legGeometry": {
+      "points": "ytxzbBkhdiHcQgW??eAw@??_LgI??m@aA??wAwB??aBcC??s@gA??}@uA??rAqD??g@kA??{KqP??mCcD}C}A??w@VeAz@??_Ao@??aAy@??kA|Bc@hA??X^iKtXgI~S[e@|HcTfK}X????",
+      "precision": 6,
+      "length": 44
+     }
+    },
+    {
+     "mode": "TRAM",
+     "from": {
+      "name": "Amsterdam, Rijksmuseum",
+      "lat": 52.361262999999994,
+      "lon": 4.886438,
+      "departure": "2026-12-11T09:06:00Z",
+      "scheduledDeparture": "2026-12-11T09:06:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.35946299999999,
+      "lon": 4.892271,
+      "arrival": "2026-12-11T09:07:00Z",
+      "scheduledArrival": "2026-12-11T09:07:00Z",
+      "cancelled": false
+     },
+     "duration": 60,
+     "startTime": "2026-12-11T09:06:00Z",
+     "endTime": "2026-12-11T09:07:00Z",
+     "scheduledStartTime": "2026-12-11T09:06:00Z",
+     "scheduledEndTime": "2026-12-11T09:07:00Z",
+     "realTime": false,
+     "headsign": "Azartplein",
+     "agencyName": "GVB",
+     "routeShortName": "1",
+     "displayName": "1",
+     "cancelled": false,
+     "intermediateStops": [],
+     "legGeometry": {
+      "points": "}a{zbBkyfiHM[`AsC`DgHd@wAt@uB~HiS~CcIvQoh@v@uBL]d@wAV]rAqDt@qCdE}KbAsCnCeHdPab@jAuB`@{@p@sCV[fCeIxAcIdAiFlB}K?[b@sCt@eHLuBNuBNy@?y@?{@V]?wALy@?y@?wALyA?[?{@VqCKoDRuMRwA?wA?]?wA?y@?{@Ry@?sC?[?_JJ{@?y@Zwc@|A?",
+      "precision": 6,
+      "length": 60
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.35946299999999,
+      "lon": 4.892271,
+      "arrival": "2026-12-11T09:07:00Z",
+      "departure": "2026-12-11T09:07:00Z",
+      "scheduledArrival": "2026-12-11T09:07:00Z",
+      "scheduledDeparture": "2026-12-11T09:07:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "arrival": "2026-12-11T09:09:00Z",
+      "scheduledArrival": "2026-12-11T09:09:00Z",
+      "scheduledTrack": "2",
+      "track": "2"
+     },
+     "duration": 120,
+     "startTime": "2026-12-11T09:07:00Z",
+     "endTime": "2026-12-11T09:09:00Z",
+     "scheduledStartTime": "2026-12-11T09:07:00Z",
+     "scheduledEndTime": "2026-12-11T09:09:00Z",
+     "realTime": false,
+     "distance": 190.0,
+     "legGeometry": {
+      "points": "}qwzbB}eriHAhBE|FIvFK|E??`BJ??KfE??qBM??[E??WC??m@G??y@O??IjD??UpI??]zL??cClL??Op@UfAQrG??cD_@??wQeB??GxA??E`A??uKyBWG",
+      "precision": 6,
+      "length": 42
+     }
+    },
+    {
+     "mode": "SUBWAY",
+     "from": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "departure": "2026-12-11T09:11:00Z",
+      "scheduledDeparture": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "duration": 300,
+     "startTime": "2026-12-11T09:11:00Z",
+     "endTime": "2026-12-11T09:16:00Z",
+     "scheduledStartTime": "2026-12-11T09:11:00Z",
+     "scheduledEndTime": "2026-12-11T09:16:00Z",
+     "realTime": false,
+     "headsign": "Noord",
+     "routeColor": "00adef",
+     "routeTextColor": "ffffff",
+     "agencyName": "GVB",
+     "routeShortName": "52",
+     "displayName": "52",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, Rokin",
+       "lat": 52.36974,
+       "lon": 4.892612,
+       "arrival": "2026-12-11T09:12:00Z",
+       "departure": "2026-12-11T09:13:00Z",
+       "scheduledArrival": "2026-12-11T09:12:00Z",
+       "scheduledDeparture": "2026-12-11T09:13:00Z",
+       "scheduledTrack": "2",
+       "track": "2",
+       "cancelled": false
+      },
+      {
+       "name": "Amsterdam, Centraal Station",
+       "lat": 52.37821,
+       "lon": 4.899949,
+       "arrival": "2026-12-11T09:14:00Z",
+       "departure": "2026-12-11T09:15:00Z",
+       "scheduledArrival": "2026-12-11T09:14:00Z",
+       "scheduledDeparture": "2026-12-11T09:15:00Z",
+       "cancelled": false
+      }
+     ],
+     "legGeometry": {
+      "points": "{eyzbBquoiHNwA_Dw@s@oDoFw@kFuA_NiDqGuAsQcFaHqB{GqBeNgEM?oJkDqRaGkUyHcLmC_IqBqb@mK}TaGkUaFgIqBs[uI{o@_Oij@gLoKsAwBy@wNoBwDY{A[{A?sMu@wA@{K~@oDz@wDz@iBz@uIrDgJnF_NdJkP~KwJpEkCz@gJzAoK~@kKYwIu@oA[yIsAia@yGsQoBc[gCoPW_RU_D@cC@_MWiLu@mFw@cFw@cGsB_IiEoFoCaFiE{EkEuEkEgIyJsp@w}@yAqCuc@km@cQwUiNaS_IoN}IiPeFuLeEuLcGmOcCeGsEuLeE{JoHoNsGwKqEcHsCmDwDkEgI_IiGaHeJ{IoJ}ImDiEqBwA_DmDqCsBaHaHoCqCcVwTkCqCeI_IiFgFsH_IcQgPcMoMsEiFwIuKkKqMoJsLgJuLcN}SaHwKgEcHwMwU}OkZsE{J{E{J{EyJoGoNuI_T_Yyu@cQke@}JqXeEuLyQif@eEuLiN}^{Qeg@wW}t@iRie@iSch@g^g{@oLi[}JyUoXgq@yFoNu@wAu@sBs@uBwD}IkKsWoO{_@cHkP_DaIkEwKcJ}TaYas@uUqm@sI}TcHmOsGoNoGsM_@y@qGuLW[]{@{AqCu@uAu@wAs@wAkAsBK]mBqCyAqCoAuA?]V]",
+      "precision": 6,
+      "length": 164
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "departure": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledDeparture": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3893,
+      "lon": 4.9255,
+      "arrival": "2026-12-11T09:27:00Z",
+      "scheduledArrival": "2026-12-11T09:27:00Z"
+     },
+     "duration": 660,
+     "startTime": "2026-12-11T09:16:00Z",
+     "endTime": "2026-12-11T09:27:00Z",
+     "scheduledStartTime": "2026-12-11T09:16:00Z",
+     "scheduledEndTime": "2026-12-11T09:27:00Z",
+     "realTime": false,
+     "distance": 739.0,
+     "legGeometry": {
+      "points": "gyq|bBargkHeFhRhAv@??p@j@??bAv@??dB~A??bAbAVaAr@f@??vGkV??bBmGh@sBV}@Vu@Rs@??j@h@VV??d@h@xBrCrFjKb@b@b@Hj@C`@MZU??jAiC??tAaC??aIkU??kEkM??gKcZ??}FaQ??kAsG??tBoGrLwb@??pPwl@??pEsO??nAcFrNch@??`Ko^Jg@De@??Ac@Ga@MYwJqJoNuK??p@iD??d@kD??NqA??LsA??j@mF??\\_I??eQmHeMcDeUeDgC[wAW??YgAImC",
+      "precision": 6,
+      "length": 88
+     }
+    }
+   ]
+  },
+  {
+   "duration": 1140,
+   "startTime": "2026-12-11T09:03:00Z",
+   "endTime": "2026-12-11T09:22:00Z",
+   "transfers": 2,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.36,
+      "lon": 4.8852,
+      "departure": "2026-12-11T09:03:00Z",
+      "scheduledDeparture": "2026-12-11T09:03:00Z"
+     },
+     "to": {
+      "name": "Amsterdam, Rijksmuseum",
+      "lat": 52.361262999999994,
+      "lon": 4.886438,
+      "arrival": "2026-12-11T09:06:00Z",
+      "scheduledArrival": "2026-12-11T09:06:00Z"
+     },
+     "duration": 180,
+     "startTime": "2026-12-11T09:03:00Z",
+     "endTime": "2026-12-11T09:06:00Z",
+     "scheduledStartTime": "2026-12-11T09:03:00Z",
+     "scheduledEndTime": "2026-12-11T09:06:00Z",
+     "realTime": false,
+     "distance": 182.0,
+     "legGeometry": {
+      "points": "ytxzbBkhdiHcQgW??eAw@??_LgI??m@aA??wAwB??aBcC??s@gA??}@uA??rAqD??g@kA??{KqP??mCcD}C}A??w@VeAz@??_Ao@??aAy@??kA|Bc@hA??X^iKtXgI~S[e@|HcTfK}X????",
+      "precision": 6,
+      "length": 44
+     }
+    },
+    {
+     "mode": "TRAM",
+     "from": {
+      "name": "Amsterdam, Rijksmuseum",
+      "lat": 52.361262999999994,
+      "lon": 4.886438,
+      "departure": "2026-12-11T09:06:00Z",
+      "scheduledDeparture": "2026-12-11T09:06:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.35946299999999,
+      "lon": 4.892271,
+      "arrival": "2026-12-11T09:07:00Z",
+      "scheduledArrival": "2026-12-11T09:07:00Z",
+      "cancelled": false
+     },
+     "duration": 60,
+     "startTime": "2026-12-11T09:06:00Z",
+     "endTime": "2026-12-11T09:07:00Z",
+     "scheduledStartTime": "2026-12-11T09:06:00Z",
+     "scheduledEndTime": "2026-12-11T09:07:00Z",
+     "realTime": false,
+     "headsign": "Azartplein",
+     "agencyName": "GVB",
+     "routeShortName": "1",
+     "displayName": "1",
+     "cancelled": false,
+     "intermediateStops": [],
+     "legGeometry": {
+      "points": "}a{zbBkyfiHM[`AsC`DgHd@wAt@uB~HiS~CcIvQoh@v@uBL]d@wAV]rAqDt@qCdE}KbAsCnCeHdPab@jAuB`@{@p@sCV[fCeIxAcIdAiFlB}K?[b@sCt@eHLuBNuBNy@?y@?{@V]?wALy@?y@?wALyA?[?{@VqCKoDRuMRwA?wA?]?wA?y@?{@Ry@?sC?[?_JJ{@?y@Zwc@|A?",
+      "precision": 6,
+      "length": 60
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.35946299999999,
+      "lon": 4.892271,
+      "arrival": "2026-12-11T09:07:00Z",
+      "departure": "2026-12-11T09:07:00Z",
+      "scheduledArrival": "2026-12-11T09:07:00Z",
+      "scheduledDeparture": "2026-12-11T09:07:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "arrival": "2026-12-11T09:09:00Z",
+      "scheduledArrival": "2026-12-11T09:09:00Z",
+      "scheduledTrack": "2",
+      "track": "2"
+     },
+     "duration": 120,
+     "startTime": "2026-12-11T09:07:00Z",
+     "endTime": "2026-12-11T09:09:00Z",
+     "scheduledStartTime": "2026-12-11T09:07:00Z",
+     "scheduledEndTime": "2026-12-11T09:09:00Z",
+     "realTime": false,
+     "distance": 190.0,
+     "legGeometry": {
+      "points": "}qwzbB}eriHAhBE|FIvFK|E??`BJ??KfE??qBM??[E??WC??m@G??y@O??IjD??UpI??]zL??cClL??Op@UfAQrG??cD_@??wQeB??GxA??E`A??uKyBWG",
+      "precision": 6,
+      "length": 42
+     }
+    },
+    {
+     "mode": "SUBWAY",
+     "from": {
+      "name": "Amsterdam, Vijzelgracht",
+      "lat": 52.360302000000004,
+      "lon": 4.890984999999999,
+      "level": -2.0,
+      "departure": "2026-12-11T09:11:00Z",
+      "scheduledDeparture": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "duration": 300,
+     "startTime": "2026-12-11T09:11:00Z",
+     "endTime": "2026-12-11T09:16:00Z",
+     "scheduledStartTime": "2026-12-11T09:11:00Z",
+     "scheduledEndTime": "2026-12-11T09:16:00Z",
+     "realTime": false,
+     "headsign": "Noord",
+     "routeColor": "00adef",
+     "routeTextColor": "ffffff",
+     "agencyName": "GVB",
+     "routeShortName": "52",
+     "displayName": "52",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, Rokin",
+       "lat": 52.36974,
+       "lon": 4.892612,
+       "arrival": "2026-12-11T09:12:00Z",
+       "departure": "2026-12-11T09:13:00Z",
+       "scheduledArrival": "2026-12-11T09:12:00Z",
+       "scheduledDeparture": "2026-12-11T09:13:00Z",
+       "scheduledTrack": "2",
+       "track": "2",
+       "cancelled": false
+      },
+      {
+       "name": "Amsterdam, Centraal Station",
+       "lat": 52.37821,
+       "lon": 4.899949,
+       "arrival": "2026-12-11T09:14:00Z",
+       "departure": "2026-12-11T09:15:00Z",
+       "scheduledArrival": "2026-12-11T09:14:00Z",
+       "scheduledDeparture": "2026-12-11T09:15:00Z",
+       "cancelled": false
+      }
+     ],
+     "legGeometry": {
+      "points": "{eyzbBquoiHNwA_Dw@s@oDoFw@kFuA_NiDqGuAsQcFaHqB{GqBeNgEM?oJkDqRaGkUyHcLmC_IqBqb@mK}TaGkUaFgIqBs[uI{o@_Oij@gLoKsAwBy@wNoBwDY{A[{A?sMu@wA@{K~@oDz@wDz@iBz@uIrDgJnF_NdJkP~KwJpEkCz@gJzAoK~@kKYwIu@oA[yIsAia@yGsQoBc[gCoPW_RU_D@cC@_MWiLu@mFw@cFw@cGsB_IiEoFoCaFiE{EkEuEkEgIyJsp@w}@yAqCuc@km@cQwUiNaS_IoN}IiPeFuLeEuLcGmOcCeGsEuLeE{JoHoNsGwKqEcHsCmDwDkEgI_IiGaHeJ{IoJ}ImDiEqBwA_DmDqCsBaHaHoCqCcVwTkCqCeI_IiFgFsH_IcQgPcMoMsEiFwIuKkKqMoJsLgJuLcN}SaHwKgEcHwMwU}OkZsE{J{E{J{EyJoGoNuI_T_Yyu@cQke@}JqXeEuLyQif@eEuLiN}^{Qeg@wW}t@iRie@iSch@g^g{@oLi[}JyUoXgq@yFoNu@wAu@sBs@uBwD}IkKsWoO{_@cHkP_DaIkEwKcJ}TaYas@uUqm@sI}TcHmOsGoNoGsM_@y@qGuLW[]{@{AqCu@uAu@wAs@wAkAsBK]mBqCyAqCoAuA?]V]",
+      "precision": 6,
+      "length": 164
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.389458,
+      "lon": 4.919774,
+      "arrival": "2026-12-11T09:16:00Z",
+      "departure": "2026-12-11T09:16:00Z",
+      "scheduledArrival": "2026-12-11T09:16:00Z",
+      "scheduledDeparture": "2026-12-11T09:16:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.38907999999999,
+      "lon": 4.919631000000001,
+      "arrival": "2026-12-11T09:18:00Z",
+      "scheduledArrival": "2026-12-11T09:18:00Z"
+     },
+     "duration": 120,
+     "startTime": "2026-12-11T09:16:00Z",
+     "endTime": "2026-12-11T09:18:00Z",
+     "scheduledStartTime": "2026-12-11T09:16:00Z",
+     "scheduledEndTime": "2026-12-11T09:18:00Z",
+     "realTime": false,
+     "distance": 79.0,
+     "legGeometry": {
+      "points": "gyq|bBargkHeFhRhAv@??p@j@??bAv@??dB~A??tAaF??pF{R??T}@",
+      "precision": 6,
+      "length": 15
+     }
+    },
+    {
+     "mode": "BUS",
+     "from": {
+      "name": "Amsterdam, Noorderpark",
+      "lat": 52.38907999999999,
+      "lon": 4.919631000000001,
+      "departure": "2026-12-11T09:19:00Z",
+      "scheduledDeparture": "2026-12-11T09:19:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Merelstraat",
+      "lat": 52.389956999999995,
+      "lon": 4.925057,
+      "arrival": "2026-12-11T09:20:00Z",
+      "scheduledArrival": "2026-12-11T09:20:00Z",
+      "cancelled": false
+     },
+     "duration": 60,
+     "startTime": "2026-12-11T09:19:00Z",
+     "endTime": "2026-12-11T09:20:00Z",
+     "scheduledStartTime": "2026-12-11T09:19:00Z",
+     "scheduledEndTime": "2026-12-11T09:20:00Z",
+     "realTime": false,
+     "headsign": "Olof Palmeplein",
+     "agencyName": "GVB",
+     "routeShortName": "36",
+     "displayName": "36",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, Johan van Hasseltweg",
+       "lat": 52.388138000000005,
+       "lon": 4.924634999999999,
+       "arrival": "2026-12-11T09:20:00Z",
+       "departure": "2026-12-11T09:20:00Z",
+       "scheduledArrival": "2026-12-11T09:20:00Z",
+       "scheduledDeparture": "2026-12-11T09:20:00Z",
+       "cancelled": false
+      }
+     ],
+     "legGeometry": {
+      "points": "olq|bB}sgkHg@qC^uB~CiRsAmE^y@~BqDxBqDxBkFjBgH`CeHlDsOpC}JdUex@~Mue@vQqs@lBoDp@A|A?t@{@d@]bAwAXsC?sBYuBa@uBgAy@kAy@sA@kA\\s@vAg@\\gEkEiGaHuEkEwHaHcFkE{FmDmFkDeJmDgIoCgGqBsHw@wIYeJWwI|@eJ|@_Dz@UqC",
+      "precision": 6,
+      "length": 49
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Merelstraat",
+      "lat": 52.389956999999995,
+      "lon": 4.925057,
+      "arrival": "2026-12-11T09:20:00Z",
+      "departure": "2026-12-11T09:20:00Z",
+      "scheduledArrival": "2026-12-11T09:20:00Z",
+      "scheduledDeparture": "2026-12-11T09:20:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3893,
+      "lon": 4.9255,
+      "arrival": "2026-12-11T09:22:00Z",
+      "scheduledArrival": "2026-12-11T09:22:00Z"
+     },
+     "duration": 120,
+     "startTime": "2026-12-11T09:20:00Z",
+     "endTime": "2026-12-11T09:22:00Z",
+     "scheduledStartTime": "2026-12-11T09:20:00Z",
+     "scheduledEndTime": "2026-12-11T09:22:00Z",
+     "realTime": false,
+     "distance": 92.0,
+     "legGeometry": {
+      "points": "ofs|bBoorkHo@cM??lF_AzFeAnLe@rGI??zCD??B`@",
+      "precision": 6,
+      "length": 11
+     }
+    }
+   ]
+  }
+ ],
+ "direct": [],
+ "previousPageCursor": "EARLIER|1796979600",
+ "nextPageCursor": "LATER|1796980080"
+}

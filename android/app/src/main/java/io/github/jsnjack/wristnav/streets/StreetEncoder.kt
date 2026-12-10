@@ -58,16 +58,18 @@ object StreetEncoder {
         radius: Int,
         turns: List<Point> = emptyList(),
         mode: TravelMode = TravelMode.WALK,
-    ): StreetSet = pack(ways, grid, route, radius, turns, mode)
+        /** The parts of the route walked, for public transport: no streets along a ride. */
+        walked: List<List<Point>> = listOf(route),
+    ): StreetSet = pack(ways, grid, walked, radius, turns, mode)
 
     fun records(ways: List<Way>, grid: Grid, route: List<Point>, radius: Int, turns: List<Point> = emptyList()): List<Record> =
-        pack(ways, grid, route, radius, turns, TravelMode.WALK).records
+        pack(ways, grid, listOf(route), radius, turns, TravelMode.WALK).records
 
-    private fun pack(ways: List<Way>, grid: Grid, route: List<Point>, radius: Int, turns: List<Point>, mode: TravelMode): StreetSet {
-        val corridor = Simplify.indices(route, 10.0).map { route[it] }
+    private fun pack(ways: List<Way>, grid: Grid, lines: List<List<Point>>, radius: Int, turns: List<Point>, mode: TravelMode): StreetSet {
+        val corridors = lines.map { line -> Simplify.indices(line, 10.0).map { line[it] } }
         val measured = ways.map { way ->
             val points = densify(way.points.map(grid::toPoint))
-            Measured(way.kind, points, points.map { Geometry.distanceToLine(it, corridor) })
+            Measured(way.kind, points, points.map { p -> corridors.minOf { Geometry.distanceToLine(p, it) } })
         }
         val limit = radius + MARGIN
         val pieces = measured.flatMap { it.clip(Double.NEGATIVE_INFINITY, limit) }

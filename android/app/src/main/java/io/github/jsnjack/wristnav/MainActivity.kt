@@ -21,6 +21,8 @@ import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.ui.MainActions
+import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.transit.Trip
 import io.github.jsnjack.wristnav.ui.MainScreen
 import io.github.jsnjack.wristnav.ui.MainUi
 import io.github.jsnjack.wristnav.ui.RouteMap
@@ -62,6 +64,14 @@ class MainActivity : ComponentActivity() {
         override fun pick(point: LatLon) = withLocation { navigator.pick(point) }
 
         override fun mode(mode: TravelMode) = navigator.setMode(mode)
+
+        override fun transitOptions(options: TransitOptions) = navigator.setTransitOptions(options)
+
+        override fun chooseTrip(trip: Trip) = navigator.chooseTrip(trip)
+
+        override fun backToTrips() = navigator.backToTrips()
+
+        override fun moreTrips(later: Boolean) = navigator.moreTrips(later)
 
         override fun send() = this@MainActivity.send()
 
@@ -106,7 +116,12 @@ class MainActivity : ComponentActivity() {
                     val here by navigator.here.collectAsStateWithLifecycle()
                     val values by navigator.settings.values.collectAsStateWithLifecycle()
                     val heldShare by navigator.heldShare.collectAsStateWithLifecycle()
-                    val ui = MainUi(nav, search, watch, here, values.travelMode, shareDuringWalk = heldShare != null)
+                    val transitWhen by navigator.transitWhen.collectAsStateWithLifecycle()
+                    val ui = MainUi(
+                        nav, search, watch, here, values.travelMode,
+                        shareDuringWalk = heldShare != null,
+                        transit = navigator.transitOptions(values, transitWhen),
+                    )
                     MainScreen(ui, actions) { model, padding, onPick ->
                         RouteMap(model, padding, onPick, Modifier.fillMaxSize())
                     }

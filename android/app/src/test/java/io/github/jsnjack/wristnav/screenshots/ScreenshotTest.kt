@@ -37,6 +37,8 @@ import io.github.jsnjack.wristnav.route.Valhalla
 import io.github.jsnjack.wristnav.ui.HereColor
 import io.github.jsnjack.wristnav.ui.MainActions
 import io.github.jsnjack.wristnav.ui.MainScreen
+import io.github.jsnjack.wristnav.transit.Transitous
+import io.github.jsnjack.wristnav.transit.TripRoute
 import io.github.jsnjack.wristnav.ui.MainUi
 import io.github.jsnjack.wristnav.ui.MapModel
 import io.github.jsnjack.wristnav.ui.RouteColor
@@ -116,6 +118,35 @@ class ScreenshotTest {
     @Test
     fun noRoute() = capture("6-no-route") {
         Main(MainUi(nav = NavState(Phase.IDLE, centraal, problem = Problem.NO_ROUTE), watch = disconnected, here = dam))
+    }
+
+    @Test
+    fun trips() = capture("8-trips") { Main(tripsUi()) }
+
+    @Test
+    fun trip() = capture("8-trip") {
+        Main(
+            tripsUi().let { ui ->
+                val trip = ui.nav.trips!!.trips.first()
+                ui.copy(nav = ui.nav.copy(phase = Phase.PREVIEW, trip = trip, route = TripRoute.of(trip), streets = StreetsStatus.READY))
+            },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun tripsDark() = capture("8-trips-dark") { Main(tripsUi()) }
+
+    /** Public transport from the Rijksmuseum to Noorderpark, Transitous's real answer (TransitousTest). */
+    private fun tripsUi(): MainUi {
+        val page = Transitous.parse(javaClass.getResource("/routes/transitous-rijks-noorderpark.json")!!.readText())
+        val noorderpark = Place("Noorderpark", LatLon(52.3893, 4.9255), "Amsterdam-Noord")
+        return MainUi(
+            NavState(Phase.TRIPS, noorderpark, mode = TravelMode.TRANSIT, trips = page),
+            watch = connected,
+            here = LatLon(52.3600, 4.8852),
+            mode = TravelMode.TRANSIT,
+        )
     }
 
     @Test
@@ -226,6 +257,13 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
             }
             drawPath(path, Color.White, style = Stroke(width = 26f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(path, RouteColor, style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        for (ride in model.rides) {
+            val path = Path().apply {
+                moveTo(at(ride.points.first()).x, at(ride.points.first()).y)
+                ride.points.drop(1).forEach { lineTo(at(it).x, at(it).y) }
+            }
+            drawPath(path, Color(ride.colour ?: 0xFF607D8B.toInt()), style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         model.here?.let {
             drawCircle(Color.White, 25f, at(it))

@@ -1,7 +1,9 @@
 package io.github.jsnjack.wristnav.route
 
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.transit.TransitKind
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
 
 /** Turn codes shared with the watch (watch/source/Route.mc, docs/protocol.md). */
 enum class TurnCode(val code: Int) {
@@ -13,7 +15,16 @@ enum class TurnCode(val code: Int) {
     SHARP_LEFT(5),
     LEFT(6),
     SLIGHT_LEFT(7),
-    ARRIVE(8);
+    ARRIVE(8),
+
+    /** Public transport: get on at this stop; the turn's name is the line and direction, "52 to Noord". */
+    BOARD(9),
+
+    /** Public transport: get off at this stop, the turn's name. */
+    ALIGHT(10);
+
+    /** Getting on or off public transport, which no bend of the route decides. */
+    val isTransit: Boolean get() = this == BOARD || this == ALIGHT
 
     companion object {
         /** Maps an OSRM maneuver modifier; null when there is none. */
@@ -122,6 +133,12 @@ enum class TravelMode(
      * traffic lights and junctions (10.5 km across Amsterdam takes 40–45 minutes).
      */
     CYCLE(15.0 / 3.6),
+
+    /**
+     * Walking and public transport, planned by Transitous (docs/routing.md,
+     * "Public transport"); the walking parts are timed as a walk.
+     */
+    TRANSIT(4.5 / 3.6),
     ;
 
     companion object {
@@ -135,12 +152,27 @@ data class WalkRoute(
     val turns: List<Turn>,
     val distanceMetres: Double,
     val durationSeconds: Double,
-    /** The router that planned it; null for a track from a file that needed no lead-in. */
+    /** The router that planned it; null for a track from a file that needed no lead-in, or a public transport trip. */
     val provider: Provider?,
+    /** The rides on public transport along it, in order; none for a walk or a bike ride. */
+    val rides: List<Ride> = emptyList(),
 ) {
     /** The turns a walker acts on, without the arrival. */
     val turnCount: Int
         get() = turns.count { it.code != TurnCode.ARRIVE }
+
+    /** The point ranges covered on foot or by bike: all of them but the rides on public transport. */
+    val ownRanges: List<IntRange>
+        get() {
+            var start = 0
+            val ranges = ArrayList<IntRange>()
+            for (ride in rides) {
+                ranges.add(start..ride.board)
+                start = ride.alight
+            }
+            ranges.add(start..points.lastIndex)
+            return ranges
+        }
 
     /**
      * The route with a time for [mode] (docs/routing.md). The servers time a
@@ -155,6 +187,8 @@ data class WalkRoute(
         return when (mode) {
             TravelMode.CYCLE -> copy(durationSeconds = average)
             TravelMode.WALK -> if (durationSeconds >= average) this else copy(durationSeconds = average)
+            // A trip keeps its timetable.
+            TravelMode.TRANSIT -> this
         }
     }
 
@@ -164,6 +198,33 @@ data class WalkRoute(
             turns.filter { it.code != TurnCode.ARRIVE } + Turn(points.size - 1, TurnCode.ARRIVE, "")
     }
 }
+
+/**
+ * A ride on public transport within a route: get on at point [board] at
+ * [departs] and off at point [alight] at [arrives], on [line] towards
+ * [headsign], with the line's colour (ARGB) where the planner has one. The
+ * [stops] are those the vehicle makes after the walker gets on, the last
+ * one the walker's own; their [RideStop.index] are route points too.
+ */
+data class Ride(
+    val board: Int,
+    val alight: Int,
+    val kind: TransitKind,
+    val line: String,
+    val headsign: String,
+    val colour: Int?,
+    val platform: String?,
+    val departs: Instant,
+    val arrives: Instant,
+    val stops: List<RideStop>,
+) {
+    /** The ride with its point indices changed by [map], as when the route is simplified. */
+    fun reindexed(map: (Int) -> Int): Ride =
+        copy(board = map(board), alight = map(alight), stops = stops.map { it.copy(index = map(it.index)) })
+}
+
+/** A stop on a ride, at route point [index], reached at [arrives]. */
+data class RideStop(val index: Int, val name: String, val arrives: Instant)
 
 /** Why a route could not be found. */
 class RouteException(val reason: Reason, message: String, cause: Throwable? = null) : Exception(message, cause) {

@@ -31,7 +31,7 @@ carries the track on into it.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg` | A route to follow from now on. |
+| `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg`, `legs` | A route to follow from now on. |
 | `streets` | `sid`, `seq`, `of`, `data` | One chunk of a street set. |
 | `stop` | | Navigation ended on the phone. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
@@ -54,6 +54,18 @@ carries the track on into it.
   the first three, still shows it. The two numbers came in 0.9; the watch draws
   a ring for them.
 - `dest`: the destination name, cut to 32 characters.
+- `legs`: only on a public transport trip, the rides along the route, in
+  order: `[board, alight, line, headsign, colour, platform, departs, arrives,
+  stops]`. `board` and `alight` are point indices, where a turn 9 and a
+  turn 10 stand; the points between them are the vehicle's line. `line`
+  ("52") is cut to 8 characters, `headsign` ("Noord") to 32. `colour` is the
+  line's colour as `0xRRGGBB`, −1 for none; `platform` is "" when unknown.
+  Times are seconds since 1970 from the timetable, live where the operator
+  publishes live times. `stops` lists `[point index, name, arrives]` for
+  each stop the vehicle makes after the walker gets on, the last one the
+  walker's own. The simplification keeps every point `legs` names. Legs came
+  in 0.15; an older watch app ignores them, shows turns 9 and 10 as straight
+  on and calls a ride off route, and the phone warns that the versions differ.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
   reroute 1/0, mode, GPS only 1/0, colours]` from the phone's settings, with
   the off-route seconds and first alert of the route's mode. Mode is 0 on foot
@@ -68,7 +80,9 @@ carries the track on into it.
   steps 50 ms apart ([streets.md](streets.md)). Each chunk decodes on its own.
 
 Turn codes: 0 straight, 1 slight right, 2 right, 3 sharp right, 4 U-turn,
-5 sharp left, 6 left, 7 slight left, 8 arrive.
+5 sharp left, 6 left, 7 slight left, 8 arrive, 9 board public transport
+(named "52 to Noord"; the watch's fonts have no arrow), 10 get off (named
+after the stop).
 
 A street set is a sequence of records: one byte kind (0 main street, 1 minor
 street, 2 path), one byte point count (at most 255), then that many int16

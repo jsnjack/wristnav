@@ -35,6 +35,10 @@ module Draw {
             flag(dc, cx, cy, size, color);
             return;
         }
+        if (code == TurnCode.BOARD || code == TurnCode.ALIGHT) {
+            vehicle(dc, cx, cy, size, color);
+            return;
+        }
         var shape = SHAPE_STRAIGHT;
         var mirror = 1.0f;
         if (code == TurnCode.SLIGHT_RIGHT || code == TurnCode.SLIGHT_LEFT) {
@@ -145,6 +149,31 @@ module Draw {
             }
         }
         dc.drawRectangle(x0, top, cell * 4 + 1, cell * 3 + 1);
+    }
+
+    //! A bus or tram seen from the front, centred on (cx, cy), size pixels
+    //! high: the sign for getting on and off public transport.
+    function vehicle(dc as Dc, cx as Number, cy as Number, size as Number, color as Number) as Void {
+        var w = (size * 0.72f).toNumber();
+        var h = (size * 0.82f).toNumber();
+        var left = cx - w / 2;
+        var top = cy - size / 2;
+        var pen = size / 10 < 2 ? 2 : size / 10;
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(pen);
+        dc.drawRoundedRectangle(left, top, w, h, size / 6);
+        dc.drawLine(left, top + h / 2, left + w, top + h / 2);
+        dc.setPenWidth(1);
+        dc.fillCircle(left + w / 4 + 1, top + h * 3 / 4, pen / 2 + 1);
+        dc.fillCircle(left + w * 3 / 4 - 1, top + h * 3 / 4, pen / 2 + 1);
+        dc.fillRectangle(left + pen, top + h, pen * 2, size - h);
+        dc.fillRectangle(left + w - pen * 3, top + h, pen * 2, size - h);
+    }
+
+    //! Black or white, whichever reads better on a colour given as 0xRRGGBB.
+    function inkOn(color as Number) as Number {
+        var luma = ((color >> 16) & 0xFF) * 299 + ((color >> 8) & 0xFF) * 587 + (color & 0xFF) * 114;
+        return luma > 160000 ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
     }
 
     //! A dashed line from (x0, y0) to (x1, y1).

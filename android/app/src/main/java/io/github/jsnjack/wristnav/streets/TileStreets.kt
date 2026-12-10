@@ -32,9 +32,12 @@ import kotlin.math.tan
  * corridor around the route. A CDN serves them in a fraction of a second.
  */
 class TileStreets(private val http: Http, private val tileJson: String = Tiles.TILE_JSON) : StreetSource {
-    override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): StreetData {
+    override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): StreetData = fetchAll(listOf(line), radiusMetres)
+
+    /** Each tile once, however many of the lines it serves. */
+    override suspend fun fetchAll(lines: List<List<LatLon>>, radiusMetres: Int): StreetData {
         val template = template()
-        val tiles = Tiles.along(line, radiusMetres + Tiles.MARGIN_METRES).take(Tiles.MAX_TILES)
+        val tiles = lines.flatMap { Tiles.along(it, radiusMetres + Tiles.MARGIN_METRES) }.distinct().take(Tiles.MAX_TILES)
         val each = coroutineScope {
             val gate = Semaphore(PARALLEL)
             tiles.map { tile -> async { gate.withPermit { download(template, tile) } } }.awaitAll()

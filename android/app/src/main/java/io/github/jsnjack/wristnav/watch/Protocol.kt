@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav.watch
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.geo.Simplify
+import io.github.jsnjack.wristnav.route.Ride
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.WalkRoute
@@ -79,8 +80,8 @@ sealed interface WatchMessage {
 /** The route reaches farther from its start than the watch's int16 grid holds (about 32 km). */
 class TooFarException : Exception("route leaves the watch grid")
 
-/** A route on the watch grid, simplified, with the turns re-indexed to match. */
-data class WatchRoute(val points: List<Pair<Int, Int>>, val turns: List<Turn>)
+/** A route on the watch grid, simplified, with the turns and rides re-indexed to match. */
+data class WatchRoute(val points: List<Pair<Int, Int>>, val turns: List<Turn>, val rides: List<Ride> = emptyList())
 
 object Protocol {
     /** The watch matches the walker against every segment, so fewer points keep it quick. */
@@ -92,13 +93,18 @@ object Protocol {
     /** Street names longer than this are cut; the banner shows about 20 characters. */
     const val MAX_NAME = 32
 
+    /** A line's or a platform's name longer than this is cut. */
+    const val MAX_LINE = 8
+
     private const val GRID_LIMIT = 32_000.0
     private val TOLERANCES = listOf(1.5, 3.0, 6.0, 12.0, 25.0)
 
     fun watchRoute(route: WalkRoute, grid: Grid): WatchRoute {
         val points = route.points.map(grid::toPoint)
         if (points.any { abs(it.x) > GRID_LIMIT || abs(it.y) > GRID_LIMIT }) throw TooFarException()
-        val turnPoints = route.turns.map { it.index }.toSet()
+        // Turns, and where public transport stops, keep their points.
+        val turnPoints = route.turns.map { it.index }.toSet() +
+            route.rides.flatMap { ride -> listOf(ride.board, ride.alight) + ride.stops.map { it.index } }
         var kept = points.indices.toList()
         for (tolerance in TOLERANCES) {
             kept = Simplify.indices(points, tolerance, turnPoints)
@@ -108,6 +114,7 @@ object Protocol {
         return WatchRoute(
             points = kept.map { points[it].x.roundToInt() to points[it].y.roundToInt() },
             turns = route.turns.map { it.copy(index = newIndex.getValue(it.index), name = it.name.take(MAX_NAME)) },
+            rides = route.rides.map { it.reindexed(newIndex::getValue) },
         )
     }
 
@@ -141,8 +148,26 @@ object Protocol {
             },
             "dest" to destination.take(MAX_NAME),
             "cfg" to config.toList(),
-        )
+        ) + if (route.rides.isEmpty()) emptyMap() else mapOf("legs" to route.rides.map(::rideEntry))
     }
+
+    /**
+     * One ride for the watch: `[board, alight, line, headsign, colour,
+     * platform, departs, arrives, stops]` with point indices, the line's
+     * colour as 0xRRGGBB (−1 for none), the platform ("" for none), times in
+     * seconds since 1970, and the stops as `[index, name, arrives]`.
+     */
+    private fun rideEntry(ride: Ride): List<Any> = listOf(
+        ride.board,
+        ride.alight,
+        ride.line.take(MAX_LINE),
+        ride.headsign.take(MAX_NAME),
+        ride.colour?.let { it and 0xFFFFFF } ?: -1,
+        ride.platform.orEmpty().take(MAX_LINE),
+        ride.departs.epochSecond.toInt(),
+        ride.arrives.epochSecond.toInt(),
+        ride.stops.map { listOf(it.index, it.name.take(MAX_NAME), it.arrives.epochSecond.toInt()) },
+    )
 
     /** Splits a street set into messages the watch puts back together by "seq". */
     fun streetMessages(id: Int, bytes: ByteArray): List<Map<String, Any>> {

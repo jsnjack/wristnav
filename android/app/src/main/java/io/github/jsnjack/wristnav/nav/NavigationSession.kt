@@ -17,6 +17,11 @@ import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.track.TrackRoute
+import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.transit.TransitPlanner
+import io.github.jsnjack.wristnav.transit.Trip
+import io.github.jsnjack.wristnav.transit.TripPage
+import io.github.jsnjack.wristnav.transit.TripRoute
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.TooFarException
 import io.github.jsnjack.wristnav.watch.WatchConfig
@@ -36,7 +41,8 @@ import java.util.Locale
 /** A destination. */
 data class Place(val name: String, val position: LatLon, val address: String? = null)
 
-enum class Phase { IDLE, PLANNING, PREVIEW, NAVIGATING, ARRIVED }
+/** Where the walk is; TRIPS lists the public transport trips to choose from (docs/navigation.md). */
+enum class Phase { IDLE, PLANNING, TRIPS, PREVIEW, NAVIGATING, ARRIVED }
 
 enum class StreetsStatus { NONE, LOADING, READY, FAILED }
 
@@ -58,6 +64,11 @@ data class NavState(
     val delivery: Delivery = Delivery(),
     /** The walk follows a track from a file rather than a route to a place. */
     val isTrack: Boolean = false,
+    /** Public transport: the trips found, to choose from, and the chosen one. */
+    val trips: TripPage? = null,
+    val trip: Trip? = null,
+    /** Public transport: earlier or later trips are on their way. */
+    val loadingMore: Boolean = false,
 )
 
 /**
@@ -98,6 +109,8 @@ class NavigationSession(
     private val log: (String) -> Unit = {},
     /** A monotonic clock in milliseconds, for the timing log. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Plans public transport (TravelMode.TRANSIT); null where nothing does. */
+    private val transit: TransitPlanner? = null,
 ) {
     private val mutableState = MutableStateFlow(NavState())
     val state: StateFlow<NavState> = mutableState
@@ -107,7 +120,8 @@ class NavigationSession(
     private var routeId = NONE
     private var streetsId = NONE
     private var streetsBytes: ByteArray? = null
-    private var streetsCover: List<Point> = emptyList()
+    /** The walked parts of the route the street set was cut for. */
+    private var streetsCover: List<List<Point>> = emptyList()
     /** The street names from the last download, for naming turns (StreetNames). */
     private var streetNames: List<StreetNames.Line> = emptyList()
     /** The streets from the last download on the grid, for a track's junctions (TrackRoute.atJunctions). */
@@ -118,6 +132,10 @@ class NavigationSession(
     private val heldChunks = HashSet<Int>()
     private var rerouting = false
     private var planCount = 0
+    /** Public transport: where the trips start, their options, and the grid of a walk they replace. */
+    private var tripStart: LatLon? = null
+    private var tripOptions = TransitOptions()
+    private var tripOrigin: Grid? = null
     /** When the walk started or the watch last asked for a reroute, and which, for the timing log. */
     private var waitingSince = 0L
     private var waitingFor = ""
@@ -154,6 +172,94 @@ class NavigationSession(
         log("plan: ${describe(route)} in ${since(began)} s")
         if (plan != planCount) return false
         return preview(place, route, mode, origin)
+    }
+
+    /**
+     * Plans public transport from [start] to [place] with [options] and lists
+     * the trips (Phase.TRIPS) for the walker to choose one ([chooseTrip]),
+     * as Google Maps does. A walk in progress ends first, as in [plan].
+     */
+    suspend fun planTrips(start: LatLon, place: Place, options: TransitOptions, origin: Grid? = null): Boolean {
+        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
+        reset()
+        val plan = ++planCount
+        val began = clock()
+        mutableState.value = NavState(Phase.PLANNING, place, mode = TravelMode.TRANSIT)
+        val planner = transit ?: return noTrips(plan, place, RouteException(RouteException.Reason.SERVICE_DOWN, "no planner"))
+        val page = try {
+            planner.plan(start, place.position, options)
+        } catch (e: RouteException) {
+            log("plan: no trip after ${since(began)} s, ${e.reason}")
+            return noTrips(plan, place, e)
+        }
+        log("plan: ${page.trips.size} trips in ${since(began)} s")
+        if (plan != planCount) return false
+        tripStart = start
+        tripOptions = options
+        tripOrigin = origin
+        mutableState.value = NavState(Phase.TRIPS, place, mode = TravelMode.TRANSIT, trips = page)
+        return true
+    }
+
+    private fun noTrips(plan: Int, place: Place, e: RouteException): Boolean {
+        if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = TravelMode.TRANSIT)
+        return false
+    }
+
+    /** Adds the trips that leave before the listed ones, or after them with [later]. */
+    suspend fun moreTrips(later: Boolean) {
+        val state = mutableState.value
+        val page = state.trips ?: return
+        val cursor = (if (later) page.later else page.earlier) ?: return
+        val start = tripStart ?: return
+        val place = state.place ?: return
+        val planner = transit ?: return
+        if (state.loadingMore || (phase != Phase.TRIPS && phase != Phase.PREVIEW)) return
+        val plan = planCount
+        mutableState.update { it.copy(loadingMore = true) }
+        val more = try {
+            planner.plan(start, place.position, tripOptions, cursor)
+        } catch (e: RouteException) {
+            null
+        }
+        if (plan != planCount) return
+        mutableState.update { now ->
+            val current = now.trips ?: page
+            val known = current.trips.map { it.start to it.end }.toSet()
+            val added = more?.trips.orEmpty().filter { !it.walkOnly && (it.start to it.end) !in known }
+            val merged = when {
+                more == null -> current
+                later -> current.copy(trips = current.trips + added, later = more.later)
+                else -> {
+                    // A walk stays first; earlier trips go between it and the rest.
+                    val (walks, rides) = current.trips.partition { it.walkOnly }
+                    current.copy(trips = walks + added + rides, earlier = more.earlier)
+                }
+            }
+            now.copy(trips = merged, loadingMore = false)
+        }
+    }
+
+    /** Shows [trip], one of the listed trips, on the map for the walker to send. */
+    fun chooseTrip(trip: Trip): Boolean {
+        val state = mutableState.value
+        if (phase != Phase.TRIPS) return false
+        val place = state.place ?: return false
+        val page = state.trips
+        reset()
+        val route = TripRoute.of(trip)
+        log("plan: trip, ${describe(route)}, ${route.rides.size} rides")
+        if (!preview(place, route, TravelMode.TRANSIT, tripOrigin)) return false
+        mutableState.update { it.copy(trips = page, trip = trip) }
+        return true
+    }
+
+    /** Back from a trip's preview to the list of trips. */
+    fun backToTrips() {
+        val state = mutableState.value
+        if (phase != Phase.PREVIEW || state.trips == null) return
+        reset()
+        mutableState.value = NavState(Phase.TRIPS, state.place, mode = TravelMode.TRANSIT, trips = state.trips)
     }
 
     /**
@@ -292,8 +398,12 @@ class NavigationSession(
         log("reroute: asked by the watch")
         try {
             val walk = track
+            var trip: Trip? = null
             val found = if (walk != null) {
                 rejoin(walk, request, currentGrid)
+            } else if (mode == TravelMode.TRANSIT) {
+                trip = replan(request.position, place)
+                TripRoute.of(trip)
             } else {
                 router.route(request.position, place.position, request.heading, mode).timedFor(mode)
             }
@@ -303,7 +413,13 @@ class NavigationSession(
             watchRoute = Protocol.watchRoute(route, currentGrid)
             routeId = nextId()
             mutableState.update {
-                it.copy(route = route, reroutes = it.reroutes + 1, problem = null, delivery = it.delivery.copy(route = false))
+                it.copy(
+                    route = route,
+                    reroutes = it.reroutes + 1,
+                    problem = null,
+                    delivery = it.delivery.copy(route = false),
+                    trip = trip ?: it.trip,
+                )
             }
             sendRoute()
             if (streetsJob?.isActive != true && !covers(route)) loadStreets()
@@ -317,6 +433,16 @@ class NavigationSession(
         } finally {
             rerouting = false
         }
+    }
+
+    /**
+     * Public transport again from where the walker is, leaving now: the
+     * trip that arrives first, which also covers a missed vehicle.
+     */
+    private suspend fun replan(from: LatLon, place: Place): Trip {
+        val planner = transit ?: throw RouteException(RouteException.Reason.SERVICE_DOWN, "no planner")
+        val page = planner.plan(from, place.position, tripOptions.copy(time = null, arriveBy = false))
+        return page.trips.minByOrNull { it.end } ?: throw RouteException(RouteException.Reason.NO_ROUTE, "no trip")
     }
 
     /**
@@ -354,11 +480,14 @@ class NavigationSession(
                 val forTrack = track != null
                 val began = clock()
                 val result = try {
-                    val data = streetSource.fetch(route.points, radius)
+                    // A trip's streets are those along its walks, not its rides.
+                    val walked = route.ownRanges.map { route.points.slice(it) }
+                    val data = if (walked.size == 1) streetSource.fetch(route.points, radius) else streetSource.fetchAll(walked, radius)
                     withContext(Dispatchers.Default) {
-                        val cover = route.points.map(currentGrid::toPoint)
-                        val turns = route.turns.filter { it.code != TurnCode.ARRIVE }.map { cover[it.index] }
-                        val set = StreetEncoder.encode(data.ways, currentGrid, cover, radius, turns, mode)
+                        val onGrid = route.points.map(currentGrid::toPoint)
+                        val cover = walked.map { part -> part.map(currentGrid::toPoint) }
+                        val turns = route.turns.filter { it.code != TurnCode.ARRIVE }.map { onGrid[it.index] }
+                        val set = StreetEncoder.encode(data.ways, currentGrid, onGrid, radius, turns, mode, cover)
                         // Only a track needs the ways themselves, for its junctions.
                         val ways = if (forTrack) data.ways.map { way -> way.points.map(currentGrid::toPoint) } else emptyList()
                         Download(cover, set, StreetNames.onGrid(data.names, currentGrid), ways)
@@ -445,13 +574,16 @@ class NavigationSession(
         return if (turns == route.turns) route else route.copy(turns = turns)
     }
 
-    /** True when the street set reaches every part of the route. */
+    /** True when the street set reaches every part of the route walked or ridden by bike. */
     private fun covers(route: WalkRoute): Boolean {
         val currentGrid = grid ?: return false
         if (streetsBytes == null || streetsCover.isEmpty()) return false
-        val cover = Simplify.indices(streetsCover, 10.0).map { streetsCover[it] }
+        val cover = streetsCover.map { part -> Simplify.indices(part, 10.0).map { part[it] } }
         val limit = config(mode).streetRadius - COVER_MARGIN
-        return route.points.all { Geometry.distanceToLine(currentGrid.toPoint(it), cover) <= limit }
+        return route.ownRanges.flatMap { route.points.slice(it) }.all { p ->
+            val q = currentGrid.toPoint(p)
+            cover.any { Geometry.distanceToLine(q, it) <= limit }
+        }
     }
 
     private fun sendRoute() {
@@ -544,7 +676,7 @@ class NavigationSession(
 
     /** One street download, ready for the watch and for naming and checking turns. */
     private class Download(
-        val cover: List<Point>,
+        val cover: List<List<Point>>,
         val set: StreetEncoder.StreetSet,
         val names: List<StreetNames.Line>,
         val ways: List<List<Point>>,

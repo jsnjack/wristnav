@@ -63,7 +63,11 @@ module Format {
     //! "12 min" or "1 h 05 min" for the time to go the given distance at a
     //! speed in metres per second (travelSpeed).
     function travelTime(metres as Float, speed as Float) as String {
-        var minutes = minutesFor(metres, speed);
+        return duration(minutesFor(metres, speed));
+    }
+
+    //! "12 min" or "1 h 05 min".
+    function duration(minutes as Number) as String {
         if (minutes < 60) {
             return minutes.format("%d") + " min";
         }

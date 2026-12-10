@@ -1,0 +1,395 @@
+{
+ "itineraries": [
+  {
+   "duration": 600,
+   "startTime": "2026-12-11T09:01:00Z",
+   "endTime": "2026-12-11T09:11:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.3731,
+      "lon": 4.8926,
+      "departure": "2026-12-11T09:01:00Z",
+      "scheduledDeparture": "2026-12-11T09:01:00Z"
+     },
+     "to": {
+      "name": "Amsterdam, Rokin",
+      "lat": 52.36974,
+      "lon": 4.892612,
+      "arrival": "2026-12-11T09:07:00Z",
+      "scheduledArrival": "2026-12-11T09:07:00Z",
+      "scheduledTrack": "2",
+      "track": "2"
+     },
+     "duration": 360,
+     "startTime": "2026-12-11T09:01:00Z",
+     "endTime": "2026-12-11T09:07:00Z",
+     "scheduledStartTime": "2026-12-11T09:01:00Z",
+     "scheduledEndTime": "2026-12-11T09:07:00Z",
+     "realTime": false,
+     "distance": 403.0,
+     "legGeometry": {
+      "points": "uar{bBgnsiH~LvF??f@D??TB??VB??h@F??H@??n@B??H@??lAC??vBE??ZcC??H{@??Fg@??Fm@??Ho@??ZsC??^mC??|H|A~DX??Bj@fA^dHRjJJfEJLeD??Bq@??Bo@??VaG??`Er@??rHnA??rVnED???dSnC??fXpD??hSxD??nWzE",
+      "precision": 6,
+      "length": 65
+     }
+    },
+    {
+     "mode": "SUBWAY",
+     "from": {
+      "name": "Amsterdam, Rokin",
+      "lat": 52.36974,
+      "lon": 4.892612,
+      "departure": "2026-12-11T09:07:00Z",
+      "scheduledDeparture": "2026-12-11T09:07:00Z",
+      "scheduledTrack": "2",
+      "track": "2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Centraal Station",
+      "lat": 52.37821,
+      "lon": 4.899949,
+      "arrival": "2026-12-11T09:08:00Z",
+      "scheduledArrival": "2026-12-11T09:08:00Z",
+      "cancelled": false
+     },
+     "duration": 60,
+     "startTime": "2026-12-11T09:07:00Z",
+     "endTime": "2026-12-11T09:08:00Z",
+     "scheduledStartTime": "2026-12-11T09:07:00Z",
+     "scheduledEndTime": "2026-12-11T09:08:00Z",
+     "realTime": false,
+     "headsign": "Noord",
+     "routeColor": "00adef",
+     "routeTextColor": "ffffff",
+     "agencyName": "GVB",
+     "routeShortName": "52",
+     "displayName": "52",
+     "cancelled": false,
+     "intermediateStops": [],
+     "legGeometry": {
+      "points": "wsk{bBg{riH?\\oA[yIsAia@yGsQoBc[gCoPW_RU_D@cC@_MWiLu@mFw@cFw@cGsB_IiEoFoCaFiE{EkEuEkEgIyJsp@w}@yAqCuc@km@cQwUiNaS_IoN}IiPeFuLeEuLcGmOcCeGsEuLeE{JoHoNsGwKqEcHsCmDwDkEgI_IiGaHeJ{IoJ}ImDiEqBwA_DmDqCsBaHaHoCqCSx@",
+      "precision": 6,
+      "length": 51
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Centraal Station",
+      "lat": 52.37821,
+      "lon": 4.899949,
+      "arrival": "2026-12-11T09:08:00Z",
+      "departure": "2026-12-11T09:08:00Z",
+      "scheduledArrival": "2026-12-11T09:08:00Z",
+      "scheduledDeparture": "2026-12-11T09:08:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3791,
+      "lon": 4.9003,
+      "arrival": "2026-12-11T09:11:00Z",
+      "scheduledArrival": "2026-12-11T09:11:00Z"
+     },
+     "duration": 180,
+     "startTime": "2026-12-11T09:08:00Z",
+     "endTime": "2026-12-11T09:11:00Z",
+     "scheduledStartTime": "2026-12-11T09:08:00Z",
+     "scheduledEndTime": "2026-12-11T09:11:00Z",
+     "realTime": false,
+     "distance": 162.0,
+     "legGeometry": {
+      "points": "ce|{bBweajHqHeH??e@IWU??KK??c@c@??cAcA??WU??q@jC??y@|C??uGvV??_C{B??}@y@??iAeAa@~A??Oh@??c@c@??oDkD??wBuB??gDeD??eDaD??aA_A??fDiM",
+      "precision": 6,
+      "length": 42
+     }
+    }
+   ]
+  },
+  {
+   "duration": 720,
+   "startTime": "2026-12-11T09:02:00Z",
+   "endTime": "2026-12-11T09:14:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.3731,
+      "lon": 4.8926,
+      "departure": "2026-12-11T09:02:00Z",
+      "scheduledDeparture": "2026-12-11T09:02:00Z"
+     },
+     "to": {
+      "name": "Amsterdam, Paleisstraat",
+      "lat": 52.372443999999994,
+      "lon": 4.890643000000001,
+      "arrival": "2026-12-11T09:06:00Z",
+      "scheduledArrival": "2026-12-11T09:06:00Z"
+     },
+     "duration": 240,
+     "startTime": "2026-12-11T09:02:00Z",
+     "endTime": "2026-12-11T09:06:00Z",
+     "scheduledStartTime": "2026-12-11T09:02:00Z",
+     "scheduledEndTime": "2026-12-11T09:06:00Z",
+     "realTime": false,
+     "distance": 199.0,
+     "legGeometry": {
+      "points": "uar{bBgnsiH~LvF??f@D??AjA??YnS??ApA???rA???rA??BpA??DrA??FpA??VjH??T???ZA??b@???h@???p@A??T???Rnc@\\~GtDd^??tBBBrC??@hB??zBG",
+      "precision": 6,
+      "length": 45
+     }
+    },
+    {
+     "mode": "TRAM",
+     "from": {
+      "name": "Amsterdam, Paleisstraat",
+      "lat": 52.372443999999994,
+      "lon": 4.890643000000001,
+      "departure": "2026-12-11T09:06:00Z",
+      "scheduledDeparture": "2026-12-11T09:06:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Centraal Station",
+      "lat": 52.378105000000005,
+      "lon": 4.899215,
+      "arrival": "2026-12-11T09:11:00Z",
+      "scheduledArrival": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "B2",
+      "track": "B2",
+      "cancelled": false
+     },
+     "duration": 300,
+     "startTime": "2026-12-11T09:06:00Z",
+     "endTime": "2026-12-11T09:11:00Z",
+     "scheduledStartTime": "2026-12-11T09:06:00Z",
+     "scheduledEndTime": "2026-12-11T09:11:00Z",
+     "realTime": false,
+     "headsign": "Centraal Station",
+     "agencyName": "GVB",
+     "routeShortName": "17",
+     "displayName": "17",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, Dam",
+       "lat": 52.374905,
+       "lon": 4.891879,
+       "arrival": "2026-12-11T09:07:00Z",
+       "departure": "2026-12-11T09:07:00Z",
+       "scheduledArrival": "2026-12-11T09:07:00Z",
+       "scheduledDeparture": "2026-12-11T09:07:00Z",
+       "cancelled": false
+      },
+      {
+       "name": "Amsterdam, Nieuwezijds Kolk",
+       "lat": 52.377018,
+       "lon": 4.895027,
+       "arrival": "2026-12-11T09:09:00Z",
+       "departure": "2026-12-11T09:09:00Z",
+       "scheduledArrival": "2026-12-11T09:09:00Z",
+       "scheduledDeparture": "2026-12-11T09:09:00Z",
+       "cancelled": false
+      }
+     ],
+     "legGeometry": {
+      "points": "w|p{bBe`oiH?tB{A?kC\\iA^s@?u@?kB\\_D^{F^qB@_D\\aA@g@?u@[iB]g@[wBy@aCuAu@[wDy@kDuAw@[aHoCcA[gEsBuDsBwDmDgEoCaAy@u@y@oHeGwYiY_I{IoHaH_BsBsDkEoKoNcIsLkKiPcQmYwSu`@sGsMgE}IiKsWe@y@sGoNcAwA_FcH[y@cQaRmJ_IoDcHkAsByBcHe@qCe@qCc@uBeA_JqCeR_AcIKy@?]O[s@wASy@g@y@S{@c@wAM[e@y@e@wAM]kBqCe@y@e@y@O]g@[M]e@[Oy@s@y@g@]S?S[a@]mFaH[]cMkOwAsBmBsBkAmEe@qCLmEVy@tAiGp@sCrGaJtJuOhGiG~HkGvDyA?vA",
+      "precision": 6,
+      "length": 103
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Centraal Station",
+      "lat": 52.378105000000005,
+      "lon": 4.899215,
+      "arrival": "2026-12-11T09:11:00Z",
+      "departure": "2026-12-11T09:11:00Z",
+      "scheduledArrival": "2026-12-11T09:11:00Z",
+      "scheduledDeparture": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "B2",
+      "track": "B2",
+      "cancelled": false
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3791,
+      "lon": 4.9003,
+      "arrival": "2026-12-11T09:14:00Z",
+      "scheduledArrival": "2026-12-11T09:14:00Z"
+     },
+     "duration": 180,
+     "startTime": "2026-12-11T09:11:00Z",
+     "endTime": "2026-12-11T09:14:00Z",
+     "scheduledStartTime": "2026-12-11T09:11:00Z",
+     "scheduledEndTime": "2026-12-11T09:14:00Z",
+     "realTime": false,
+     "distance": 200.0,
+     "legGeometry": {
+      "points": "q~{{bBqx_jHa@Ai@Dk@La@J]Ni@ZiA~@??gBhB_BfBgBxB_BvByB|C??k@|@??O[??EKIO??K[??M[??M]??EKGS??MY??M]??Oa@??CKIQ??M]??M]??M]??EIM]??e@oA??s@kI??m@k@??cC}B??fC{J??_C{B??}@{@??iAeAb@aB??Le@??c@c@??oDkD??wBuB??gDeD??eDaD??aA_A??fDiM",
+      "precision": 6,
+      "length": 81
+     }
+    }
+   ]
+  },
+  {
+   "duration": 660,
+   "startTime": "2026-12-11T09:04:00Z",
+   "endTime": "2026-12-11T09:15:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.3731,
+      "lon": 4.8926,
+      "departure": "2026-12-11T09:04:00Z",
+      "scheduledDeparture": "2026-12-11T09:04:00Z"
+     },
+     "to": {
+      "name": "Amsterdam, Dam",
+      "lat": 52.374928,
+      "lon": 4.8954759999999995,
+      "arrival": "2026-12-11T09:09:00Z",
+      "scheduledArrival": "2026-12-11T09:09:00Z"
+     },
+     "duration": 300,
+     "startTime": "2026-12-11T09:04:00Z",
+     "endTime": "2026-12-11T09:09:00Z",
+     "scheduledStartTime": "2026-12-11T09:04:00Z",
+     "scheduledEndTime": "2026-12-11T09:09:00Z",
+     "realTime": false,
+     "distance": 293.0,
+     "legGeometry": {
+      "points": "uar{bBgnsiHaJcE??y@q@??GE??GE??o@k@??mH_L??y@mA??iIyO??qQmW??wIuL??yQ{V??j@iB??j@eB??J]??Nc@??z@oC??XeA??uDyEmPoTXcA??kM{P",
+      "precision": 6,
+      "length": 40
+     }
+    },
+    {
+     "mode": "TRAM",
+     "from": {
+      "name": "Amsterdam, Dam",
+      "lat": 52.374928,
+      "lon": 4.8954759999999995,
+      "departure": "2026-12-11T09:09:00Z",
+      "scheduledDeparture": "2026-12-11T09:09:00Z",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Centraal Station",
+      "lat": 52.377753999999996,
+      "lon": 4.901026000000001,
+      "arrival": "2026-12-11T09:11:00Z",
+      "scheduledArrival": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "A3",
+      "track": "A3",
+      "cancelled": false
+     },
+     "duration": 120,
+     "startTime": "2026-12-11T09:09:00Z",
+     "endTime": "2026-12-11T09:11:00Z",
+     "scheduledStartTime": "2026-12-11T09:09:00Z",
+     "scheduledEndTime": "2026-12-11T09:11:00Z",
+     "realTime": false,
+     "headsign": "Centraal Station",
+     "agencyName": "GVB",
+     "routeShortName": "14",
+     "displayName": "14",
+     "cancelled": false,
+     "intermediateStops": [],
+     "legGeometry": {
+      "points": "_xu{bBgnxiHM\\yp@y}@eAwAe@y@M?eM_S_Xu`@m^yi@qBqC?[?]MwA?wAYy@?{@?sBXsC?y@\\uBV]L{@d@y@N]J]f@wAjBqDfAoDR]Ly@t@qD?[d@mEY]?qC?]K{VWuB?qCWyKg@aUkCgh@{@eS?y@?wASuBiA{UOkF?[UwAOwAU{@]y@S[{@y@wAwA_@[_HoCmA]M[g@?]?e@?gA@{@?q@?eAz@M?Y?wBz@yArCqClFOjEe@rCMvL_Bzb@JZ",
+      "precision": 6,
+      "length": 77
+     }
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Amsterdam, Centraal Station",
+      "lat": 52.377753999999996,
+      "lon": 4.901026000000001,
+      "arrival": "2026-12-11T09:11:00Z",
+      "departure": "2026-12-11T09:11:00Z",
+      "scheduledArrival": "2026-12-11T09:11:00Z",
+      "scheduledDeparture": "2026-12-11T09:11:00Z",
+      "scheduledTrack": "A3",
+      "track": "A3",
+      "cancelled": false
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3791,
+      "lon": 4.9003,
+      "arrival": "2026-12-11T09:15:00Z",
+      "scheduledArrival": "2026-12-11T09:15:00Z"
+     },
+     "duration": 240,
+     "startTime": "2026-12-11T09:11:00Z",
+     "endTime": "2026-12-11T09:15:00Z",
+     "scheduledStartTime": "2026-12-11T09:11:00Z",
+     "scheduledEndTime": "2026-12-11T09:15:00Z",
+     "realTime": false,
+     "distance": 251.0,
+     "legGeometry": {
+      "points": "mh{{bBaicjHWlC??MxA??Y@??YB??Y@??I@K???YB??U@??c@B??E???S@??W@??_AS??uCy@e@g@??_CfJ??kBiB??mCgC??qKna@??y@zC??c@bB??Ux@??EN??q@jC??y@|C??uGvV??_C{B??}@y@??iAeAa@~A??Oh@??c@c@??oDkD??wBuB??gDeD??eDaD??aA_A??fDiM",
+      "precision": 6,
+      "length": 75
+     }
+    }
+   ]
+  }
+ ],
+ "direct": [
+  {
+   "duration": 772,
+   "startTime": "2026-12-11T09:00:00Z",
+   "endTime": "2026-12-11T09:12:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 52.3731,
+      "lon": 4.8926,
+      "departure": "2026-12-11T09:00:00Z",
+      "scheduledDeparture": "2026-12-11T09:00:00Z"
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.3791,
+      "lon": 4.9003,
+      "arrival": "2026-12-11T09:12:00Z",
+      "scheduledArrival": "2026-12-11T09:12:00Z"
+     },
+     "duration": 772,
+     "startTime": "2026-12-11T09:00:00Z",
+     "endTime": "2026-12-11T09:12:00Z",
+     "scheduledStartTime": "2026-12-11T09:00:00Z",
+     "scheduledEndTime": "2026-12-11T09:12:00Z",
+     "realTime": false,
+     "distance": 905.0,
+     "legGeometry": {
+      "points": "uar{bBgnsiHaJcE??y@q@??GE??GE??o@k@??mH_L??y@mA??iIyO??qQmW??wIuL??yQ{V??mM_Q??kWs]??q_@yh@??mLwP??uAoB??uX{c@??uVu]qDeF??{McS??cKmO??_@Wg@BoAhA??Sc@MY??aAcB??M[]{@??CMOa@??Ws@??GQUm@??Oa@??Qk@??KWo@cA??Yc@??KQ??Ye@??g@}@k@cA??s@_A??YS??]_@??yBkBiEgH??EE??sJoO??kAkB??o@aA??qGaNuCcN??qI_I??eBcB??uBoB??uHiH??uGvV??_C{B??}@y@??iAeAa@~A??Oh@??c@c@??oDkD??wBuB??gDeD??eDaD??aA_A??fDiM",
+      "precision": 6,
+      "length": 130
+     }
+    }
+   ]
+  }
+ ],
+ "previousPageCursor": "EARLIER|1796979600",
+ "nextPageCursor": "LATER|1796980020"
+}

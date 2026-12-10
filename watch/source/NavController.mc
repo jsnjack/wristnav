@@ -155,6 +155,13 @@ class NavController {
     //! came back to the route.
     public var reroutesUnanswered as Number = 0;
     private var _arrivalDismissed as Boolean = false;
+    //! The recording was paused for a ride on public transport, and goes
+    //! on when the walker gets off (handleRide).
+    private var _ridePaused as Boolean = false;
+    //! Unit tests and the demo move the wall clock with this many seconds.
+    public var clockShift as Number = 0;
+    //! The minute the ride page last showed, so a tick redraws it once a minute.
+    private var _rideMinute as Number = -1;
     private var _chunkSetId as Number = -1;
     private var _chunks as Array<String?> = [] as Array<String?>;
     // A complete street set still being indexed; it replaces streets once done.
@@ -466,17 +473,39 @@ class NavController {
     //! progress. Without a recording, the part of the route behind the walker.
     function progress() as Float {
         var left = guidance.remaining();
+        var route = guidance.route;
+        if (route != null && route.rides.size() > 0) {
+            // The recording leaves out the rides.
+            return route.length > 0.0f ? (route.length - left) / route.length : 0.0f;
+        }
         var info = recorder.hasSession() ? Activity.getActivityInfo() : null;
         var done = 0.0f;
         if (info != null && info.elapsedDistance != null) {
             done = info.elapsedDistance as Float;
         }
-        var route = guidance.route;
         if (done <= 0.0f && route != null) {
             done = route.length - left;
         }
         var total = done + left;
         return total > 0.0f ? done / total : 0.0f;
+    }
+
+    //! Whole minutes to the destination: at the walker's own speed, and
+    //! on public transport by the timetable to the end of the last ride,
+    //! then on foot from its stop.
+    function minutesLeft() as Number {
+        var speed = travelSpeed();
+        var route = guidance.route;
+        var left = guidance.remaining();
+        if (route == null || route.rides.size() == 0) {
+            return Format.minutesFor(left, speed);
+        }
+        var last = route.rides[route.rides.size() - 1];
+        if (guidance.along >= last.alightAlong && guidance.rideIndex < 0) {
+            return Format.minutesFor(left, speed);
+        }
+        var riding = last.arrives - epochNow();
+        return (riding > 0 ? (riding + 30) / 60 : 0) + Format.minutesFor(route.length - last.alightAlong, speed);
     }
 
     //! True while the arrival page shows: from arriving until BACK, or until
@@ -538,6 +567,7 @@ class NavController {
     //! START while recording: stops the timer; the pause menu follows.
     function pauseRecording() as Void {
         recorder.pause();
+        _ridePaused = false;
         Log.line("recording: paused");
         Buzz.short();
         gpsAfterRecording();
@@ -584,12 +614,38 @@ class NavController {
             WatchUi.requestUpdate();
         }
         restartGpsIfQuiet();
+        tickRide();
         if (ticks % (PHONE_CHECK_MS / TICK_MS) == 0) {
             checkPhone();
         }
         if (closing && System.getTimer() - _closingSince >= EXIT_WAIT_MS) {
             exitApp();
         }
+    }
+
+    //! Follows a ride on public transport without a fix, by the timetable,
+    //! and redraws the ride page when it changes or a minute passes.
+    function tickRide() as Void {
+        if (guidance.route == null) {
+            return;
+        }
+        var epoch = epochNow();
+        var event = guidance.updateRide(epoch, hasFix && !gpsLost());
+        handleRide(event);
+        if (guidance.rideIndex < 0) {
+            return;
+        }
+        var state = guidanceState();
+        if (event != GuidanceEvent.NONE || state != _drawnState || epoch / 60 != _rideMinute) {
+            _drawnState = state;
+            _rideMinute = epoch / 60;
+            WatchUi.requestUpdate();
+        }
+    }
+
+    //! Seconds since 1970 on the wall clock, which the timetable uses.
+    function epochNow() as Number {
+        return Time.now().value() + clockShift;
     }
 
     //! Says hello whenever the phone connects, so it can resend a route the
@@ -740,13 +796,21 @@ class NavController {
         hasFix = true;
         gpsReady = true;
         _lastFixTime = time;
-        track.add(x, y);
+        // The walked path leaves out the rides.
+        if (guidance.ridePhase < RidePhase.ABOARD) {
+            track.add(x, y);
+        }
         guidance.speed = speed;
         var event = guidance.update(x, y, time);
         if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
             steerHeading(headingRadians);
         }
         handle(event, time);
+        var rideEvent = guidance.updateRide(epochNow(), true);
+        handleRide(rideEvent);
+        if (rideEvent != GuidanceEvent.NONE) {
+            event = rideEvent;
+        }
         var asked = requestRerouteIfDue(time);
         if (!asked && !regained && event == GuidanceEvent.NONE && !changedOnScreen(speed)) {
             return false;
@@ -833,7 +897,8 @@ class NavController {
     //! The guidance facts the screens show that a small move does not change.
     private function guidanceState() as Number {
         var g = guidance;
-        return g.nextTurn * 16 + (g.missedTurn ? 1 : 0) + (g.isOffRoute ? 2 : 0) + (g.hasArrived ? 4 : 0) + (rerouting ? 8 : 0);
+        return g.nextTurn * 16 + (g.missedTurn ? 1 : 0) + (g.isOffRoute ? 2 : 0) + (g.hasArrived ? 4 : 0) + (rerouting ? 8 : 0)
+            + (g.rideIndex + 1) * 1048576 + g.ridePhase * 8388608 + g.rideStopsPassed * 67108864;
     }
 
     //! Handles one message from the phone app.
@@ -929,6 +994,11 @@ class NavController {
         var wasOff = guidance.isOffRoute || rerouting;
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
         guidance.setRoute(route);
+        if (_ridePaused) {
+            // The new route pauses it again if the walker is still riding.
+            _ridePaused = false;
+            recorder.start(riding);
+        }
         rerouting = false;
         reroutesUnanswered = 0;
         _arrivalDismissed = false;
@@ -1168,9 +1238,48 @@ class NavController {
         }
     }
 
+    //! Acts on a ride event (Guidance.updateRide): the get-off alerts, and
+    //! the recording paused while riding, so the walk has no stretch at the
+    //! vehicle's speed (docs/navigation.md, "Public transport"). The log
+    //! names the ride's number, not its line or stops.
+    private function handleRide(event as Number) as Void {
+        if (event == GuidanceEvent.NONE) {
+            return;
+        }
+        var how = guidance.rideByClock ? "by the timetable" : "by GPS";
+        var ride = "ride " + (guidance.rideIndex + 1);
+        if (event == GuidanceEvent.AT_STOP) {
+            var current = guidance.currentRide() as Ride;
+            Log.line(ride + ": at the stop, departs in " + (current.departs - epochNow()) + " s, " + how);
+        } else if (event == GuidanceEvent.BOARDED) {
+            Log.line(ride + ": aboard, " + how);
+        } else if (event == GuidanceEvent.NEXT_STOP_OFF) {
+            Log.line(ride + ": next stop is the walker's, " + how);
+            Buzz.turnSoon();
+            Buzz.light();
+        } else if (event == GuidanceEvent.GET_OFF) {
+            Log.line(ride + ": get off, " + how);
+            Buzz.turnNow();
+            Buzz.light();
+        } else if (event == GuidanceEvent.RIDE_ENDED) {
+            Log.line("ride: ended, " + how);
+            if (_ridePaused) {
+                _ridePaused = false;
+                recorder.start(riding);
+                Log.line("recording: on after the ride");
+            }
+            return;
+        }
+        if (guidance.ridePhase >= RidePhase.ABOARD && recorder.isRecording()) {
+            recorder.pause();
+            _ridePaused = true;
+            Log.line("recording: paused for the ride");
+        }
+    }
+
     //! Returns true when it asked the phone for a new route.
     private function requestRerouteIfDue(time as Number) as Boolean {
-        if (!guidance.isOffRoute || guidance.hasArrived || !autoReroute || !isPhoneConnected()
+        if (!guidance.isOffRoute || guidance.hasArrived || guidance.rideIndex >= 0 || !autoReroute || !isPhoneConnected()
                 || time - _lastRerouteAt < rerouteWait()) {
             return false;
         }

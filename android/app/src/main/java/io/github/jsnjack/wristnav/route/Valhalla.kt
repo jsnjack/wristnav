@@ -50,7 +50,7 @@ object Valhalla {
     fun url(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): String {
         val heading = if (bearing != null) ""","heading":${Math.floorMod(bearing, 360)},"heading_tolerance":$HEADING_TOLERANCE""" else ""
         val costing = when (mode) {
-            TravelMode.WALK -> """"costing":"pedestrian""""
+            TravelMode.WALK, TravelMode.TRANSIT -> """"costing":"pedestrian""""
             // A city bike at its rider's speed; Valhalla's "City" type keeps to paved ways.
             TravelMode.CYCLE -> """"costing":"bicycle","costing_options":{"bicycle":{"bicycle_type":"City","cycling_speed":25}}"""
         }

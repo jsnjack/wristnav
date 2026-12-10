@@ -1,0 +1,193 @@
+package io.github.jsnjack.wristnav
+
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.nav.NavigationSession
+import io.github.jsnjack.wristnav.nav.Phase
+import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.nav.Problem
+import io.github.jsnjack.wristnav.nav.StreetsStatus
+import io.github.jsnjack.wristnav.nav.WatchChannel
+import io.github.jsnjack.wristnav.route.RouteException
+import io.github.jsnjack.wristnav.route.Router
+import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.route.TurnCode
+import io.github.jsnjack.wristnav.route.WalkRoute
+import io.github.jsnjack.wristnav.streets.StreetData
+import io.github.jsnjack.wristnav.streets.StreetKind
+import io.github.jsnjack.wristnav.streets.StreetSource
+import io.github.jsnjack.wristnav.streets.Way
+import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.transit.TransitPlanner
+import io.github.jsnjack.wristnav.transit.TransitPreference
+import io.github.jsnjack.wristnav.transit.Transitous
+import io.github.jsnjack.wristnav.transit.TripPage
+import io.github.jsnjack.wristnav.watch.WatchMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Public transport in the session: the trips, choosing one, sending it, and rerouting by public transport. */
+class TransitSessionTest {
+    private val rijksmuseum = LatLon(52.3600, 4.8852)
+    private val noorderpark = Place("Noorderpark", LatLon(52.3893, 4.9255))
+
+    private fun page(name: String) = Transitous.parse(javaClass.getResource("/routes/$name")!!.readText())
+
+    /** Answers with the given pages or throws the given RouteExceptions, in order, and records the requests. */
+    private class FakePlanner(vararg answers: Any) : TransitPlanner {
+        val answers = ArrayDeque(answers.toList())
+        val requests = ArrayList<Triple<LatLon, TransitOptions, String?>>()
+
+        override suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String?): TripPage {
+            requests.add(Triple(from, options, cursor))
+            return when (val next = answers.removeFirst()) {
+                is RouteException -> throw next
+                else -> next as TripPage
+            }
+        }
+    }
+
+    /** Records the lines it was asked for. */
+    private class FakeStreets : StreetSource {
+        val lines = ArrayList<List<List<LatLon>>>()
+
+        override suspend fun fetch(line: List<LatLon>, radiusMetres: Int): StreetData = fetchAll(listOf(line), radiusMetres)
+
+        override suspend fun fetchAll(lines: List<List<LatLon>>, radiusMetres: Int): StreetData {
+            this.lines.add(lines)
+            return StreetData(listOf(Way(StreetKind.MINOR, lines.first().take(2))))
+        }
+    }
+
+    private class Watch : WatchChannel {
+        val sent = ArrayList<Map<String, Any>>()
+
+        override fun send(message: Map<String, Any>, onDelivered: () -> Unit) {
+            sent.add(message)
+        }
+
+        override fun openApp() {}
+    }
+
+    private val noRouter = object : Router {
+        override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute =
+            throw AssertionError("public transport needs no router")
+    }
+
+    private fun test(block: suspend CoroutineScope.(CoroutineScope) -> Unit) = runBlocking {
+        val scope = CoroutineScope(coroutineContext + Job())
+        try {
+            block(scope)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun session(scope: CoroutineScope, planner: FakePlanner, streets: FakeStreets = FakeStreets(), watch: Watch = Watch()): NavigationSession {
+        var id = 100
+        return NavigationSession(noRouter, streets, watch, scope, { id++ }, transit = planner)
+    }
+
+    @Test
+    fun theTripsAreListedThenOneIsShownAndSent() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val streets = FakeStreets()
+        val watch = Watch()
+        val session = session(scope, FakePlanner(metro), streets, watch)
+        val options = TransitOptions(preference = TransitPreference.FEWER_TRANSFERS)
+        assertTrue(session.planTrips(rijksmuseum, noorderpark, options))
+        assertEquals(Phase.TRIPS, session.state.value.phase)
+        assertEquals(TravelMode.TRANSIT, session.state.value.mode)
+        assertEquals(4, session.state.value.trips!!.trips.size)
+        assertNull(session.state.value.route)
+
+        val trip = metro.trips.first()
+        assertTrue(session.chooseTrip(trip))
+        session.streetsJob?.join()
+        val state = session.state.value
+        assertEquals(Phase.PREVIEW, state.phase)
+        assertEquals(trip, state.trip)
+        assertEquals(1, state.route!!.rides.size)
+        assertEquals(StreetsStatus.READY, state.streets)
+        // Streets along the two walks only, not along the metro.
+        assertEquals(2, streets.lines.single().size)
+
+        session.send()
+        val route = watch.sent.first { it["t"] == "route" }
+        assertEquals(1, (route["legs"] as List<*>).size)
+        assertTrue((route["turns"] as List<*>).any { (it as List<*>)[1] == TurnCode.BOARD.code })
+        // The watch guides the walking parts as a walk.
+        assertEquals(0, (route["cfg"] as List<*>)[4])
+    }
+
+    @Test
+    fun backFromATripShowsTheTripsAgain() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val session = session(scope, FakePlanner(metro))
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions())
+        session.chooseTrip(metro.trips[1])
+        session.backToTrips()
+        assertEquals(Phase.TRIPS, session.state.value.phase)
+        assertEquals(metro, session.state.value.trips)
+        assertNull(session.state.value.trip)
+        assertTrue(session.chooseTrip(metro.trips[2]))
+        assertEquals(metro.trips[2], session.state.value.trip)
+    }
+
+    @Test
+    fun laterTripsComeAfterTheListedOnesWithTheSameOptions() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val walk = page("transitous-dam-centraal.json")
+        val later = TripPage(metro.trips.take(1) + walk.trips, later = "LATER|2")
+        val planner = FakePlanner(metro, later)
+        val session = session(scope, planner)
+        val options = TransitOptions(wheelchair = true)
+        session.planTrips(rijksmuseum, noorderpark, options)
+        session.moreTrips(later = true)
+        val trips = session.state.value.trips!!
+        // The trip listed already and the walk are left out.
+        assertEquals(metro.trips + walk.trips.drop(1), trips.trips)
+        assertEquals("LATER|2", trips.later)
+        assertEquals(options, planner.requests[1].second)
+        assertEquals(metro.later, planner.requests[1].third)
+        assertFalse(session.state.value.loadingMore)
+    }
+
+    @Test
+    fun noTripIsAProblemToShow() = test { scope ->
+        val session = session(scope, FakePlanner(RouteException(RouteException.Reason.NETWORK, "offline")))
+        assertFalse(session.planTrips(rijksmuseum, noorderpark, TransitOptions()))
+        assertEquals(Phase.IDLE, session.state.value.phase)
+        assertEquals(Problem.NO_NETWORK, session.state.value.problem)
+    }
+
+    @Test
+    fun aRerouteTakesTheTripThatArrivesFirstFromWhereTheWalkerIs() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val again = page("transitous-rijks-noorderpark.json")
+        val planner = FakePlanner(metro, again)
+        val watch = Watch()
+        val session = session(scope, planner, watch = watch)
+        val leaveAt = TransitOptions(time = metro.trips[0].start, arriveBy = true)
+        session.planTrips(rijksmuseum, noorderpark, leaveAt)
+        session.chooseTrip(metro.trips[3])
+        session.send()
+        val first = watch.sent.last { it["t"] == "route" }["id"] as Int
+        val here = LatLon(52.3610, 4.8860)
+        session.onWatchMessage(WatchMessage.Reroute(first, here, 90))
+        val earliest = again.trips.minBy { it.end }
+        assertEquals(earliest, session.state.value.trip)
+        assertEquals(1, session.state.value.reroutes)
+        // From the walker, leaving now.
+        assertEquals(here, planner.requests[1].first)
+        assertNull(planner.requests[1].second.time)
+        assertFalse(planner.requests[1].second.arriveBy)
+        assertTrue(watch.sent.last { it["t"] == "route" }["id"] != first)
+    }
+}

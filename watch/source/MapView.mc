@@ -3,6 +3,8 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
+import Toybox.Time;
+import Toybox.Time.Gregorian;
 import Toybox.WatchUi;
 
 //! The street view and the data page (docs/prototypes.html).
@@ -34,6 +36,9 @@ class MapView extends WatchUi.View {
     const COLOR_NO_PHONE = 0xFFAA00;
     //! The "then" sign: smaller than the next turn's and set off by a bar.
     const COLOR_THEN = 0xFFFFFF;
+    //! The ride page's band with the line, and a ride's width on the map.
+    const RIDE_BAND = 78;
+    const RIDE_WIDTH = 3;
     const THEN_WIDTH = 33;
 
     //! The visible map is the round screen above the turn panel. Widened by
@@ -96,6 +101,8 @@ class MapView extends WatchUi.View {
             drawArrived(dc);
         } else if (_c.showData) {
             drawData(dc);
+        } else if (_c.guidance.rideIndex >= 0) {
+            drawRide(dc);
         } else {
             drawMap(dc);
         }
@@ -163,6 +170,78 @@ class MapView extends WatchUi.View {
         dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 222, Graphics.FONT_XTINY, hint, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         drawToast(dc, 20);
+    }
+
+    //! The ride page, which replaces the map from the stop until the walker
+    //! gets off (docs/navigation.md, "Public transport"): the line and its
+    //! direction in the line's colour, then the departure while waiting, the
+    //! stops left while riding, and "Next stop" and "Get off now" on green.
+    private function drawRide(dc as Dc) as Void {
+        var g = _c.guidance;
+        var ride = g.currentRide() as Ride;
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var band = ride.colour >= 0 ? ride.colour : COLOR_GUIDE;
+        var ink = Draw.inkOn(band);
+        dc.setColor(band, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 0, 260, RIDE_BAND);
+        var lineWidth = dc.getTextWidthInPixels(ride.line, Graphics.FONT_MEDIUM);
+        var left = CX - (26 + 8 + lineWidth) / 2;
+        Draw.vehicle(dc, left + 13, 36, 26, ink);
+        dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + 34, 36, Graphics.FONT_MEDIUM, ride.line, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (ride.headsign.length() > 0) {
+            // The watch's fonts have no arrow.
+            dc.drawText(CX, 64, Graphics.FONT_XTINY, fit(dc, "to " + ride.headsign, Graphics.FONT_XTINY, 200), center);
+        }
+        var exit = ride.exitName();
+        var phase = g.ridePhase;
+        if (phase >= RidePhase.NEXT_OFF) {
+            dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(0, RIDE_BAND + 6, 260, 128);
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 114, Graphics.FONT_MEDIUM, phase == RidePhase.GET_OFF ? "Get off now" : "Next stop", center);
+            dc.drawText(CX, 148, Graphics.FONT_SMALL, fit(dc, exit, Graphics.FONT_SMALL, 220), center);
+            dc.drawText(CX, 178, Graphics.FONT_XTINY, phase == RidePhase.GET_OFF ? "then follow the map" : "get off · " + clockAt(ride.arrives), center);
+        } else if (phase == RidePhase.WAITING) {
+            var wait = ride.departs - _c.epochNow();
+            var when = wait >= 60 ? "in " + ((wait + 30) / 60) + " min" : "due now";
+            drawRideField(dc, "DEPARTS", clockAt(ride.departs));
+            dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 164, Graphics.FONT_SMALL,
+                fit(dc, ride.platform.length() > 0 ? when + " · platform " + ride.platform : when, Graphics.FONT_SMALL, 220), center);
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 192, Graphics.FONT_XTINY, fit(dc, stops(g.stopsLeft()) + " to " + exit, Graphics.FONT_XTINY, 200), center);
+        } else {
+            drawRideField(dc, "STOPS LEFT", g.stopsLeft().format("%d"));
+            dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 164, Graphics.FONT_SMALL, fit(dc, exit, Graphics.FONT_SMALL, 220), center);
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 192, Graphics.FONT_XTINY, "get off · " + clockAt(ride.arrives), center);
+        }
+        if (g.rideByClock) {
+            // No fix on the line, as underground: the stops count by the timetable.
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 222, Graphics.FONT_XTINY, "by timetable", center);
+        }
+        drawToast(dc, RIDE_BAND + 8);
+    }
+
+    private function drawRideField(dc as Dc, label as String, value as String) as Void {
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 96, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 128, Graphics.FONT_NUMBER_MILD, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! "1 stop", "3 stops".
+    private function stops(count as Number) as String {
+        return count == 1 ? "1 stop" : count.format("%d") + " stops";
+    }
+
+    //! The time of day at epoch (seconds since 1970), in the watch's format.
+    private function clockAt(epoch as Number) as String {
+        var info = Gregorian.info(new Time.Moment(epoch), Time.FORMAT_SHORT);
+        return Format.clockAfter((info.hour as Number) * 60 + (info.min as Number), 0, System.getDeviceSettings().is24Hour);
     }
 
     private function drawMap(dc as Dc) as Void {
@@ -359,6 +438,10 @@ class MapView extends WatchUi.View {
         var ky = _cy + _px * ss + _py * cs;
         var joints = width > 3;
         var radius = width / 2;
+        // A ride draws thin in its line's colour: the walker rides it, not walks it.
+        var rides = route.rides;
+        var r = 0;
+        var styled = false;
         var ax = g.nearestX;
         var ay = g.nearestY;
         var lastX = ax * cs - ay * ss + kx;
@@ -405,6 +488,18 @@ class MapView extends WatchUi.View {
                 }
                 var nx = bx * cs - by * ss + kx;
                 var ny = ky - bx * ss - by * cs;
+                if (rides.size() > 0) {
+                    while (r < rides.size() - 1 && i > rides[r].alight) {
+                        r++;
+                    }
+                    var onRide = i > rides[r].board && i <= rides[r].alight;
+                    if (onRide != styled) {
+                        styled = onRide;
+                        dc.setColor(onRide ? (rides[r].colour >= 0 ? rides[r].colour : _muted) : color, Graphics.COLOR_TRANSPARENT);
+                        dc.setPenWidth(onRide ? RIDE_WIDTH : width);
+                        joints = !onRide && width > 3;
+                    }
+                }
                 dc.drawLine(lastX, lastY, nx, ny);
                 if (joints) {
                     dc.fillCircle(nx, ny, radius);
@@ -616,8 +711,7 @@ class MapView extends WatchUi.View {
         } else if (offRoute && !connected) {
             text = "No phone link";
         } else {
-            var left = _c.guidance.remaining();
-            text = Format.distance(left) + " · " + Format.travelTime(left, _c.travelSpeed());
+            text = Format.distance(_c.guidance.remaining()) + " · " + Format.duration(_c.minutesLeft());
         }
         var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
         dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
@@ -666,7 +760,7 @@ class MapView extends WatchUi.View {
             dc.drawText(left + 30, 36, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
         var left = _c.guidance.remaining();
-        var minutes = Format.minutesFor(left, _c.travelSpeed());
+        var minutes = _c.minutesLeft();
         var now = System.getClockTime();
         var arrive = Format.clockAfter(now.hour * 60 + now.min, minutes, System.getDeviceSettings().is24Hour);
         var info = Activity.getActivityInfo();

@@ -102,7 +102,9 @@ simulator ([docs/simulator.md](docs/simulator.md)).
    to the track.
 2. Choose **Walk** or **Cycle**. The app finds a route from where you are,
    draws it on the map and shows its length, time and turns. Tap **Send to
-   watch**.
+   watch**. With **Public transport** it lists trips instead, as Google Maps
+   does: choose when to leave or arrive and which modes to ride under
+   **Options**, then tap a trip to see its steps and send it.
 3. The watch asks to open Wristnav (or opens it, if it is already running).
    The route appears at once; the streets follow within a minute.
 4. Walk. Two buzzes 50 m before a turn, three at the turn. If you walk past
@@ -115,6 +117,12 @@ simulator ([docs/simulator.md](docs/simulator.md)).
    you have arrived. Press START and choose Save to keep the walk in your
    activities, or Discard; either closes Wristnav and ends navigation on the
    phone.
+
+On a public transport trip the watch guides the walks as usual. From the
+stop it shows the line, the departure and then the stops left, buzzes twice
+when the next stop is yours and three times to get off, and pauses the
+recording while you ride. Underground, without GPS, it counts the stops by
+the timetable.
 
 On the watch, UP and DOWN zoom, BACK switches between the map and the data
 page, and START pauses, as in the watch's own activities: Resume, Save or
@@ -138,6 +146,7 @@ OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 | What | Service |
 |------|---------|
 | Walking and cycling routes | BRouter (brouter.de), Valhalla and OSRM (FOSSGIS, for openstreetmap.org), tried in the order set in Settings |
+| Public transport | Transitous (transitous.org), community-run, with timetables from the operators |
 | Search, suggestions, naming a tapped point | Photon by komoot; when it fails, Nominatim (openstreetmap.org) for a search you ask for, and Android's geocoder for suggestions or when Nominatim fails too |
 | The map on the phone | OpenFreeMap |
 | Streets for the watch | OpenFreeMap, the same tiles as the map |
@@ -148,7 +157,8 @@ wide margin. [docs/routing.md](docs/routing.md),
 describe them and their failures.
 
 Privacy: the start, the destination and the walker's position at a reroute go
-to the routing servers; what you type in the search bar goes to Photon with
+to the routing servers, or for public transport to Transitous, rounded to
+about 10 m; what you type in the search bar goes to Photon with
 your position rounded to about 1 km (to Nominatim and Android's geocoder
 instead when Photon fails), and a point you tap on the map goes to
 Photon to be named; the map tiles you look at come from
@@ -246,5 +256,6 @@ commit.
 | [docs/simulator.md](docs/simulator.md) | the headless simulator, watch tests, the demo walk |
 
 Map data © OpenStreetMap contributors, under the Open Database Licence.
-Routes by BRouter (brouter.de), and Valhalla and OSRM on the FOSSGIS servers, search by Photon
+Routes by BRouter (brouter.de), and Valhalla and OSRM on the FOSSGIS servers, public transport
+by Transitous (transitous.org/sources), search by Photon
 (komoot) and Nominatim (openstreetmap.org), map tiles by OpenFreeMap.

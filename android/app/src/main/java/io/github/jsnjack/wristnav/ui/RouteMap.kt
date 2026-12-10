@@ -35,6 +35,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -46,12 +47,16 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-/** What the map shows: the route, the destination and the walker. */
+/** What the map shows: the route, the destination and the walker, and the route's rides on public transport. */
 data class MapModel(
     val route: List<LatLon>? = null,
     val destination: LatLon? = null,
     val here: LatLon? = null,
+    val rides: List<MapRide> = emptyList(),
 )
+
+/** A ride on public transport along the route, drawn in its line's colour (ARGB; null for none). */
+data class MapRide(val points: List<LatLon>, val colour: Int?)
 
 /**
  * The OpenStreetMap street map from OpenFreeMap (free, no key) through
@@ -145,6 +150,12 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
         val loaded = style ?: return@LaunchedEffect
         val line = model.route?.takeIf { it.size >= 2 }?.let { Feature.fromGeometry(LineString.fromLngLats(it.map(::point))) }
         loaded.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(line)))
+        val rides = model.rides.filter { it.points.size >= 2 }.map { ride ->
+            Feature.fromGeometry(LineString.fromLngLats(ride.points.map(::point))).apply {
+                addStringProperty(COLOUR, "#%06x".format((ride.colour ?: RIDE_GREY) and 0xFFFFFF))
+            }
+        }
+        loaded.getSourceAs<GeoJsonSource>(RIDES)?.setGeoJson(FeatureCollection.fromFeatures(rides))
         loaded.getSourceAs<GeoJsonSource>(DESTINATION)?.setGeoJson(model.destination.toFeatures())
         loaded.getSourceAs<GeoJsonSource>(HERE)?.setGeoJson(model.here.toFeatures())
     }
@@ -178,6 +189,7 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
 
 private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource(ROUTE))
+    style.addSource(GeoJsonSource(RIDES))
     style.addSource(GeoJsonSource(DESTINATION))
     style.addSource(GeoJsonSource(HERE))
     style.addImage(PIN, pinBitmap())
@@ -195,12 +207,21 @@ private fun addLayers(style: Style) {
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
     )
+    // A ride covers the route in its line's colour: the walker rides it, not walks it.
+    val rides = LineLayer(RIDES, RIDES).withProperties(
+        PropertyFactory.lineColor(Expression.toColor(Expression.get(COLOUR))),
+        PropertyFactory.lineWidth(6f),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+    )
     if (labels != null) {
         style.addLayerBelow(casing, labels)
         style.addLayerBelow(line, labels)
+        style.addLayerBelow(rides, labels)
     } else {
         style.addLayer(casing)
         style.addLayer(line)
+        style.addLayer(rides)
     }
     style.addLayer(
         CircleLayer(HERE, HERE).withProperties(
@@ -259,6 +280,11 @@ private fun Int.dp() = androidx.compose.ui.unit.Dp(toFloat())
 private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty"
 private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
 private const val ROUTE = "route"
+private const val RIDES = "rides"
+private const val COLOUR = "colour"
+
+/** A ride whose line has no colour of its own. */
+private const val RIDE_GREY = 0x607D8B
 private const val DESTINATION = "destination"
 private const val HERE = "here"
 private const val PIN = "pin"

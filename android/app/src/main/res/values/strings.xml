@@ -31,10 +31,14 @@
     <string name="import_gpx">Import GPX</string>
     <string name="mode_walk">Walk</string>
     <string name="mode_cycle">Cycle</string>
+    <string name="mode_transit">Public transport</string>
 
     <string name="stat_distance">distance</string>
     <string name="stat_walk">walk</string>
     <string name="stat_ride">ride</string>
+    <string name="stat_trip">trip</string>
+    <string name="stat_arrive">arrive</string>
+    <string name="stat_walking">walking</string>
     <string name="stat_new_route">new route</string>
     <plurals name="stat_turns">
         <item quantity="one">turn</item>
@@ -125,4 +129,41 @@
         <item quantity="other">Rerouted %1$d× · new route %2$s</item>
     </plurals>
     <string name="notification_problem">Reroute failed; the watch will ask again.</string>
+
+    <!-- Public transport (TravelMode.TRANSIT), as in Google Maps. -->
+    <string name="planning_trips">Finding trips…</string>
+    <string name="transit_leave_now">Leave now</string>
+    <string name="transit_depart_at">Depart %1$s</string>
+    <string name="transit_arrive_by">Arrive by %1$s</string>
+    <string name="transit_options">Options</string>
+    <string name="transit_when_depart">Depart at</string>
+    <string name="transit_when_arrive">Arrive by</string>
+    <string name="transit_today">Today</string>
+    <string name="transit_tomorrow">Tomorrow</string>
+    <string name="transit_modes">Preferred modes</string>
+    <string name="transit_route">Route</string>
+    <string name="transit_wheelchair">Wheelchair accessible</string>
+    <string name="kind_bus">Bus</string>
+    <string name="kind_metro">Metro</string>
+    <string name="kind_tram">Tram</string>
+    <string name="kind_train">Train</string>
+    <string name="kind_ferry">Ferry</string>
+    <string name="preference_best">Best route</string>
+    <string name="preference_fewer_transfers">Fewer transfers</string>
+    <string name="preference_less_walking">Less walking</string>
+    <string name="trips_earlier">Earlier</string>
+    <string name="trips_later">Later</string>
+    <string name="trips_all">All trips</string>
+    <string name="trip_times">%1$s – %2$s</string>
+    <string name="trip_from">%1$s from %2$s</string>
+    <string name="trip_platform">platform %1$s</string>
+    <string name="trip_walk_only">Walk all the way</string>
+    <string name="step_walk_to">Walk %1$s to %2$s</string>
+    <string name="step_ride">%1$s from %2$s</string>
+    <string name="step_get_off">Get off at %1$s, %2$s</string>
+    <plurals name="step_stops">
+        <item quantity="one">%1$d stop, %2$s</item>
+        <item quantity="other">%1$d stops, %2$s</item>
+    </plurals>
+    <string name="transit_attribution">Public transport by Transitous</string>
 </resources>

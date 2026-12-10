@@ -48,9 +48,15 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
 
 ## Next
 
-- [ ] Walk and public transport ("walk 5 min, metro 5 stops, walk 10 min"):
-  feasible with Transitous, keyless; the report with a proposed Amsterdam
-  trial is `reports/walk-and-transit.html` (not in git). Decide.
+- [ ] Public transport, built 2026-12-10 (`reports/walk-and-transit.html`,
+  "Build plan"): ride it in Amsterdam once by metro (GPS lost underground)
+  and once by tram or bus (GPS all the way). Check in `make logs` and
+  WRISTNAV.TXT: when "ride 1: at the stop", "aboard", "next stop" and "get
+  off" came against the real vehicle, whether they went "by GPS" or "by the
+  timetable", and whether any reroute was asked during the ride.
+- [ ] Public transport, later: live times during the trip (the watch has
+  only the timetable it got), check-in and check-out reminders, trips beyond
+  32 km.
 - [ ] On a walk, check the pause menu: START, Resume, and Save closing the
   app and ending navigation on the phone.
 - [ ] Try GPX import on a real downloaded track: a walk in nature and one in

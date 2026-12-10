@@ -29,6 +29,10 @@ import io.github.jsnjack.wristnav.streets.TileStreets
 import io.github.jsnjack.wristnav.track.Gpx
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.track.TrackException
+import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.transit.TransitWhen
+import io.github.jsnjack.wristnav.transit.TransitousPlanner
+import io.github.jsnjack.wristnav.transit.Trip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +100,11 @@ class Navigator(private val context: Context) {
         Provider.VALHALLA to ValhallaRouter(http),
         Provider.OSRM to OsrmRouter(http),
     )
+    private val mutableWhen = MutableStateFlow(TransitWhen())
+
+    /** When public transport is planned for; back to now when the app starts again. */
+    val transitWhen: StateFlow<TransitWhen> = mutableWhen
+
     private val session = NavigationSession(
         router = FallbackRouter { settings.values.value.routeOrder.map(routers::getValue) },
         streetSource = TileStreets(http),
@@ -105,6 +114,7 @@ class Navigator(private val context: Context) {
         config = { mode -> settings.values.value.session(mode) },
         log = { Log.i(WatchLink.TAG, it) },
         clock = SystemClock::elapsedRealtime,
+        transit = TransitousPlanner(http),
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
@@ -393,7 +403,40 @@ class Navigator(private val context: Context) {
         }
         mutableHere.value = start
         mutableSearch.value = SearchState()
-        session.plan(start, place, settings.values.value.travelMode, origin)
+        val mode = settings.values.value.travelMode
+        if (mode == TravelMode.TRANSIT) {
+            session.planTrips(start, place, transitOptions(), origin)
+        } else {
+            session.plan(start, place, mode, origin)
+        }
+    }
+
+    /** The options public transport is planned with: the remembered ones, at [at]. */
+    fun transitOptions(values: SettingsValues = settings.values.value, at: TransitWhen = mutableWhen.value) =
+        TransitOptions(at.time, at.arriveBy, values.transitKinds, values.transitPreference, values.wheelchair)
+
+    /**
+     * New options for public transport: the time for this search, the rest
+     * remembered. Trips on the screen are planned again with them.
+     */
+    fun setTransitOptions(options: TransitOptions) {
+        mutableWhen.value = TransitWhen(options.time, options.arriveBy)
+        settings.update { it.copy(transitKinds = options.kinds, transitPreference = options.preference, wheelchair = options.wheelchair) }
+        val now = state.value
+        val place = now.place ?: return
+        if (settings.values.value.travelMode == TravelMode.TRANSIT && now.phase in REPLAN_PHASES) choose(place)
+    }
+
+    /** Shows one of the listed trips on the map. */
+    fun chooseTrip(trip: Trip) {
+        session.chooseTrip(trip)
+    }
+
+    fun backToTrips() = session.backToTrips()
+
+    /** Lists earlier trips, or later ones with [later]. */
+    fun moreTrips(later: Boolean) {
+        scope.launch { session.moreTrips(later) }
     }
 
     /**
@@ -417,19 +460,22 @@ class Navigator(private val context: Context) {
         }
         mutableHere.value = start
         mutableSearch.value = SearchState()
-        session.planTrack(start, track, settings.values.value.travelMode, origin)
+        // A track is walked, also when public transport is chosen.
+        val mode = settings.values.value.travelMode.takeIf { it != TravelMode.TRANSIT } ?: TravelMode.WALK
+        session.planTrack(start, track, mode, origin)
     }
 
     /**
-     * Walk or cycle from now on. A route on the screen, or one that failed,
-     * is planned again for the new mode; a walk in progress keeps its own.
+     * Walk, cycle or public transport from now on. A route or trips on the
+     * screen, or a plan that failed, are planned again for the new mode; a
+     * walk in progress keeps its own.
      */
     fun setMode(mode: TravelMode) {
         if (settings.values.value.travelMode == mode) return
         settings.update { it.copy(travelMode = mode) }
         val now = state.value
         val place = now.place ?: return
-        if (now.phase != Phase.IDLE && now.phase != Phase.PLANNING && now.phase != Phase.PREVIEW) return
+        if (now.phase !in REPLAN_PHASES) return
         val track = lastTrack
         if (now.isTrack && track != null) start(Shared.File(track)) else choose(place)
     }
@@ -462,5 +508,8 @@ class Navigator(private val context: Context) {
         const val TYPING_PAUSE_MS = 250L
         const val NAME_TIMEOUT_MS = 3_000L
         const val SEARCH_TIMEOUT_MS = 5_000
+
+        /** A route or trips in these phases are planned again when the mode or options change. */
+        val REPLAN_PHASES = setOf(Phase.IDLE, Phase.PLANNING, Phase.TRIPS, Phase.PREVIEW)
     }
 }

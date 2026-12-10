@@ -276,7 +276,51 @@ A reroute on a track goes back to it: to the point `joinIndex` picks from
 where the current route joined the track on, then along the rest of the
 track, with the bends checked once.
 
+## Public transport
+
+Public transport comes from Transitous (`transit/Transitous.kt`), a
+community-run server of the MOTIS 2 planner with the timetables of most of
+Europe and live times where operators publish them. It is free and needs no
+key; its terms ask open-source apps for light use (more than 720 requests a
+day needs an agreement), a User-Agent that names the app, which the app
+sends as for the routers, and a link to its sources, which the trip list
+and the trip show ("Public transport by Transitous", to
+transitous.org/sources). Its logs keep request URLs for two days, so both
+ends go rounded to 4 decimals, about 10 m.
+
+The request is a GET of `api.transitous.org/api/v6/plan` with
+`fromPlace`, `toPlace`, five trips (`numItineraries`, `maxItineraries`) and
+`detailedLegs`, plus the options: `time` and `arriveBy`; `transitModes`
+when not every mode is chosen (Bus is BUS and COACH, Metro SUBWAY, Tram
+TRAM, Train the five rail modes, Ferry FERRY); `pedestrianProfile=WHEELCHAIR`;
+and for Less walking 10 minutes at most to the first stop and from the last
+(`maxPreTransitTime`, `maxPostTransitTime`) instead of 15. Fewer transfers
+and Less walking also sort the trips on the phone; Best route keeps the
+planner's order. `pageCursor` with the answer's `previousPageCursor` or
+`nextPageCursor` asks for earlier or later trips with the same options.
+The POST form of the endpoint takes only offsets in its body, so it does not
+hide the positions.
+
+`Transitous.parse` reads each itinerary's legs: a walk's line, length and
+time, and a ride's mode, line, headsign, agency, colours, stops with
+times and the platform (`track`). Stop names lose the town the Dutch feed
+puts first ("Amsterdam, Vijzelgracht" becomes "Vijzelgracht"). A walk the
+planner finds quicker (`direct`) comes first. A walk's steps are raw (mostly
+"continue", no street names), so they are not used; `TripRoute.of` turns
+the trip into one route instead: every leg's line end to end, turns at the
+walks' bends as on a GPX track (`TrackRoute.bends`, named from the tiles),
+a turn 9 at each boarding stop and 10 at each stop to get off at, and the
+rides with their stops on the route's points. The streets come only along
+the walks (`StreetSource.fetchAll`, `StreetEncoder.encode` with the walked
+parts), so a long ride does not use up the watch's street budget.
+
+A reroute plans again from the walker, leaving now, and takes the trip
+that arrives first. A trip is on the walk's grid like any route, so one
+whose points reach more than 32 km from its start is TOO_FAR.
+
 The fixtures in `src/test/resources/routes` are real answers from all three
 servers for a walk from Dam Square to Amsterdam Centraal, trimmed to the
-fields the app reads. When a server changes its format, capture a new answer
-for the same walk and compare.
+fields the app reads, and Transitous's answers for the Rijksmuseum to
+Noorderpark (metro 52, tram 1, bus 36) and for Dam to Centraal, which a walk
+wins. When a server changes its format, capture a new answer for the same
+walk and compare.
