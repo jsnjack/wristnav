@@ -23,6 +23,19 @@ class GpxTest {
     }
 
     @Test
+    fun writesTheWayWalkedOneSegmentAPart() {
+        val parts = listOf(
+            listOf(LatLon(52.3676, 4.9041), LatLon(52.3685, 4.9041)),
+            listOf(LatLon(52.3794, 4.9003), LatLon(52.3794, 4.9025)),
+        )
+        val xml = Gpx.write("Café <De Haven> & co", parts)
+        assertEquals(2, Regex("<trkseg>").findAll(xml).count())
+        val back = parse(xml)
+        assertEquals("Café <De Haven> & co", back.name)
+        assertEquals(parts.flatten(), back.points)
+    }
+
+    @Test
     fun readsTheRoutePointsOfAFileWithoutATrack() {
         val track = parse(
             """<gpx version="1.0"><rte><name>Errand</name>

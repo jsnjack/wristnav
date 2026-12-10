@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -26,6 +28,10 @@ import io.github.jsnjack.wristnav.SearchState
 import io.github.jsnjack.wristnav.SettingsValues
 import io.github.jsnjack.wristnav.WatchLink
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.HistoryBook
+import io.github.jsnjack.wristnav.history.Journey
+import io.github.jsnjack.wristnav.history.JourneyEvent
+import io.github.jsnjack.wristnav.history.Recorded
 import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
@@ -34,17 +40,24 @@ import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Valhalla
+import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.FavouriteKind
 import io.github.jsnjack.wristnav.search.SavedPlaces
 import io.github.jsnjack.wristnav.ui.HereColor
+import io.github.jsnjack.wristnav.ui.HistoryActions
+import io.github.jsnjack.wristnav.ui.HistoryScreen
+import io.github.jsnjack.wristnav.ui.JourneyScreen
 import io.github.jsnjack.wristnav.ui.MainActions
 import io.github.jsnjack.wristnav.ui.MainScreen
 import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.TripRoute
 import io.github.jsnjack.wristnav.ui.MainUi
 import io.github.jsnjack.wristnav.ui.MapModel
+import io.github.jsnjack.wristnav.ui.RerouteColor
 import io.github.jsnjack.wristnav.ui.RouteColor
+import io.github.jsnjack.wristnav.ui.WalkedColor
+import io.github.jsnjack.wristnav.watch.WatchSummary
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
 import org.junit.Rule
@@ -54,6 +67,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -129,6 +145,95 @@ class ScreenshotTest {
 
     @Test
     fun arrived() = capture("5-arrived") { Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.ARRIVED)) }) }
+
+    @Test
+    fun arrivedEnded() = capture("5-arrived-ended") {
+        // The walker ended the walk on the watch: its numbers, and a way into History.
+        val ended = WatchSummary(
+            listOf(1), "Amsterdam Centraal", Instant.parse("2026-12-10T16:32:00Z"), Instant.parse("2026-12-10T17:03:30Z"),
+            2310.0, 1864, 0, 112, 141, 3, Instant.parse("2026-12-10T17:03:00Z"), ride = false, keptOnGarmin = false, track = emptyList(),
+        )
+        Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.ARRIVED, ended = ended)) })
+    }
+
+    @Test
+    fun history() = capture("9-history") { HistoryScreen(journeys(), today, amsterdam, object : HistoryActions {}) }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun historyDark() = capture("9-history-dark") { HistoryScreen(journeys(), today, amsterdam, object : HistoryActions {}) }
+
+    @Test
+    fun historyEmpty() = capture("9-history-empty") { HistoryScreen(emptyList(), today, amsterdam, object : HistoryActions {}) }
+
+    @Test
+    fun journey() = capture("9-journey") {
+        JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+    }
+
+    @Test
+    fun journeyTransit() = capture("9-journey-transit") {
+        JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+    }
+
+    /**
+     * A week of History, as the watch would have reported it: today's walk
+     * to Centraal with one reroute, yesterday's trip to Noorderpark, bike
+     * rides, and a walk in November.
+     */
+    private fun journeys(): List<Journey> {
+        val walk = Valhalla.parse(javaClass.getResource("/routes/valhalla-dam-centraal.json")!!.readText())
+        // The walker went one street east for a while, and the watch asked for a new route.
+        val detour = walk.points.mapIndexed { i, p -> if (i in 14..24) LatLon(p.lat, p.lon + 0.0006) else p }
+        val page = Transitous.parse(javaClass.getResource("/routes/transitous-rijks-noorderpark.json")!!.readText())
+        val trip = TripRoute.of(page.trips.first())
+        val ride = trip.rides.first()
+        val tripWalks = listOf(trip.points.subList(0, ride.board + 1), trip.points.subList(trip.rides.last().alight, trip.points.size))
+        val vondel = loop(LatLon(52.3580, 4.8686), 600.0)
+        val oost = loop(LatLon(52.3600, 4.9350), 900.0)
+        return listOf(
+            made("2026-12-10T16:32:00Z", TravelMode.WALK, centraal, walk, listOf(detour), 14, 1050.0, reroutes = listOf(walk.points[14])),
+            made("2026-12-09T08:05:00Z", TravelMode.TRANSIT, Place("Noorderpark", LatLon(52.3893, 4.9255)), trip, tripWalks, 14, 1020.0, aboard = 1260),
+            made("2026-12-07T10:15:00Z", TravelMode.CYCLE, Place("Vondelpark", LatLon(52.3580, 4.8686)), route(vondel), listOf(vondel), 22, 5400.0),
+            made("2026-12-05T18:40:00Z", TravelMode.CYCLE, Place("Sportfondsenbad Oost", LatLon(52.3580, 4.9300)), route(oost), listOf(oost), 35, 8900.0),
+            made("2026-11-28T14:00:00Z", TravelMode.WALK, Place("Station Sloterdijk", LatLon(52.3889, 4.8380)), route(vondel), listOf(vondel), 48, 3700.0, isTrack = true),
+        )
+    }
+
+    private fun made(
+        at: String,
+        mode: TravelMode,
+        place: Place,
+        route: WalkRoute,
+        walked: List<List<LatLon>>,
+        minutes: Long,
+        metres: Double,
+        aboard: Long = 0,
+        reroutes: List<LatLon> = emptyList(),
+        isTrack: Boolean = false,
+    ): Journey {
+        val start = Instant.parse(at)
+        val sent = start.minusSeconds(40)
+        val end = start.plusSeconds(minutes * 60 + aboard)
+        val (planned, rides) = HistoryBook.planned(route)
+        val events = listOf(JourneyEvent(sent, JourneyEvent.Kind.SENT, provider = route.provider)) +
+            reroutes.mapIndexed { i, p -> JourneyEvent(start.plusSeconds(420L * (i + 1)), JourneyEvent.Kind.REROUTE, metres = route.distanceMetres * 0.6, position = p) } +
+            JourneyEvent(end.minusSeconds(30), JourneyEvent.Kind.ARRIVED)
+        val recorded = Recorded(
+            start, end, metres, minutes * 60, aboard, 104 + minutes.toInt() % 9, 138, 3, end.minusSeconds(30),
+            mode == TravelMode.CYCLE, keptOnGarmin = minutes > 40, listOf(start),
+        )
+        return Journey(sent.toEpochMilli(), sent, mode, place, planned, route.distanceMetres, rides, route.provider, isTrack, listOf(1), events, recorded, walked)
+    }
+
+    /** A round ride of [radius] metres about [centre]. */
+    private fun loop(centre: LatLon, radius: Double): List<LatLon> = (0..36).map { i ->
+        val a = i * Math.PI / 18
+        val wobble = 1 + 0.15 * sin(3 * a)
+        LatLon(centre.lat + radius * wobble * sin(a) / 111_195.0, centre.lon + radius * wobble * cos(a) / (111_195.0 * cos(Math.toRadians(centre.lat))))
+    }
+
+    private fun route(points: List<LatLon>) = WalkRoute(points, emptyList(), 0.0, 0.0, null)
 
     @Test
     fun noRoute() = capture("6-no-route") {
@@ -218,6 +323,8 @@ class ScreenshotTest {
     private companion object {
         val dam = LatLon(52.3731, 4.8926)
         val centraal = Place("Amsterdam Centraal", LatLon(52.3791, 4.9003), "Stationsplein, Amsterdam")
+        val today: LocalDate = LocalDate.parse("2026-12-10")
+        val amsterdam: ZoneId = ZoneId.of("Europe/Amsterdam")
         val connected = WatchLink.State(WatchLink.Status.CONNECTED, "Forerunner 255")
         val disconnected = WatchLink.State(WatchLink.Status.DISCONNECTED, "Forerunner 255")
         val saved = SavedPlaces()
@@ -244,13 +351,13 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
     val casing = if (dark) Color(0xFF2B3236) else Color(0xFFDDD8CF)
     val park = if (dark) Color(0xFF223326) else Color(0xFFD8E8C8)
     val water = if (dark) Color(0xFF17283A) else Color(0xFFA9CCE8)
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().clipToBounds()) {
         drawRect(land)
         // Room above for the pin, as RouteMap leaves it.
         val top = padding.calculateTopPadding().toPx() + 90f
         val bottom = size.height - padding.calculateBottomPadding().toPx()
         // Projection: the route (or the walker) fitted into the uncovered part of the screen.
-        val focus = model.route.orEmpty() + listOfNotNull(model.destination, model.here)
+        val focus = model.lines + listOfNotNull(model.destination, model.here)
         val minLat = focus.minOfOrNull { it.lat } ?: 52.37
         val maxLat = focus.maxOfOrNull { it.lat } ?: 52.38
         val minLon = focus.minOfOrNull { it.lon } ?: 4.88
@@ -278,12 +385,21 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
             drawPath(path, Color.White, style = Stroke(width = 26f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             drawPath(path, RouteColor, style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+        fun line(points: List<LatLon>) = Path().apply {
+            moveTo(at(points.first()).x, at(points.first()).y)
+            points.drop(1).forEach { lineTo(at(it).x, at(it).y) }
+        }
+        model.planned?.takeIf { it.size >= 2 }?.let {
+            drawPath(line(it), RouteColor, style = Stroke(width = 10f, cap = StrokeCap.Butt, join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 16f))))
+        }
         for (ride in model.rides) {
-            val path = Path().apply {
-                moveTo(at(ride.points.first()).x, at(ride.points.first()).y)
-                ride.points.drop(1).forEach { lineTo(at(it).x, at(it).y) }
-            }
-            drawPath(path, Color(ride.colour ?: 0xFF607D8B.toInt()), style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(line(ride.points), Color(ride.colour ?: 0xFF607D8B.toInt()), style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        for (part in model.walked.filter { it.size >= 2 }) {
+            drawPath(line(part), WalkedColor, style = Stroke(width = 13f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        for (mark in model.marks) {
+            drawCircle(RerouteColor, 24f, at(mark), style = Stroke(width = 8f))
         }
         model.here?.let {
             drawCircle(Color.White, 25f, at(it))

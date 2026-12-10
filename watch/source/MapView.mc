@@ -7,7 +7,7 @@ import Toybox.Time;
 import Toybox.Time.Gregorian;
 import Toybox.WatchUi;
 
-//! The street view and the data page (docs/prototypes.html).
+//! The street view, the data page and the other pages (docs/prototypes.html).
 class MapView extends WatchUi.View {
     const CX = 130;
     //! The middle of the round screen, which is 260 px across.
@@ -95,7 +95,9 @@ class MapView extends WatchUi.View {
         setPalette(_c.light);
         dc.setColor(_fg, _bg);
         dc.clear();
-        if (_c.guidance.route == null) {
+        if (_c.ended) {
+            drawEnded(dc);
+        } else if (_c.guidance.route == null) {
             drawWaiting(dc);
         } else if (_c.showsArrival()) {
             drawArrived(dc);
@@ -158,7 +160,7 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, 170, Graphics.FONT_XTINY, route.destination, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         var hint = "BACK: map";
         if (_c.recorder.hasSession()) {
-            hint = _c.recorder.isRecording() ? "START: save or discard" : "START: resume";
+            hint = _c.recorder.isRecording() ? "START: end " + _c.activityWord() : "START: resume";
             var info = Activity.getActivityInfo();
             if (info != null && info.elapsedDistance != null && info.timerTime != null) {
                 var walked = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f") + " km · "
@@ -170,6 +172,58 @@ class MapView extends WatchUi.View {
         dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 222, Graphics.FONT_XTINY, hint, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         drawToast(dc, 20);
+    }
+
+    //! The summary page after the walk ends (NavController.finishWalk): the
+    //! destination and when the walk began and ended, then the distance,
+    //! the recording's timer, the pace (or speed on a ride) and the average
+    //! heart rate, and whether the phone has the walk. The top line says
+    //! "Saved to Garmin" when the Garmin activity was kept.
+    private function drawEnded(dc as Dc) as Void {
+        var sum = _c.summary as Dictionary;
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var ride = sum["ride"] == 1;
+        var title = sum["garmin"] == 1 ? "Saved to Garmin" : ride ? "Ride ended" : "Walk ended";
+        var width = dc.getTextWidthInPixels(title, Graphics.FONT_SMALL) + 26;
+        var left = CX - width / 2;
+        Draw.check(dc, left + 9, 46, 18, _c.light ? COLOR_GUIDE : Graphics.COLOR_GREEN);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + 26, 46, Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        var destination = sum["dest"];
+        if (destination instanceof String && destination.length() > 0) {
+            dc.drawText(CX, 74, Graphics.FONT_XTINY, fit(dc, destination, Graphics.FONT_XTINY, 190), center);
+        }
+        dc.drawText(CX, 96, Graphics.FONT_XTINY, clockAt(sum["start"] as Number) + " - " + clockAt(sum["end"] as Number), center);
+        var metres = (sum["dist"] as Number).toFloat();
+        var seconds = sum["timer"] as Number;
+        var speed = seconds > 0 ? metres / seconds : 0.0f;
+        var heartRate = sum["hr"] as Number;
+        dc.setPenWidth(2);
+        dc.drawLine(24, 112, 236, 112);
+        dc.drawLine(CX, 112, CX, 210);
+        dc.setPenWidth(1);
+        drawSummaryField(dc, 80, 112, "km", (metres / 1000.0f).format(metres < 9995.0f ? "%.2f" : "%.1f"));
+        drawSummaryField(dc, 180, 112, "TIMER", Format.clock(seconds * 1000));
+        drawSummaryField(dc, 80, 162, ride ? "km/h" : "PACE", ride ? Format.speed(speed) : Format.pace(speed));
+        drawSummaryField(dc, 180, 162, "AVG HR", heartRate > 0 ? heartRate.format("%d") : "--");
+        var connected = _c.isPhoneConnected();
+        var status = "Sent to phone";
+        var color = _c.light ? COLOR_GUIDE : Graphics.COLOR_GREEN;
+        if (!_c.summarySent) {
+            status = connected ? "Sending to phone" : "Phone not connected";
+            color = connected ? _muted : (_c.light ? Graphics.COLOR_ORANGE : COLOR_NO_PHONE);
+        }
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 226, Graphics.FONT_XTINY, status, center);
+    }
+
+    //! A number on the summary page with its label above it.
+    private function drawSummaryField(dc as Dc, x as Number, top as Number, label as String, value as String) as Void {
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, top + 14, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, top + 36, Graphics.FONT_NUMBER_MILD, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! The ride page, which replaces the map from the stop until the walker

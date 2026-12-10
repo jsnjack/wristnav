@@ -36,7 +36,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
   monkey.jungle            live build; demo.jungle builds the demo walk instead
   source/
     WristnavApp.mc         entry; skips start-up under unit tests
-    NavController.mc       owns all state: GPS, phone messages, guidance, reroute requests, storage
+    NavController.mc       owns all state: GPS, phone messages, guidance, reroute requests, storage, the walk's summary
     Guidance.mc            route matching, turn alerts, off-route and arrival, rides on public transport (pure logic)
     Route.mc Streets.mc    decode the phone's messages; Codec.mc base64 and int16, Geo.mc the grid
     Track.mc               the walked path, thinned to 400 points
@@ -58,9 +58,10 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
-    nav/                   NavigationSession: plan, send, hello, reroute, street retries
+    nav/                   NavigationSession: plan, send, hello, reroute, street retries; HistoryLog
+    history/               History: Journey, HistoryBook (one JSON file each), Totals; the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
-    ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings
+    ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi
     Navigator.kt           wires session, watch link, location, search; one per process
     WatchLink.kt           Connect IQ SDK: device status, send queue with retries
     NavigationService.kt   connectedDevice foreground service and its notification
@@ -195,7 +196,7 @@ and the APK to the install page (`make publish-apk` retries that step).
 |-----------|-------------------|
 | [docs/setup.md](docs/setup.md) | setting up a new machine, or a build or simulator that fails before any code runs |
 | [docs/protocol.md](docs/protocol.md) | any message between phone and watch, ids, chunking, the grid |
-| [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session and screen on the phone |
+| [docs/navigation.md](docs/navigation.md) | guidance on the watch, the screens and buttons, the session and screen on the phone, History |
 | [docs/routing.md](docs/routing.md) | BRouter, Valhalla and OSRM, their order, turn mapping, snapping, errors, GPX tracks |
 | [docs/streets.md](docs/streets.md) | the street tiles and their classes, clipping, the street size budget |
 | [docs/sharing.md](docs/sharing.md) | Google Maps shares, map URLs, geo: links, Photon search and suggestions |

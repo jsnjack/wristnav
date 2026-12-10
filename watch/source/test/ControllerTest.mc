@@ -562,3 +562,73 @@ function controllerPausesTheRecordingForARide(logger as Logger) as Boolean {
     // The timetable times the trip: the ride is over, so 100 m on foot are left.
     return c.minutesLeft() == 1 && c.reroutesUnanswered == 0;
 }
+
+//! Ending the walk sends the phone its summary: the routes it followed, its
+//! destination and arrival, and the way walked on the walk's grid. Every
+//! hello carries a summary the phone does not have yet, until it has it.
+(:test)
+function controllerSummarisesTheWalkForThePhone(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    var grid = c.projection as Geo.Projection;
+    var walk = [[0, 10, 1], [0, 60, 40], [0, 120, 80], [0, 190, 130]];
+    for (var i = 0; i < walk.size(); i++) {
+        var p = grid.toDegrees(walk[i][0].toFloat(), walk[i][1].toFloat());
+        c.updatePosition(p[0], p[1], null, 1.4f, walk[i][2]);
+        if (i == 1) {
+            // A reroute: one walk, two routes.
+            c.onMessage(Fixtures.routeMessage(2, [[0, 60], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+        }
+    }
+    Test.assert(c.showsArrival());
+    c.finishWalk(false);
+    var sum = c.summary as Dictionary;
+    var ids = sum["ids"] as Array<Number>;
+    Test.assertEqual(ids.size(), 2);
+    Test.assertEqual(ids[0], 1);
+    Test.assertEqual(ids[1], 2);
+    Test.assertEqual(sum["dest"] as String, "Cafe");
+    Test.assert((sum["arr"] as Number) > 0);
+    Test.assertEqual(sum["ride"] as Number, 0);
+    Test.assert(Fixtures.near(sum["lat0"] as Double, Fixtures.LAT0, 1.0e-9));
+    Test.assert(Fixtures.near(sum["lon0"] as Double, Fixtures.LON0, 1.0e-9));
+
+    // The hello carries it: the walk ended with the phone out of reach.
+    var hello = c.helloMessage();
+    Test.assert((hello["sum"] as Dictionary) == sum);
+    var trk = Codec.fromBase64(hello["trk"] as String);
+    Test.assertEqual(trk.size(), 16);
+    Test.assertEqual(Codec.int16(trk, 0), 0);
+    Test.assertEqual(Codec.int16(trk, 2), 10);
+    Test.assertEqual(Codec.int16(trk, 14), 190);
+    Test.assert(Application.Storage.getValue("summary") instanceof Dictionary);
+    Test.assert(!c.summarySent);
+
+    // Once the phone has it, it goes, and the page says so.
+    c.summaryDelivered(sum["end"] as Number);
+    Test.assert(c.summarySent);
+    Test.assert(!c.helloMessage().hasKey("sum"));
+    return Application.Storage.getValue("summary") == null;
+}
+
+//! The time aboard public transport counts from the vehicle leaving with the
+//! walker on it until the ride is over, apart from the walk's own timer.
+(:test)
+function controllerCountsTheTimeAboard(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.tripMessage(RIDE_T0));
+    var grid = c.projection as Geo.Projection;
+    // [x, y, seconds after t0]: at the stop, aboard, get off, walking on.
+    var fixes = [[0.0f, 70.0f, 10], [0.0f, 160.0f, 330], [0.0f, 905.0f, 560], [45.0f, 1000.0f, 620]];
+    for (var i = 0; i < fixes.size(); i++) {
+        var t = fixes[i][2] as Number;
+        c.clockShift = RIDE_T0 + t - Time.now().value();
+        var p = grid.toDegrees(fixes[i][0] as Float, fixes[i][1] as Float);
+        c.updatePosition(p[0], p[1], null, 8.0f, t);
+    }
+    c.clockShift = RIDE_T0 + 700 - Time.now().value();
+    var sum = c.summaryMessage(false)["sum"] as Dictionary;
+    return (sum["aboard"] as Number) == 620 - 330;
+}

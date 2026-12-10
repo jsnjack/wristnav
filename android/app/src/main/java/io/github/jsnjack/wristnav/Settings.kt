@@ -96,6 +96,16 @@ class Settings(context: Context) {
         get() = prefs.getString(BROUTER_PROFILE, null)
         set(value) = prefs.edit { putString(BROUTER_PROFILE, value) }
 
+    /**
+     * After a reinstall or a restore from backup, which leaves the settings
+     * behind, ids continue after [id], the highest route id History holds,
+     * so a new walk never takes a restored walk's id.
+     */
+    fun continueIdsAfter(id: Int) {
+        if (prefs.contains(NEXT_ID) || id < 1 || id >= MAX_ID) return
+        prefs.edit { putInt(NEXT_ID, id + 1) }
+    }
+
     /** A new id for a route or street set; unique across walks, so the watch never mixes them up. */
     fun nextId(): Int {
         val id = prefs.getInt(NEXT_ID, 1)

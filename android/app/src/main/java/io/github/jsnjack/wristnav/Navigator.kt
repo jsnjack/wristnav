@@ -8,6 +8,10 @@ import android.provider.OpenableColumns
 import android.util.Log
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.FileJourneyStore
+import io.github.jsnjack.wristnav.history.HistoryBook
+import io.github.jsnjack.wristnav.history.HistoryRecorder
+import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Phase
@@ -48,6 +52,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.core.content.FileProvider
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 
@@ -59,8 +65,11 @@ sealed interface Shared {
     /** A place's text or a link. */
     data class Text(val text: String) : Shared
 
-    /** A track from a GPX file. */
+    /** A track from a GPX file, or the way walked again from History. */
     data class File(val track: Track) : Shared
+
+    /** A place known already: History's Go there. */
+    data class Destination(val place: Place) : Shared
 }
 
 /**
@@ -105,6 +114,7 @@ class Navigator(private val context: Context) {
         Provider.OSRM to OsrmRouter(http),
     )
     private val mutableWhen = MutableStateFlow(TransitWhen())
+    private val history = HistoryBook(FileJourneyStore(File(context.filesDir, "history")))
 
     /** When public transport is planned for; back to now when the app starts again. */
     val transitWhen: StateFlow<TransitWhen> = mutableWhen
@@ -119,6 +129,7 @@ class Navigator(private val context: Context) {
         log = { Log.i(WatchLink.TAG, it) },
         clock = SystemClock::elapsedRealtime,
         transit = TransitousPlanner(http),
+        history = HistoryRecorder(history, scope),
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
@@ -147,7 +158,14 @@ class Navigator(private val context: Context) {
      */
     val heldShare: StateFlow<Shared?> = mutableHeldShare
 
+    /** Every walk, ride and trip sent to the watch, newest first (docs/navigation.md, "History"). */
+    val journeys: StateFlow<List<Journey>> = history.journeys
+
     init {
+        scope.launch {
+            history.load()
+            history.journeys.value.flatMap { it.routeIds }.maxOrNull()?.let(settings::continueIdsAfter)
+        }
         watch.onMessage = { message -> scope.launch { session.onWatchMessage(message) } }
         watch.start()
         scope.launch {
@@ -385,6 +403,11 @@ class Navigator(private val context: Context) {
                 suggestJob?.cancel()
                 job = scope.launch { planTrack(shared.track, origin) }
             }
+            is Shared.Destination -> {
+                job?.cancel()
+                suggestJob?.cancel()
+                job = scope.launch { plan(shared.place, origin) }
+            }
         }
     }
 
@@ -556,6 +579,38 @@ class Navigator(private val context: Context) {
         suggestJob?.cancel()
         session.cancel()
         mutableSearch.value = SearchState()
+    }
+
+    fun deleteJourney(journey: Journey) {
+        scope.launch { history.delete(journey.id) }
+    }
+
+    fun deleteHistory() {
+        scope.launch { history.deleteAll() }
+    }
+
+    /** Plans the way to a journey's destination from here, like a place picked from the list. */
+    fun goThere(journey: Journey) = open(Shared.Destination(journey.destination))
+
+    /** Plans the way walked again, as a track; during a walk it waits like any share. */
+    fun sameWay(journey: Journey) {
+        val points = journey.walked.flatten()
+        if (points.size >= 2) open(Shared.File(Track(journey.destination.name, points)))
+    }
+
+    /**
+     * The way walked as a GPX file in the cache, for the share sheet: a
+     * content: link other apps may read once the walker shares it.
+     */
+    suspend fun gpx(journey: Journey): Uri? {
+        if (journey.walked.isEmpty()) return null
+        val file = withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "gpx").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val name = journey.destination.name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().take(60).ifEmpty { "wristnav" }
+            File(dir, "$name.gpx").apply { writeText(Gpx.write(journey.destination.name, journey.walked)) }
+        }
+        return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }
 
     private fun describe(p: LatLon) = String.format(Locale.ROOT, "%.5f, %.5f", p.lat, p.lon)

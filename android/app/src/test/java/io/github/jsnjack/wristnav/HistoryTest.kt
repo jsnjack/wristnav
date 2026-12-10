@@ -1,0 +1,340 @@
+package io.github.jsnjack.wristnav
+
+import io.github.jsnjack.wristnav.Fixtures.at
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.FileJourneyStore
+import io.github.jsnjack.wristnav.history.HistoryBook
+import io.github.jsnjack.wristnav.history.Journey
+import io.github.jsnjack.wristnav.history.JourneyEvent
+import io.github.jsnjack.wristnav.history.JourneyFilter
+import io.github.jsnjack.wristnav.history.JourneyJson
+import io.github.jsnjack.wristnav.history.JourneyStore
+import io.github.jsnjack.wristnav.history.Period
+import io.github.jsnjack.wristnav.history.Recorded
+import io.github.jsnjack.wristnav.history.Totals
+import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.Ride
+import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.watch.WatchSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class HistoryTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val cafe = Place("Café De Haven", at(200.0, 200.0))
+    private val station = Place("Amsterdam Centraal", at(900.0, 600.0), "Stationsplein")
+    private val t0 = Instant.parse("2026-12-08T17:30:00Z")
+
+    /** Keeps journeys in memory, counting what was written. */
+    private class MemoryStore(initial: List<Journey> = emptyList()) : JourneyStore {
+        val files = initial.associateBy { it.id }.toMutableMap()
+        var saves = 0
+
+        override fun load() = files.values.toList()
+
+        override fun save(journey: Journey) {
+            saves++
+            files[journey.id] = journey
+        }
+
+        override fun delete(id: Long) {
+            files.remove(id)
+        }
+    }
+
+    private inner class Book(val store: MemoryStore = MemoryStore()) {
+        var now: Instant = t0
+        val book = HistoryBook(store, { now }, Dispatchers.Unconfined)
+        val journeys: List<Journey> get() = book.journeys.value
+    }
+
+    private fun summary(
+        ids: List<Int>,
+        start: Instant = t0.plusSeconds(20),
+        minutes: Long = 30,
+        metres: Double = 2310.0,
+        heartRate: Int? = 112,
+        track: List<LatLon> = listOf(at(0.0, 0.0), at(0.0, 100.0), at(200.0, 200.0)),
+        aboard: Long = 0,
+        ride: Boolean = false,
+    ) = WatchSummary(
+        routeIds = ids,
+        destination = "Cafe",
+        start = start,
+        end = start.plusSeconds(minutes * 60 + aboard),
+        distanceMetres = metres,
+        timerSeconds = minutes * 60,
+        aboardSeconds = aboard,
+        averageHeartRate = heartRate,
+        maxHeartRate = heartRate?.plus(30),
+        ascentMetres = 4,
+        arrived = start.plusSeconds(minutes * 60 - 10),
+        ride = ride,
+        keptOnGarmin = false,
+        track = track,
+    )
+
+    @Test
+    fun theWatchSummaryCompletesTheJourneyItsRoutesName() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(provider = Provider.BROUTER), isTrack = false)
+        b.now = t0.plusSeconds(300)
+        b.book.rerouted(5, 6, Fixtures.lRoute(), at(30.0, 100.0))
+        b.now = t0.plusSeconds(1500)
+        b.book.arrived(6)
+        b.book.arrived(6)
+        assertNull(b.journeys.single().recorded)
+
+        val done = b.book.ended(summary(listOf(5, 6)))!!
+        assertEquals(listOf(done), b.journeys)
+        assertEquals(t0.toEpochMilli(), done.id)
+        assertEquals(listOf(5, 6), done.routeIds)
+        assertEquals(cafe, done.destination)
+        assertEquals(400.0, done.plannedMetres, 0.0)
+        assertEquals(
+            listOf(JourneyEvent.Kind.SENT, JourneyEvent.Kind.REROUTE, JourneyEvent.Kind.ARRIVED),
+            done.events.map { it.kind },
+        )
+        assertEquals(Provider.BROUTER, done.events.first().provider)
+        assertEquals(at(30.0, 100.0), done.events[1].position)
+        assertEquals(2310.0, done.recorded!!.distanceMetres, 0.0)
+        assertEquals(1800L, done.walkingSeconds)
+        assertEquals(0L, done.cyclingSeconds)
+        assertEquals(1, done.walked.size)
+        assertEquals(3, done.walked.single().size)
+        assertEquals(t0.plusSeconds(20), done.began)
+        assertEquals(done, b.store.files[done.id])
+    }
+
+    @Test
+    fun aSummarySentTwiceCountsOnceAndASecondRecordingAddsUp() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        b.book.ended(summary(listOf(5)))
+        val saves = b.store.saves
+        // The hello carries it again until the phone's copy reached the watch.
+        b.book.ended(summary(listOf(5)))
+        assertEquals(saves, b.store.saves)
+        assertEquals(2310.0, b.journeys.single().recorded!!.distanceMetres, 0.0)
+
+        // The watch app restarted on the way: a second recording of the same route.
+        val later = t0.plusSeconds(3000)
+        b.book.ended(summary(listOf(5), start = later, minutes = 10, metres = 700.0, heartRate = 132))
+        val recorded = b.journeys.single().recorded!!
+        assertEquals(3010.0, recorded.distanceMetres, 0.0)
+        assertEquals(2400L, recorded.timerSeconds)
+        assertEquals(117, recorded.averageHeartRate)
+        assertEquals(162, recorded.maxHeartRate)
+        assertEquals(8, recorded.ascentMetres)
+        assertEquals(t0.plusSeconds(20), recorded.start)
+        assertEquals(later.plusSeconds(600), recorded.end)
+        assertEquals(2, b.journeys.single().walked.size)
+    }
+
+    @Test
+    fun walksOfOneRecordingBecomeOneJourneyToTheLastDestination() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        b.now = t0.plusSeconds(600)
+        // A place shared during the walk replaced it; the watch kept recording.
+        b.book.stopped(5)
+        b.book.sent(7, station, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        assertEquals(2, b.journeys.size)
+
+        val done = b.book.ended(summary(listOf(5, 7)))!!
+        assertEquals(listOf(done), b.journeys)
+        assertEquals(listOf(done.id), b.store.files.keys.toList())
+        assertEquals(t0.toEpochMilli(), done.id)
+        assertEquals(t0, done.sent)
+        assertEquals(station, done.destination)
+        assertEquals(listOf(5, 7), done.routeIds)
+        assertEquals(
+            listOf(JourneyEvent.Kind.SENT, JourneyEvent.Kind.STOPPED, JourneyEvent.Kind.NEW_DESTINATION),
+            done.events.map { it.kind },
+        )
+        assertEquals("Amsterdam Centraal", done.events.last().name)
+    }
+
+    @Test
+    fun aRecordingOfNoKnownJourneyMakesItsOwnWhenItHasATrack() = runBlocking {
+        val b = Book()
+        val own = b.book.ended(summary(listOf(41), ride = true))!!
+        assertEquals("Cafe", own.destination.name)
+        assertEquals(at(200.0, 200.0), own.destination.position)
+        assertEquals(TravelMode.CYCLE, own.mode)
+        assertEquals(1800L, own.cyclingSeconds)
+        assertEquals(t0.plusSeconds(20), own.sent)
+
+        assertNull(b.book.ended(summary(listOf(42), start = t0.plusSeconds(9000), track = emptyList())))
+        assertEquals(1, b.journeys.size)
+    }
+
+    @Test
+    fun deletingRemovesTheFiles() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        b.now = t0.plusSeconds(60)
+        b.book.sent(6, station, TravelMode.CYCLE, Fixtures.lRoute(), isTrack = false)
+        assertEquals(listOf(station, cafe), b.journeys.map { it.destination })
+        b.book.delete(b.journeys.last().id)
+        assertEquals(listOf(station), b.store.files.values.map { it.destination })
+        b.book.deleteAll()
+        assertTrue(b.journeys.isEmpty())
+        assertTrue(b.store.files.isEmpty())
+    }
+
+    @Test
+    fun theBookReadsTheStoreBeforeItsFirstChange() = runBlocking {
+        val old = Journey(1, t0.minusSeconds(86_400), TravelMode.WALK, cafe, routeIds = listOf(2))
+        val b = Book(MemoryStore(listOf(old)))
+        b.book.sent(5, station, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        assertEquals(listOf(5, 2), b.journeys.flatMap { it.routeIds })
+    }
+
+    @Test
+    fun aTransitTripKeepsItsRidesAtTheirStops() {
+        val points = (0..20).map { at(it * 50.0, it * 7.0 % 3) }
+        val route = Fixtures.lRoute().copy(points = points, rides = listOf(Ride(4, 9, TransitKind.TRAM, "Tram 2", "Centraal", 0xFF00AA00.toInt(), null, t0, t0.plusSeconds(300), emptyList())))
+        val (planned, rides) = HistoryBook.planned(route)
+        val ride = rides.single()
+        assertEquals(points[4], planned[ride.board])
+        assertEquals(points[9], planned[ride.alight])
+        assertEquals("Tram 2", ride.line)
+    }
+
+    @Test
+    fun theWayWalkedSplitsWhereTheTrackJumps() {
+        val walk = listOf(at(0.0, 0.0), at(0.0, 100.0))
+        val later = listOf(at(3000.0, 100.0), at(3000.0, 200.0), at(3000.0, 300.0))
+        assertEquals(listOf(walk, later), Journey.parts(walk + later))
+        // A lone point between two jumps is no line.
+        assertEquals(listOf(walk), Journey.parts(walk + at(9000.0, 0.0)))
+    }
+
+    @Test
+    fun aJourneySurvivesTheFileStore() = runBlocking {
+        val store = FileJourneyStore(folder.root)
+        val first = Book(MemoryStore())
+        first.book.sent(5, station, TravelMode.TRANSIT, Fixtures.lRoute(), isTrack = true)
+        first.book.rerouted(5, 6, Fixtures.lRoute(), at(30.0, 100.0))
+        val journey = first.book.ended(summary(listOf(5, 6), aboard = 900))!!
+        store.save(journey)
+        // Another app version's file, or one cut short, is left out.
+        folder.newFile("2.json").writeText("{\"id\": 2")
+        folder.newFile("3.json").writeText("[]")
+
+        val back = store.load().single()
+        assertEquals(journey.id, back.id)
+        assertEquals(journey.sent, back.sent)
+        assertEquals(journey.mode, back.mode)
+        assertEquals(journey.destination.name, back.destination.name)
+        assertEquals(journey.destination.address, back.destination.address)
+        assertEquals(journey.isTrack, back.isTrack)
+        assertEquals(journey.routeIds, back.routeIds)
+        assertEquals(journey.recorded, back.recorded)
+        assertEquals(journey.events.map { it.kind }, back.events.map { it.kind })
+        assertEquals(journey.events.map { it.at }, back.events.map { it.at })
+        assertClose(journey.events[1].position!!, back.events[1].position!!)
+        assertEquals(journey.planned.size, back.planned.size)
+        journey.planned.zip(back.planned).forEach { (a, z) -> assertClose(a, z) }
+        journey.walked.flatten().zip(back.walked.flatten()).forEach { (a, z) -> assertClose(a, z) }
+        assertEquals(900L, back.transitSeconds)
+
+        store.delete(journey.id)
+        assertTrue(store.load().isEmpty())
+    }
+
+    @Test
+    fun brokenJsonIsNoJourney() {
+        assertNull(JourneyJson.decode("not json"))
+        assertNull(JourneyJson.decode("{\"id\": 1}"))
+        assertNotNull(JourneyJson.decode(JourneyJson.encode(Journey(1, t0, TravelMode.WALK, cafe))))
+    }
+
+    private fun recorded(id: Long, day: String, mode: TravelMode, minutes: Long, metres: Double, aboard: Long = 0, ride: Boolean = false): Journey {
+        val start = Instant.parse("${day}T12:00:00Z")
+        return Journey(
+            id, start, mode, cafe,
+            recorded = Recorded(start, start, metres, minutes * 60, aboard, null, null, null, null, ride, false, listOf(start)),
+        )
+    }
+
+    @Test
+    fun theWeekSplitsTimeIntoWalkingCyclingAndPublicTransport() {
+        val zone = ZoneOffset.UTC
+        // A Thursday: the week runs from Monday 7 December.
+        val today = LocalDate.parse("2026-12-10")
+        val journeys = listOf(
+            recorded(1, "2026-12-10", TravelMode.WALK, 30, 2000.0),
+            recorded(2, "2026-12-09", TravelMode.CYCLE, 20, 6000.0),
+            // A trip's walks count as walking, its rides as public transport.
+            recorded(3, "2026-12-08", TravelMode.TRANSIT, 10, 800.0, aboard = 900),
+            // Planned to walk, ridden on the watch.
+            recorded(4, "2026-12-07", TravelMode.WALK, 5, 1500.0, ride = true),
+            // Last week: Sunday does not count against Monday to Thursday.
+            recorded(5, "2026-12-06", TravelMode.WALK, 60, 5000.0),
+            recorded(7, "2026-12-01", TravelMode.WALK, 25, 2000.0),
+            // Not recorded.
+            Journey(6, Instant.parse("2026-12-10T08:00:00Z"), TravelMode.WALK, cafe),
+        )
+        val week = Totals.of(journeys, Period.WEEK, today, zone)
+        assertEquals(LocalDate.parse("2026-12-07"), week.start)
+        assertEquals(LocalDate.parse("2026-12-13"), week.end)
+        assertEquals(40 * 60L, week.walkingSeconds)
+        assertEquals(25 * 60L, week.cyclingSeconds)
+        assertEquals(900L, week.transitSeconds)
+        assertEquals(2800.0, week.walkingMetres, 0.0)
+        assertEquals(7500.0, week.cyclingMetres, 0.0)
+        assertEquals(listOf(300L, 1500, 1200, 1800, 0, 0, 0), week.bars.map { it.seconds })
+        assertEquals(25 * 60L, week.previousSeconds)
+
+        // A week that begins on Sunday, as in the United States.
+        val sunday = Totals.of(journeys, Period.WEEK, today, zone, DayOfWeek.SUNDAY)
+        assertEquals(LocalDate.parse("2026-12-06"), sunday.start)
+        assertEquals(125 * 60L + 900, sunday.seconds)
+
+        val month = Totals.of(journeys, Period.MONTH, today, zone)
+        assertEquals(31, month.bars.size)
+        assertEquals(LocalDate.parse("2026-12-01"), month.start)
+        assertEquals((30 + 20 + 10 + 5 + 60 + 25) * 60L + 900, month.seconds)
+
+        val year = Totals.of(journeys + recorded(8, "2026-03-15", TravelMode.CYCLE, 50, 15000.0) + recorded(9, "2025-03-15", TravelMode.CYCLE, 70, 20000.0), Period.YEAR, today, zone)
+        assertEquals(12, year.bars.size)
+        assertEquals(3000L, year.bars[2].seconds)
+        assertEquals(70 * 60L, year.previousSeconds)
+
+        assertEquals(listOf(3L), journeys.filter(JourneyFilter.TRANSIT::matches).map { it.id })
+    }
+
+    @Test
+    fun aRestoredWalkWithTheSameRouteIdStaysApart() = runBlocking {
+        // Restored from backup on a new phone, whose route ids began again.
+        val old = Journey(1, t0.minusSeconds(30 * 86_400L), TravelMode.WALK, station, routeIds = listOf(5))
+        val b = Book(MemoryStore(listOf(old)))
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        val done = b.book.ended(summary(listOf(5)))!!
+        assertEquals(cafe, done.destination)
+        assertEquals(2, b.journeys.size)
+        assertNull(b.journeys.single { it.id == 1L }.recorded)
+    }
+
+    private fun assertClose(expected: LatLon, actual: LatLon) {
+        assertEquals(expected.lat, actual.lat, 1e-6)
+        assertEquals(expected.lon, actual.lon, 1e-6)
+    }
+}

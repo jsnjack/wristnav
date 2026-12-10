@@ -175,4 +175,45 @@
         <item quantity="other">%1$d stops, %2$s</item>
     </plurals>
     <string name="transit_attribution">Public transport by Transitous</string>
+
+    <string name="history">History</string>
+    <string name="history_empty">Each walk, ride and trip shows here once you end it on the watch.</string>
+    <string name="history_week">This week</string>
+    <string name="history_walking">Walking</string>
+    <string name="history_cycling">Cycling</string>
+    <string name="history_transit">Public transport</string>
+    <string name="history_period_week">Week</string>
+    <string name="history_period_month">Month</string>
+    <string name="history_period_year">Year</string>
+    <string name="history_trip_walks">A public transport trip\'s walks count as walking.</string>
+    <string name="history_before_week">Same days last week: %1$s</string>
+    <string name="history_before_month">Same days last month: %1$s</string>
+    <string name="history_before_year">Same days last year: %1$s</string>
+    <string name="history_activities">Activities</string>
+    <string name="history_gpx">GPX</string>
+    <string name="history_go_there">Go there</string>
+    <string name="history_same_way">Same way</string>
+    <string name="history_not_recorded">No numbers from the watch</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_delete_title">Delete from History?</string>
+    <string name="history_delete_all">Delete all</string>
+    <string name="history_delete_all_title">Delete all of History?</string>
+    <string name="history_delete_text">Garmin Connect keeps what was saved to Garmin.</string>
+    <string name="stat_time">time</string>
+    <string name="stat_elapsed">elapsed time</string>
+    <string name="stat_avg_pace">avg pace</string>
+    <string name="stat_avg_speed">avg speed</string>
+    <string name="stat_heart_rate">avg heart rate</string>
+    <string name="stat_max_heart_rate">max heart rate</string>
+    <string name="stat_elevation">elevation gain</string>
+    <string name="stat_planned_distance">planned distance</string>
+    <string name="stat_planned">planned %1$s</string>
+    <string name="event_sent">Sent to the watch</string>
+    <string name="event_sent_by">Sent to the watch · %1$s</string>
+    <string name="event_new_destination">New destination: %1$s</string>
+    <string name="event_reroute">Off route · new route %1$s</string>
+    <string name="event_arrived">Arrived</string>
+    <string name="event_stopped">Stopped on the phone</string>
+    <string name="event_ended">Ended on the watch</string>
+    <string name="event_saved">Saved to Garmin</string>
 </resources>

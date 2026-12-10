@@ -82,6 +82,12 @@ val RouteColor = Color(0xFFD100D1)
 /** The walker's position: the blue dot every map app uses. */
 val HereColor = Color(0xFF1A73E8)
 
+/** The way walked, in History: the watch's light blue track. */
+val WalkedColor = Color(0xFF0088E0)
+
+/** Where the walker left the route, in History. */
+val RerouteColor = Color(0xFFD32F2F)
+
 @Composable
 fun WristnavTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)

@@ -47,13 +47,25 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-/** What the map shows: the route, the destination and the walker, and the route's rides on public transport. */
+/**
+ * What the map shows: the route, the destination and the walker, and the
+ * route's rides on public transport. A journey in History shows instead
+ * the route as [planned] (dashed), the way [walked] in parts, and [marks]
+ * where the walker left the route.
+ */
 data class MapModel(
     val route: List<LatLon>? = null,
     val destination: LatLon? = null,
     val here: LatLon? = null,
     val rides: List<MapRide> = emptyList(),
-)
+    val planned: List<LatLon>? = null,
+    val walked: List<List<LatLon>> = emptyList(),
+    val marks: List<LatLon> = emptyList(),
+) {
+    /** Everything the camera fits on screen. */
+    val lines: List<LatLon>
+        get() = route.orEmpty() + planned.orEmpty() + walked.flatten()
+}
 
 /** A ride on public transport along the route, drawn in its line's colour (ARGB; null for none). */
 data class MapRide(val points: List<LatLon>, val colour: Int?)
@@ -148,8 +160,10 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
 
     LaunchedEffect(style, model) {
         val loaded = style ?: return@LaunchedEffect
-        val line = model.route?.takeIf { it.size >= 2 }?.let { Feature.fromGeometry(LineString.fromLngLats(it.map(::point))) }
-        loaded.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(line)))
+        loaded.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(lines(listOfNotNull(model.route)))
+        loaded.getSourceAs<GeoJsonSource>(PLANNED)?.setGeoJson(lines(listOfNotNull(model.planned)))
+        loaded.getSourceAs<GeoJsonSource>(WALKED)?.setGeoJson(lines(model.walked))
+        loaded.getSourceAs<GeoJsonSource>(MARKS)?.setGeoJson(FeatureCollection.fromFeatures(model.marks.map { Feature.fromGeometry(point(it)) }))
         val rides = model.rides.filter { it.points.size >= 2 }.map { ride ->
             Feature.fromGeometry(LineString.fromLngLats(ride.points.map(::point))).apply {
                 addStringProperty(COLOUR, "#%06x".format((ride.colour ?: RIDE_GREY) and 0xFFFFFF))
@@ -161,11 +175,12 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
     }
 
     // Moves the camera only when what it should show changes, not on every redraw.
-    val cameraKey = Triple(model.route?.size to model.route?.firstOrNull(), model.destination, model.here?.takeIf { model.route == null && model.destination == null })
+    val lines = model.lines
+    val cameraKey = Triple(lines.size to lines.firstOrNull(), model.destination, model.here?.takeIf { lines.isEmpty() && model.destination == null })
     LaunchedEffect(map, cameraKey, insets.toList()) {
         val m = map ?: return@LaunchedEffect
         m.uiSettings.setAttributionMargins(insets[0] + margin, 0, 0, insets[3] + margin)
-        val focus = (model.route.orEmpty() + listOfNotNull(model.destination, model.here.takeIf { model.route != null }))
+        val focus = (lines + listOfNotNull(model.destination, model.here.takeIf { model.route != null }))
         when {
             focus.size >= 2 -> {
                 val bounds = LatLngBounds.Builder().apply { focus.forEach { include(LatLng(it.lat, it.lon)) } }.build()
@@ -189,12 +204,19 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
 
 private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource(ROUTE))
+    style.addSource(GeoJsonSource(PLANNED))
+    style.addSource(GeoJsonSource(WALKED))
+    style.addSource(GeoJsonSource(MARKS))
     style.addSource(GeoJsonSource(RIDES))
     style.addSource(GeoJsonSource(DESTINATION))
     style.addSource(GeoJsonSource(HERE))
     style.addImage(PIN, pinBitmap())
-    // The route goes under the street names, so they stay readable.
-    val labels = style.layers.firstOrNull { it is SymbolLayer }?.id
+    // The route goes over the buildings and under the street names, so both
+    // stay readable. Liberty draws one-way arrows (a symbol layer) below its
+    // buildings, so the first symbol layer after the buildings is the place.
+    val layers = style.layers
+    val buildings = layers.indexOfLast { it.id.startsWith("building") }
+    val labels = layers.drop(buildings + 1).firstOrNull { it is SymbolLayer }?.id
     val casing = LineLayer("$ROUTE-casing", ROUTE).withProperties(
         PropertyFactory.lineColor(Color.White.toArgb()),
         PropertyFactory.lineWidth(10f),
@@ -214,15 +236,31 @@ private fun addLayers(style: Style) {
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
     )
-    if (labels != null) {
-        style.addLayerBelow(casing, labels)
-        style.addLayerBelow(line, labels)
-        style.addLayerBelow(rides, labels)
-    } else {
-        style.addLayer(casing)
-        style.addLayer(line)
-        style.addLayer(rides)
+    // History: the route as planned, dashed, under the way walked.
+    val planned = LineLayer(PLANNED, PLANNED).withProperties(
+        PropertyFactory.lineColor(RouteColor.toArgb()),
+        PropertyFactory.lineWidth(4f),
+        PropertyFactory.lineDasharray(arrayOf(1.5f, 1.5f)),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+    )
+    val walked = LineLayer(WALKED, WALKED).withProperties(
+        PropertyFactory.lineColor(WalkedColor.toArgb()),
+        PropertyFactory.lineWidth(5f),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+    )
+    // A ride on public transport shows over the plan's dashes.
+    for (layer in listOf(casing, line, planned, rides, walked)) {
+        if (labels != null) style.addLayerBelow(layer, labels) else style.addLayer(layer)
     }
+    style.addLayer(
+        CircleLayer(MARKS, MARKS).withProperties(
+            PropertyFactory.circleRadius(9f),
+            PropertyFactory.circleColor(Color.Transparent.toArgb()),
+            PropertyFactory.circleStrokeColor(RerouteColor.toArgb()),
+            PropertyFactory.circleStrokeWidth(3f),
+        ),
+    )
     style.addLayer(
         CircleLayer(HERE, HERE).withProperties(
             PropertyFactory.circleRadius(8f),
@@ -272,6 +310,10 @@ private fun pinBitmap(): Bitmap {
 
 private fun point(p: LatLon): Point = Point.fromLngLat(p.lon, p.lat)
 
+/** Lines of two points or more, as features. */
+private fun lines(parts: List<List<LatLon>>): FeatureCollection =
+    FeatureCollection.fromFeatures(parts.filter { it.size >= 2 }.map { Feature.fromGeometry(LineString.fromLngLats(it.map(::point))) })
+
 private fun LatLon?.toFeatures(): FeatureCollection =
     FeatureCollection.fromFeatures(listOfNotNull(this?.let { Feature.fromGeometry(point(it)) }))
 
@@ -280,6 +322,9 @@ private fun Int.dp() = androidx.compose.ui.unit.Dp(toFloat())
 private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty"
 private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
 private const val ROUTE = "route"
+private const val PLANNED = "planned"
+private const val WALKED = "walked"
+private const val MARKS = "marks"
 private const val RIDES = "rides"
 private const val COLOUR = "colour"
 

@@ -10,6 +10,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.StringReader
+import java.util.Locale
 import javax.xml.parsers.ParserConfigurationException
 import javax.xml.parsers.SAXParserFactory
 
@@ -65,6 +66,27 @@ object Gpx {
         if (kept.size < 2) throw TrackException("no track in the file")
         return Track(handler.name?.trim()?.takeIf { it.isNotEmpty() }, kept)
     }
+
+    /**
+     * A GPX 1.1 file of a way walked: one track named [name], one segment for
+     * each part (History leaves a gap where the watch did not record).
+     */
+    fun write(name: String, parts: List<List<LatLon>>): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
+        append("""<gpx version="1.1" creator="Wristnav" xmlns="http://www.topografix.com/GPX/1/1">""").append('\n')
+        append("  <trk>\n    <name>").append(escape(name)).append("</name>\n")
+        for (part in parts) {
+            append("    <trkseg>\n")
+            for (p in part) {
+                append("""      <trkpt lat="${"%.6f".format(Locale.ROOT, p.lat)}" lon="${"%.6f".format(Locale.ROOT, p.lon)}"/>""").append('\n')
+            }
+            append("    </trkseg>\n")
+        }
+        append("  </trk>\n</gpx>\n")
+    }
+
+    private fun escape(text: String): String =
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     private val FEATURES = listOf(
         "http://apache.org/xml/features/disallow-doctype-decl" to true,

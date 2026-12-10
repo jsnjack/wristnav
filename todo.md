@@ -57,8 +57,15 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
 - [ ] Public transport, later: live times during the trip (the watch has
   only the timetable it got), check-in and check-out reminders, trips beyond
   32 km.
-- [ ] On a walk, check the pause menu: START, Resume, and Save closing the
-  app and ending navigation on the phone.
+- [ ] History, built 2026-12-10, on a test walk and ride (docs/navigation.md,
+  "History"): End walk and Save to Garmin end navigation on the phone too;
+  the summary page shows "Sent to phone" and closes 10 s later; only Save to
+  Garmin leaves an activity in Garmin Connect; the arrival card shows the
+  numbers; the journey's timer, distance and way walked match the watch.
+  Then end a walk with Bluetooth off: "Phone not connected", and the walk
+  reaches History once the watch app next connects. A day after the walk,
+  Settings → Google → Backup lists Wristnav (or run `adb shell bmgr
+  backupnow io.github.jsnjack.wristnav`).
 - [ ] Try GPX import on a real downloaded track: a walk in nature and one in
   town, checking that bends without a junction stay quiet.
 
@@ -71,6 +78,9 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
 - [ ] Recovery after Android stops the phone app's process (M).
 - [ ] Small cues, S each: pause guidance, confirm a correct turn, a buzz for
   the last stretch, and "To start: 120 m".
+- [ ] History heatmap, as in Beeline (M): every way walked and ridden on one
+  map, from the tracks History already keeps. Splits and a pace chart need
+  times on the track points, which the watch does not send yet (M).
 
 ## Left out on purpose
 

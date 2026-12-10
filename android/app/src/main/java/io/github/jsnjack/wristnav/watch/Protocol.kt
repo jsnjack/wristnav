@@ -2,12 +2,14 @@ package io.github.jsnjack.wristnav.watch
 
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.geo.Point
 import io.github.jsnjack.wristnav.geo.Simplify
 import io.github.jsnjack.wristnav.route.Ride
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
+import java.time.Instant
 import java.util.Base64
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -67,6 +69,8 @@ sealed interface WatchMessage {
         val partialStreetsId: Int = -1,
         /** The chunk numbers ("seq") it already has of [partialStreetsId]. */
         val heldChunks: Set<Int> = emptySet(),
+        /** A walk that ended without the phone getting its summary (since 0.19). */
+        val summary: WatchSummary? = null,
     ) : WatchMessage
 
     /** The walker is off route at [position], heading [heading] degrees. */
@@ -74,8 +78,45 @@ sealed interface WatchMessage {
 
     data class Arrived(val routeId: Int) : WatchMessage
 
-    /** Navigation was stopped on the watch. */
-    data object Stop : WatchMessage
+    /**
+     * Navigation was stopped on the watch: the walk ended there, with its
+     * [summary] from a watch app since 0.19.
+     */
+    data class Stop(val summary: WatchSummary? = null) : WatchMessage
+}
+
+/**
+ * What the watch recorded of a walk, ride or trip that ended there ("sum"
+ * and "trk", docs/protocol.md). It holds positions, so it is never logged:
+ * [toString] leaves them out.
+ */
+data class WatchSummary(
+    /** The routes the recording followed, oldest first: History finds the walk by them. */
+    val routeIds: List<Int>,
+    /** The latest route's destination, cut to 32 characters. */
+    val destination: String,
+    /** When the recording began and when the walk ended. */
+    val start: Instant,
+    val end: Instant,
+    /** The recorded distance; the recording pauses during rides on public transport. */
+    val distanceMetres: Double,
+    /** The recording's timer, without pauses and rides on public transport. */
+    val timerSeconds: Long,
+    /** The time aboard public transport. */
+    val aboardSeconds: Long,
+    val averageHeartRate: Int?,
+    val maxHeartRate: Int?,
+    val ascentMetres: Int?,
+    /** When the walker reached the destination; null when they did not. */
+    val arrived: Instant?,
+    /** The recording was a bike ride. */
+    val ride: Boolean,
+    /** Save to Garmin kept the Garmin activity; End walk did not. */
+    val keptOnGarmin: Boolean,
+    /** The way walked, up to 400 points; empty when the watch had none. */
+    val track: List<LatLon>,
+) {
+    override fun toString() = "WatchSummary(routes=$routeIds, ${track.size} track points)"
 }
 
 /** The route reaches farther from its start than the watch's int16 grid holds (about 32 km). */
@@ -225,6 +266,7 @@ object Protocol {
                 map["v"] as? String,
                 int("psid") ?: -1,
                 (map["have"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() }.toSet(),
+                summary(map),
             )
             "reroute" -> {
                 val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
@@ -232,10 +274,52 @@ object Protocol {
                 WatchMessage.Reroute(int("id") ?: -1, position, int("hdg"))
             }
             "arrived" -> WatchMessage.Arrived(int("id") ?: -1)
-            "stop" -> WatchMessage.Stop
+            "stop" -> WatchMessage.Stop(summary(map))
             else -> null
         }
     }
+
+    /** The summary in a message's "sum" and "trk"; null when there is none or it is unreadable. */
+    private fun summary(map: Map<*, *>): WatchSummary? {
+        val sum = map["sum"] as? Map<*, *> ?: return null
+        fun long(key: String) = (sum[key] as? Number)?.toLong()
+        fun int(key: String) = (sum[key] as? Number)?.toInt()
+        val start = long("start")?.takeIf { it > 0 } ?: return null
+        val end = long("end")?.takeIf { it >= start } ?: return null
+        val lat0 = (sum["lat0"] as? Number)?.toDouble()
+        val lon0 = (sum["lon0"] as? Number)?.toDouble()
+        val origin = if (lat0 != null && lon0 != null) LatLon(lat0, lon0).takeIf { it.isValid } else null
+        return WatchSummary(
+            routeIds = (sum["ids"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() },
+            destination = sum["dest"] as? String ?: "",
+            start = Instant.ofEpochSecond(start),
+            end = Instant.ofEpochSecond(end),
+            distanceMetres = (sum["dist"] as? Number)?.toDouble()?.coerceAtLeast(0.0) ?: 0.0,
+            timerSeconds = long("timer")?.coerceAtLeast(0) ?: 0,
+            aboardSeconds = long("aboard")?.coerceAtLeast(0) ?: 0,
+            averageHeartRate = int("hr")?.takeIf { it > 0 },
+            maxHeartRate = int("hrmax")?.takeIf { it > 0 },
+            ascentMetres = int("asc")?.takeIf { it >= 0 },
+            arrived = long("arr")?.takeIf { it > 0 }?.let(Instant::ofEpochSecond),
+            ride = int("ride") == 1,
+            keptOnGarmin = int("garmin") == 1,
+            track = origin?.let { track(map["trk"] as? String, Grid(it)) }.orEmpty(),
+        )
+    }
+
+    /** The way walked: base64 of int16 pairs on the walk's [grid], as the route's "pts". */
+    private fun track(text: String?, grid: Grid): List<LatLon> {
+        val bytes = try {
+            Base64.getDecoder().decode(text ?: return emptyList())
+        } catch (e: IllegalArgumentException) {
+            return emptyList()
+        }
+        return (0 until bytes.size / 4).map { i ->
+            grid.toLatLon(Point(int16(bytes, i * 4).toDouble(), int16(bytes, i * 4 + 2).toDouble()))
+        }
+    }
+
+    private fun int16(bytes: ByteArray, offset: Int): Int = (bytes[offset].toInt() shl 8) or (bytes[offset + 1].toInt() and 0xFF)
 
     private fun putInt16(bytes: ByteArray, offset: Int, value: Int) {
         bytes[offset] = (value shr 8).toByte()

@@ -126,7 +126,51 @@ class ProtocolTest {
             Protocol.parse(hashMapOf<Any, Any>("t" to "reroute", "id" to 3, "lat" to 52.371197, "lon" to 4.909933, "hdg" to 90)),
         )
         assertEquals(WatchMessage.Arrived(5), Protocol.parse(mapOf("t" to "arrived", "id" to 5)))
-        assertEquals(WatchMessage.Stop, Protocol.parse(mapOf("t" to "stop")))
+        assertEquals(WatchMessage.Stop(), Protocol.parse(mapOf("t" to "stop")))
+    }
+
+    @Test
+    fun readsTheWalksSummaryFromStopAndHello() {
+        // The way walked: (0, 10), (-20, 190) on the walk's grid, as the watch's Codec.points writes it.
+        val track = Base64.getEncoder().encodeToString(byteArrayOf(0, 0, 0, 10, -1, -20, 0, -66))
+        val sum = mapOf(
+            "ids" to listOf(7, 8), "dest" to "Cafe", "start" to 1_765_215_000, "end" to 1_765_217_000,
+            "dist" to 2310.5, "timer" to 1864, "aboard" to 0, "hr" to 112, "hrmax" to 141, "asc" to 4,
+            "arr" to 1_765_216_900, "ride" to 0, "garmin" to 1, "lat0" to Fixtures.ORIGIN.lat, "lon0" to Fixtures.ORIGIN.lon,
+        )
+        val stop = Protocol.parse(mapOf("t" to "stop", "sum" to sum, "trk" to track)) as WatchMessage.Stop
+        val summary = stop.summary!!
+        assertEquals(listOf(7, 8), summary.routeIds)
+        assertEquals("Cafe", summary.destination)
+        assertEquals(1_765_215_000L, summary.start.epochSecond)
+        assertEquals(2000L, summary.end.epochSecond - summary.start.epochSecond)
+        assertEquals(2310.5, summary.distanceMetres, 0.0)
+        assertEquals(1864L, summary.timerSeconds)
+        assertEquals(112, summary.averageHeartRate)
+        assertEquals(141, summary.maxHeartRate)
+        assertEquals(4, summary.ascentMetres)
+        assertEquals(1_765_216_900L, summary.arrived!!.epochSecond)
+        assertFalse(summary.ride)
+        assertTrue(summary.keptOnGarmin)
+        assertEquals(2, summary.track.size)
+        assertEquals(at(0.0, 10.0).lat, summary.track[0].lat, 1e-9)
+        assertEquals(at(-20.0, 190.0).lon, summary.track[1].lon, 1e-9)
+        // Positions stay out of the log.
+        assertFalse(summary.toString().contains(summary.track[0].lat.toString()))
+
+        val hello = Protocol.parse(mapOf("t" to "hello", "id" to 8, "sid" to -1, "sum" to sum, "trk" to track)) as WatchMessage.Hello
+        assertEquals(summary, hello.summary)
+
+        // A watch with no heart rate, no fix and no track sends zeros and -1.
+        val bare = sum + mapOf("hr" to 0, "hrmax" to 0, "asc" to -1, "arr" to 0) - setOf("lat0", "lon0")
+        val plain = (Protocol.parse(mapOf("t" to "stop", "sum" to bare)) as WatchMessage.Stop).summary!!
+        assertNull(plain.averageHeartRate)
+        assertNull(plain.ascentMetres)
+        assertNull(plain.arrived)
+        assertTrue(plain.track.isEmpty())
+
+        // An end before the start is no summary; the stop still counts.
+        assertNull((Protocol.parse(mapOf("t" to "stop", "sum" to sum + ("end" to 5))) as WatchMessage.Stop).summary)
     }
 
     @Test

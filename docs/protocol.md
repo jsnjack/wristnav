@@ -113,10 +113,44 @@ and main streets on top whatever the order.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `hello` | `id`, `sid`, `v`, `psid`, `have` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). |
+| `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). A walk whose summary the phone has not had yet rides along as `sum` and `trk` (since 0.19). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `arrived` | `id` | The walker is within 20 m of the end. |
-| `stop` | | The walk was saved or discarded on the watch (the pause menu), which closes the app once this is sent. |
+| `stop` | `sum`, `trk` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded and `trk` the way walked (since 0.19; before, `stop` had no keys). The watch shows the walk's summary page until a button is pressed, or for 10 s after this reached the phone. |
+
+### The walk's summary
+
+`sum` is a dictionary of what one recording measured, for the phone's
+History (docs/navigation.md, "History"). Times are seconds since 1970.
+
+| Key | Meaning |
+|-----|---------|
+| `ids` | Every route id the recording followed, oldest first; at most 40, keeping the first and the latest. The phone finds the walk by them. |
+| `dest` | The latest route's destination (`dest` of `route`). |
+| `start`, `end` | When the recording began and when the walk ended. |
+| `dist` | The recorded distance in metres. Rides on public transport are left out: the recording pauses while aboard. |
+| `timer` | The recording's timer in seconds, without pauses and rides. |
+| `aboard` | Seconds aboard public transport. |
+| `hr`, `hrmax` | Average and highest heart rate; −1 when unknown. |
+| `asc` | Ascent in metres; −1 when unknown. |
+| `arr` | When the walker reached the destination; −1 when they did not. |
+| `ride` | 1 for a bike ride, else 0. |
+| `garmin` | 1 when Save to Garmin kept the Garmin activity; 0 for End walk. |
+| `lat0`, `lon0` | The grid `trk` lies on; missing when the walk had no route. |
+
+`trk` is the watch's track of the walk, at most 400 points thinned evenly,
+as base64 of big-endian int16 `x, y` pairs on that grid, like a route's
+`pts`. Both hold positions, so neither side logs them.
+
+When the walk ends, the watch keeps the `stop` message in its storage, sends
+it if the phone is in reach, and tries again every 15 s while the summary
+page shows. Once Connect IQ reports it delivered, either by itself or in a
+hello, the watch forgets it. Until then every hello carries it, also after
+the app closed and started again; a newer walk's summary replaces an older
+one the phone never got. When the system closes the app during a walk, the
+recording ends as with End walk and the summary waits for the next hello,
+since a closing app cannot send. The phone counts a summary once: History
+ignores a recording whose `start` it has already.
 
 ## Delivery
 

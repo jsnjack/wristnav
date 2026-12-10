@@ -27,6 +27,7 @@ import io.github.jsnjack.wristnav.watch.TooFarException
 import io.github.jsnjack.wristnav.watch.WatchConfig
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import io.github.jsnjack.wristnav.watch.WatchRoute
+import io.github.jsnjack.wristnav.watch.WatchSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,6 +70,8 @@ data class NavState(
     val trip: Trip? = null,
     /** Public transport: earlier or later trips are on their way. */
     val loadingMore: Boolean = false,
+    /** ARRIVED: what the watch recorded, once the walker ended the walk there. */
+    val ended: WatchSummary? = null,
 )
 
 /**
@@ -88,6 +91,30 @@ interface WatchChannel {
 
     /** Asks the watch to open the app; it shows a prompt when the app is closed. */
     fun openApp()
+}
+
+/**
+ * What the session tells History (history.HistoryBook), by route id: the
+ * watch's summary names the routes a walk followed. The defaults record nothing.
+ */
+interface HistoryLog {
+    /** A walk went to the watch as route [routeId]. */
+    fun sent(routeId: Int, place: Place, mode: TravelMode, route: WalkRoute, isTrack: Boolean) {}
+
+    /** Route [newId] replaced [routeId]: a reroute from [position], or without one a track's refined turns. */
+    fun rerouted(routeId: Int, newId: Int, route: WalkRoute, position: LatLon?) {}
+
+    fun arrived(routeId: Int) {}
+
+    /** Stop on the phone, or a new plan that ends the walk; the watch records on. */
+    fun stopped(routeId: Int) {}
+
+    /** The walk ended on the watch, with what it recorded. */
+    fun ended(summary: WatchSummary) {}
+
+    companion object {
+        val NONE = object : HistoryLog {}
+    }
 }
 
 /**
@@ -111,6 +138,8 @@ class NavigationSession(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Plans public transport (TravelMode.TRANSIT); null where nothing does. */
     private val transit: TransitPlanner? = null,
+    /** Keeps every walk sent to the watch (docs/navigation.md, "History"). */
+    private val history: HistoryLog = HistoryLog.NONE,
 ) {
     private val mutableState = MutableStateFlow(NavState())
     val state: StateFlow<NavState> = mutableState
@@ -157,7 +186,7 @@ class NavigationSession(
      * watch carries its track on (docs/navigation.md).
      */
     suspend fun plan(start: LatLon, place: Place, mode: TravelMode = TravelMode.WALK, origin: Grid? = null): Boolean {
-        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
+        if (phase == Phase.NAVIGATING) stopWatch()
         reset()
         val plan = ++planCount
         val began = clock()
@@ -181,7 +210,7 @@ class NavigationSession(
      * as Google Maps does. A walk in progress ends first, as in [plan].
      */
     suspend fun planTrips(start: LatLon, place: Place, options: TransitOptions, origin: Grid? = null): Boolean {
-        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
+        if (phase == Phase.NAVIGATING) stopWatch()
         reset()
         val plan = ++planCount
         val began = clock()
@@ -271,7 +300,7 @@ class NavigationSession(
      * finds is left out: the watch then points the way to the track.
      */
     suspend fun planTrack(start: LatLon, file: Track, mode: TravelMode = TravelMode.WALK, origin: Grid? = null): Boolean {
-        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
+        if (phase == Phase.NAVIGATING) stopWatch()
         reset()
         val plan = ++planCount
         val began = clock()
@@ -337,12 +366,31 @@ class NavigationSession(
         mutableState.update { it.copy(phase = Phase.NAVIGATING, problem = null) }
         waitFor("the walk started")
         log("send: walk started")
+        val state = mutableState.value
+        val place = state.place
+        val route = state.route
+        if (place != null && route != null) history.sent(routeId, place, state.mode, route, state.isTrack)
         sendRoute()
         if (streetSet != null) sendStreets()
         watch.openApp()
     }
 
+    /**
+     * Handles a message from the watch. A walk's summary goes to History in
+     * any phase: the watch sends it when the walk ends there, and every
+     * hello carries it until the phone has it, perhaps long after.
+     */
     suspend fun onWatchMessage(message: WatchMessage) {
+        val summary = when (message) {
+            is WatchMessage.Stop -> message.summary
+            is WatchMessage.Hello -> message.summary
+            else -> null
+        }
+        if (summary != null) {
+            log("watch: walk ended, ${summary.routeIds.size} routes, ${summary.track.size} track points")
+            history.ended(summary)
+            if (phase == Phase.ARRIVED && routeId in summary.routeIds) mutableState.update { it.copy(ended = summary) }
+        }
         if (phase != Phase.NAVIGATING) return
         when (message) {
             is WatchMessage.Hello -> {
@@ -363,9 +411,10 @@ class NavigationSession(
             is WatchMessage.Reroute -> if (!rerouting) reroute(message)
             is WatchMessage.Arrived -> {
                 streetsJob?.cancel()
+                history.arrived(routeId)
                 mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
             }
-            WatchMessage.Stop -> finish()
+            is WatchMessage.Stop -> finish()
         }
     }
 
@@ -388,8 +437,14 @@ class NavigationSession(
 
     /** Ends navigation on the phone, and on the watch when it was navigating. */
     fun stop() {
-        if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
+        if (phase == Phase.NAVIGATING) stopWatch()
         finish()
+    }
+
+    /** Ends the walk on the watch, whose recording carries on until the walker ends it there. */
+    private fun stopWatch() {
+        watch.send(Protocol.stop())
+        history.stopped(routeId)
     }
 
     private suspend fun reroute(request: WatchMessage.Reroute) {
@@ -413,7 +468,9 @@ class NavigationSession(
             log("reroute: ${describe(route)} in ${since(waitingSince)} s")
             if (phase != Phase.NAVIGATING) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
+            val replaced = routeId
             routeId = nextId()
+            history.rerouted(replaced, routeId, route, request.position)
             mutableState.update {
                 it.copy(
                     route = route,
@@ -561,7 +618,9 @@ class NavigationSession(
         val route = TrackRoute.join(walk.points, refined, walk.index, walk.leadIn, mode, currentGrid)
         watchRoute = Protocol.watchRoute(route, currentGrid)
         if (phase == Phase.NAVIGATING) {
+            val replaced = routeId
             routeId = nextId()
+            history.rerouted(replaced, routeId, route, null)
             mutableState.update { it.copy(route = route, delivery = it.delivery.copy(route = false)) }
             sendRoute()
         } else {

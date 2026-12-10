@@ -12,10 +12,11 @@
          permissions; this one is granted at install and used for nothing else. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
-    <!-- Backup is off: nothing in the app is worth restoring on another phone. -->
+    <!-- Android's Google backup keeps History and the saved places
+         (res/xml/data_extraction_rules.xml). -->
     <application
         android:name=".WristnavApplication"
-        android:allowBackup="false"
+        android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
@@ -65,6 +66,17 @@
                 <data android:mimeType="application/x-gpx+xml" />
             </intent-filter>
         </activity>
+
+        <!-- History's GPX files, shared to other apps from the cache (Navigator.gpx). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
 
         <service
             android:name=".NavigationService"

@@ -168,6 +168,9 @@ interface MainActions {
     /** Import GPX: pick a file with a track. */
     fun importTrack() {}
 
+    /** Opens History: every walk, ride and trip. */
+    fun history() {}
+
     /** Saves a favourite; a new Home or Work replaces the old one. */
     fun saveFavourite(favourite: Favourite) {}
 
@@ -267,6 +270,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                         if (!it) savingAs = null
                     },
                     onImport = actions::importTrack,
+                    onHistory = actions::history,
                     onSettings = actions::settings,
                 )
             }
@@ -319,7 +323,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                         }
                     }
                     Phase.NAVIGATING -> Navigating(ui, actions::reroute, actions::stop)
-                    Phase.ARRIVED -> Arrived(ui.nav) {
+                    Phase.ARRIVED -> Arrived(ui.nav, actions::history) {
                         query = ""
                         actions.cancel()
                     }
@@ -360,6 +364,7 @@ private fun SearchField(
     onClear: () -> Unit,
     onFocus: (Boolean) -> Unit,
     onImport: () -> Unit,
+    onHistory: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Surface(
@@ -398,15 +403,15 @@ private fun SearchField(
             if (query.isNotEmpty()) {
                 IconButton(onClick = onClear) { Icon(Icons.Default.Close, stringResource(R.string.clear)) }
             } else {
-                MoreMenu(onImport, onSettings)
+                MoreMenu(onImport, onHistory, onSettings)
             }
         }
     }
 }
 
-/** The search bar's menu: Import GPX track, which picks a file, and Settings. */
+/** The search bar's menu: Import GPX track, which picks a file, History and Settings. */
 @Composable
-private fun MoreMenu(onImport: () -> Unit, onSettings: () -> Unit) {
+private fun MoreMenu(onImport: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -419,6 +424,14 @@ private fun MoreMenu(onImport: () -> Unit, onSettings: () -> Unit) {
                 onClick = {
                     open = false
                     onImport()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.history)) },
+                leadingIcon = { Icon(AppIcons.History, null) },
+                onClick = {
+                    open = false
+                    onHistory()
                 },
             )
             DropdownMenuItem(
@@ -675,8 +688,12 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onStop: () -> Unit) {
     }
 }
 
+/**
+ * At the destination. Once the walker ends the walk on the watch, its
+ * numbers show, with a way into History.
+ */
 @Composable
-private fun Arrived(nav: NavState, onDone: () -> Unit) {
+private fun Arrived(nav: NavState, onHistory: () -> Unit, onDone: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.width(14.dp))
@@ -685,7 +702,20 @@ private fun Arrived(nav: NavState, onDone: () -> Unit) {
             Text(nav.place?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.done)) }
+    val ended = nav.ended
+    if (ended == null) {
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.done)) }
+        return
+    }
+    EndedNumbers(ended.distanceMetres, ended.timerSeconds, ended.ride)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(onClick = onHistory, modifier = Modifier.weight(1f).height(52.dp)) {
+            Icon(AppIcons.History, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.history))
+        }
+        Button(onClick = onDone, modifier = Modifier.weight(1f).height(52.dp)) { Text(stringResource(R.string.done)) }
+    }
 }
 
 /**
@@ -726,13 +756,13 @@ private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
     }
 }
 
-private fun modeIcon(mode: TravelMode) = when (mode) {
+internal fun modeIcon(mode: TravelMode) = when (mode) {
     TravelMode.WALK -> AppIcons.Walk
     TravelMode.CYCLE -> AppIcons.Bike
     TravelMode.TRANSIT -> AppIcons.Bus
 }
 
-private fun modeName(mode: TravelMode) = when (mode) {
+internal fun modeName(mode: TravelMode) = when (mode) {
     TravelMode.WALK -> R.string.mode_walk
     TravelMode.CYCLE -> R.string.mode_cycle
     TravelMode.TRANSIT -> R.string.mode_transit
@@ -774,7 +804,7 @@ private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?, actions: @Composab
 }
 
 @Composable
-private fun Stat(value: String, label: String) {
+internal fun Stat(value: String, label: String) {
     Column {
         Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

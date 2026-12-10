@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav
 import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Delivery
+import io.github.jsnjack.wristnav.nav.HistoryLog
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Phase
@@ -25,6 +26,7 @@ import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.streets.Way
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.watch.WatchMessage
+import io.github.jsnjack.wristnav.watch.WatchSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class NavigationSessionTest {
     private val start = at(0.0, 0.0)
@@ -63,6 +66,36 @@ class NavigationSessionTest {
 
         fun types() = sent.map { it["t"] }
     }
+
+    /** Writes down what History hears, one line a call. */
+    private class RecordingHistory : HistoryLog {
+        val calls = ArrayList<String>()
+
+        override fun sent(routeId: Int, place: Place, mode: TravelMode, route: WalkRoute, isTrack: Boolean) {
+            calls.add("sent $routeId ${place.name}")
+        }
+
+        override fun rerouted(routeId: Int, newId: Int, route: WalkRoute, position: LatLon?) {
+            calls.add("rerouted $routeId $newId ${if (position == null) "refined" else "off route"}")
+        }
+
+        override fun arrived(routeId: Int) {
+            calls.add("arrived $routeId")
+        }
+
+        override fun stopped(routeId: Int) {
+            calls.add("stopped $routeId")
+        }
+
+        override fun ended(summary: WatchSummary) {
+            calls.add("ended ${summary.routeIds}")
+        }
+    }
+
+    private fun summary(ids: List<Int>) = WatchSummary(
+        ids, "Cafe", Instant.ofEpochSecond(1_765_215_000), Instant.ofEpochSecond(1_765_217_000), 2310.0, 1864, 0,
+        112, 141, 4, Instant.ofEpochSecond(1_765_216_900), ride = false, keptOnGarmin = false, track = emptyList(),
+    )
 
     /** Answers with the given routes or throws the given RouteExceptions, in order. */
     private class FakeRouter(vararg answers: Any) : Router {
@@ -102,13 +135,14 @@ class NavigationSessionTest {
         scope: CoroutineScope,
     ) {
         val watch = RecordingWatch()
+        val history = RecordingHistory()
         val delays = ArrayList<Int>()
         val logged = ArrayList<String>()
         var clock = 0L
         private var id = 100
         val session = NavigationSession(
             router, streets, watch, scope, { id++ },
-            retryDelay = { delays.add(it) }, log = { logged.add(it) }, clock = { clock },
+            retryDelay = { delays.add(it) }, log = { logged.add(it) }, clock = { clock }, history = history,
         )
         val state: NavState get() = session.state.value
 
@@ -382,7 +416,7 @@ class NavigationSessionTest {
 
         h.planned()
         h.session.send()
-        h.session.onWatchMessage(WatchMessage.Stop)
+        h.session.onWatchMessage(WatchMessage.Stop())
         assertEquals(NavState(), h.state)
         // The watch ended it, so nothing goes back.
         assertTrue(h.watch.sent.none { it["t"] == "stop" })
@@ -395,6 +429,48 @@ class NavigationSessionTest {
         h.session.stop()
         assertEquals("stop", h.watch.sent.last()["t"])
         assertEquals(Phase.IDLE, h.state.phase)
+        assertEquals("stopped ${h.lastRouteId()}", h.history.calls.last())
+    }
+
+    @Test
+    fun historyHearsOfEachRouteAndOfTheWalksEnd() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute(north = 180.0, east = 190.0)), scope = scope).planned()
+        h.session.send()
+        val first = h.lastRouteId() as Int
+        h.session.onWatchMessage(WatchMessage.Reroute(first, at(30.0, 100.0), 85))
+        val second = h.lastRouteId() as Int
+        h.session.onWatchMessage(WatchMessage.Arrived(second))
+        assertEquals(null, h.state.ended)
+
+        // The walker ends the walk on the watch while the phone shows the arrival.
+        val summary = summary(listOf(first, second))
+        h.session.onWatchMessage(WatchMessage.Stop(summary))
+        assertEquals(Phase.ARRIVED, h.state.phase)
+        assertEquals(summary, h.state.ended)
+        assertEquals(
+            listOf("sent $first Café De Haven", "rerouted $first $second off route", "arrived $second", "ended [$first, $second]"),
+            h.history.calls,
+        )
+        h.session.cancel()
+        assertEquals(NavState(), h.state)
+    }
+
+    @Test
+    fun aSummaryGoesToHistoryWhateverThePhoneShows() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope)
+        // A walk that ended while the phone was away rides along with the hello.
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1, "0.19.0", summary = summary(listOf(3))))
+        assertEquals(NavState(), h.state)
+        assertTrue(h.watch.sent.isEmpty())
+
+        // An older walk's summary does not replace the arrival's numbers.
+        h.planned()
+        h.session.send()
+        h.session.onWatchMessage(WatchMessage.Arrived(h.lastRouteId() as Int))
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1, "0.19.0", summary = summary(listOf(4))))
+        assertEquals(Phase.ARRIVED, h.state.phase)
+        assertEquals(null, h.state.ended)
+        assertEquals(listOf("ended [3]", "sent ${h.lastRouteId()} Café De Haven", "arrived ${h.lastRouteId()}", "ended [4]"), h.history.calls)
     }
 
     /**

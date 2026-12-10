@@ -115,6 +115,8 @@
 
 <p class="small">Changed after the first walks (December 2026): the turn moved from a banner at the top to a panel at the bottom, so the map ahead, where the turn is, stays clear; the map zooms in on each junction from the first alert until 20 m past it; the default zoom is closer (1.1 px per metre on foot, 0.75 by bike); recording starts with the route, and START pauses with Resume, Save and Discard, as in the watch's own activities (Save or Discard closes the app); the colours follow the sun (light by day, dark at night), or stay dark or light, from the phone's settings; a ring round the edge turns while the watch looks for GPS.</p>
 
+<p class="small">Changed in December 2026, History: START pauses with Resume, End walk and Save to Garmin. Both end the walk without asking first; every walk goes to the phone's History, and only Save to Garmin also keeps the Garmin activity. A summary page follows with the walk's numbers and whether the phone has it ("Sent to phone", or "Phone not connected", in which case the next connection sends it); any button closes the app, and so does the page 10 seconds after the phone has the walk. On the phone, History sums up the week, month or year as time walking, cycling and on public transport, and goes with the phone's Google backup.</p>
+
 <p class="small">Added in December 2026, public transport: from the stop until you get off, a ride page replaces the map. It shows the line in its own colour and its direction, then the departure time and platform while you wait, then the stops left while you ride. Two vibrations say the next stop is yours, three say get off now; without GPS, as underground, the stops count by the timetable. The recording pauses during the ride.</p>
 
 <div class="sim">
@@ -140,7 +142,7 @@
 
 <h2 id="phone-prototype">Phone prototype</h2>
 
-<p>The phone app has four screens. The usual path takes two taps: <b>Share</b> in Google Maps, then <b>Send to watch</b>.</p>
+<p>The phone app has a map with a panel, Settings and History. The usual path takes two taps: <b>Share</b> in Google Maps, then <b>Send to watch</b>.</p>
 
 <div class="phones">
   <div class="phone-col">
@@ -175,7 +177,7 @@
         <span class="cta">Send to watch</span>
       </div>
     </div>
-    <div class="cap"><b>2.</b> The route is calculated right away. You can also type a destination in the search box; its ⋮ menu has Import GPX track and Settings. The panel shows only what you can act on: the watch appears only when it is not connected.</div>
+    <div class="cap"><b>2.</b> The route is calculated right away. You can also type a destination in the search box; its ⋮ menu has Import GPX track, History and Settings. The panel shows only what you can act on: the watch appears only when it is not connected.</div>
   </div>
 
   <div class="phone-col">
@@ -230,6 +232,62 @@
       </div>
     </div>
     <div class="cap"><b>5.</b> Public transport lists trips as Google Maps does, with when to leave or arrive and the options; a tapped trip shows its steps and <b>Send to watch</b>.</div>
+  </div>
+
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>17:04</span><span>78%</span></div>
+      <div class="map tall" data-map="route"></div>
+      <div class="pad">
+        <div class="title">✓ You have arrived</div>
+        <div class="muted">Café De Haven</div>
+        <div class="row"><span><b>1.4 km</b><br><span class="muted">distance</span></span><span><b>16:47</b><br><span class="muted">time</span></span><span><b>11:59 /km</b><br><span class="muted">avg pace</span></span></div>
+        <div class="acts"><span>History</span><span class="on">Done</span></div>
+      </div>
+    </div>
+    <div class="cap"><b>6.</b> Once the walk ends on the watch, the arrival card shows its numbers, with a way into History.</div>
+  </div>
+
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>17:05</span><span>78%</span></div>
+      <div class="pad">
+        <div class="title">← History</div>
+        <div class="notif" style="margin-top:6px">
+          <div class="acts" style="margin-top:0"><span class="on">Week</span><span>Month</span><span>Year</span></div>
+          <div><b>This week</b></div>
+          <div class="row"><span>🚶 Walking</span><span><b>3 h 35 min · 18.2 km</b></span></div>
+          <div class="row"><span>🚲 Cycling</span><span><b>2 h 10 min · 31.6 km</b></span></div>
+          <div class="row"><span>🚌 Public transport</span><span><b>1 h 20 min</b></span></div>
+          <div class="small">A public transport trip's walks count as walking.</div>
+          <div class="small">▃ ▂ ▅ ▁ ▆ ▃ ▁ &nbsp;Mo – Su</div>
+          <div class="small">Same days last week: 5 h 10 min</div>
+        </div>
+        <div style="margin-top:8px"><b>Activities</b></div>
+        <div class="acts"><span>Walk</span><span>Cycle</span><span>Public transport</span></div>
+        <div class="small" style="margin-top:8px"><b>DECEMBER 2026</b></div>
+        <div class="row"><span>〰 <b>Café De Haven</b><br><span class="muted">🚶 Thu 10 Dec · 16:47</span></span><span>1.4 km<br><span class="muted">17 min</span></span></div>
+        <div class="row"><span>┅ <b>Noorderpark</b><br><span class="muted">🚌 Wed 9 Dec · 09:05</span></span><span>1.0 km<br><span class="muted">35 min</span></span></div>
+        <div class="row"><span>◯ <b>Vondelpark</b><br><span class="muted">🚲 Mon 7 Dec · 11:15</span></span><span>5.4 km<br><span class="muted">22 min</span></span></div>
+      </div>
+    </div>
+    <div class="cap"><b>7.</b> History, in the ⋮ menu: the week's, month's or year's time walking, cycling and on public transport (a trip's walks count as walking), with the same days of the period before; then every activity with the shape of the way walked, filtered by tapping a mode. ⋮ holds Delete all.</div>
+  </div>
+
+  <div class="phone-col">
+    <div class="phone">
+      <div class="status"><span>17:06</span><span>78%</span></div>
+      <div class="pad" style="padding-bottom:0"><div class="title">← Café De Haven</div></div>
+      <div class="map" data-map="route"></div>
+      <div class="pad">
+        <div><b>Thu 10 Dec, 16:30 – 16:47</b></div>
+        <div class="row"><span><b>1.4 km</b><br><span class="muted">planned 1.3 km</span></span><span><b>16:47</b><br><span class="muted">time</span></span><span><b>11:59 /km</b><br><span class="muted">avg pace</span></span></div>
+        <div class="row"><span><b>17:02</b><br><span class="muted">elapsed time</span></span><span><b>104 bpm</b><br><span class="muted">avg heart rate</span></span><span><b>1</b><br><span class="muted">reroute</span></span></div>
+        <div class="small">16:29 Sent to the watch · BRouter<br>16:38 Off route · new route 630 m<br>16:47 Arrived · Ended on the watch</div>
+        <div class="acts"><span class="on">Go there</span><span>Same way</span><span>GPX</span></div>
+      </div>
+    </div>
+    <div class="cap"><b>8.</b> A walk: the route as planned (dashed), the way walked, where it left the route, the watch's numbers as Garmin Connect names them, and the timeline; a public transport trip first shows its time walking against its time aboard. Go there plans to the same place from here, Same way plans the way walked as a track, GPX shares it. ⋮ holds Delete.</div>
   </div>
 </div>
 
@@ -305,7 +363,7 @@ sequenceDiagram
 <h2 id="limits">Limits of the FR255</h2>
 <ul>
 <li><b>Streets as lines only:</b> the FR255 has no built-in maps, and the SDK's FR255 device file has no Connect IQ map view. The app draws streets, route and trail itself. There are no street labels on the map; the turn panel names the next street.</li>
-<li><b>Buttons only:</b> there is no touchscreen. UP and DOWN zoom, BACK switches to the data page and back, START pauses and shows Resume, Save and Discard.</li>
+<li><b>Buttons only:</b> there is no touchscreen. UP and DOWN zoom, BACK switches to the data page and back, START pauses and shows Resume, End walk and Save to Garmin.</li>
 <li><b>512 KB for the app</b> (API level 5.2): plenty for the route and 10–15 KB of streets.</li>
 <li><b>The app's own activity:</b> you navigate in this app, not in the watch's built-in Walk activity. The data page is about the end of the walk: when you arrive, the kilometres and minutes left, and the timer, with the part done as an arc round the edge. The walk is saved normally, with pace and heart rate.</li>
 <li><b>Vibration, no voice:</b> turn alerts are vibration plus the turn panel, and the backlight comes on with each alert.</li>
@@ -394,10 +452,12 @@ sequenceDiagram
     data: { label: 'Data (BACK)', title: 'Data page', page: 'data',
       text: 'Press BACK to switch between the map and the data page. The strip at the top keeps the next turn in view, and the watch still vibrates for turns. The walk is recorded and saved to Garmin Connect like a normal walk.' },
     arrived: { label: 'Arrived', title: 'Arrived', page: 'arrived',
-      text: 'At the destination the watch vibrates and offers to save the walk.' }
+      text: 'At the destination the watch vibrates and shows the walk so far; START opens the pause menu to end it.' },
+    ended: { label: 'Walk ended', title: 'Walk ended', page: 'ended',
+      text: 'End walk in the pause menu ends the walk at once and shows its summary: when, how far, the timer, the pace (km/h on a bike) and the average heart rate. The walk goes to the phone\'s History; the Garmin activity is kept only with Save to Garmin, whose page says "Saved to Garmin". Any button closes the app, and so does the page 10 seconds after the phone has the walk. With the phone out of reach the last line says "Phone not connected", and the next connection sends it.' }
   };
-  const ORDER = ['gps', 'nav', 'turn', 'offroute', 'newroute', 'nophone', 'stop', 'ride', 'getoff', 'data', 'arrived'];
-  const STORY = ['nav', 'turn', 'offroute', 'newroute', 'arrived'];
+  const ORDER = ['gps', 'nav', 'turn', 'offroute', 'newroute', 'nophone', 'stop', 'ride', 'getoff', 'data', 'arrived', 'ended'];
+  const STORY = ['nav', 'turn', 'offroute', 'newroute', 'arrived', 'ended'];
 
   const canvas = document.getElementById('watch');
   const ctx = canvas.getContext('2d');
@@ -557,7 +617,19 @@ sequenceDiagram
     text('Arrived', 130, 144, 30, T.fg, { bold: true });
     text('Café De Haven', 130, 170, 17, T.fg);
     text('1.40 km · 16:47', 130, 194, 15, T.muted);
-    text('START: save activity', 130, 226, 14, T.fg, { bold: true });
+    text('START: end walk', 130, 226, 14, T.fg, { bold: true });
+  }
+  // The summary page once the walk ended (MapView.drawEnded).
+  function drawEnded(T) {
+    const ok = '#00AA55', title = 'Walk ended', w = width(title, 20, true) + 26, left = 130 - w / 2;
+    line([[left + 1, 46], [left + 7, 53], [left + 18, 38]], ok, 4);
+    text(title, left + 26, 53, 20, T.fg, { bold: true, align: 'left' });
+    text('Café De Haven', 130, 79, 15, T.muted);
+    text('14:16 - 14:33', 130, 101, 15, T.muted);
+    line([[24, 112], [236, 112]], T.muted, 2); line([[130, 112], [130, 210]], T.muted, 2);
+    const f = [[80, 112, 'km', '1.40'], [180, 112, 'TIMER', '16:47'], [80, 162, 'PACE', '11:59'], [180, 162, 'AVG HR', '108']];
+    f.forEach(([x, top, l, v]) => { text(l, x, top + 19, 12, T.muted, { bold: true }); text(v, x, top + 46, 26, T.fg, { bold: true }); });
+    text('Sent to phone', 130, 231, 14, ok, { bold: true });
   }
 
   function quantize() {
@@ -574,13 +646,14 @@ sequenceDiagram
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, 260, 260);
     if (st.page === 'data') drawData(T);
     else if (st.page === 'arrived') drawArrived(T);
+    else if (st.page === 'ended') drawEnded(T);
     else if (st.page === 'ride') drawRide(st, T);
     else drawMap(st, T);
     quantize();
     document.getElementById('caption').innerHTML =
       '<h4>' + st.title + '</h4><p>' + st.text + '</p>' +
       (flash ? '<p class="small"><b>' + flash + '</b></p>' : '') +
-      '<p class="small">Buttons: UP zoom in · DOWN zoom out · BACK data page and back · START pause: Resume, Save, Discard</p>';
+      '<p class="small">Buttons: UP zoom in · DOWN zoom out · BACK data page and back · START pause: Resume, End walk, Save to Garmin</p>';
     document.querySelectorAll('#states button').forEach(b => b.classList.toggle('on', b.dataset.s === cur));
   }
 
@@ -610,7 +683,7 @@ sequenceDiagram
       zi = nz; return render();
     }
     flash = { up: 'UP zooms on the map page.', down: 'DOWN zooms on the map page.',
-              start: 'START: paused, with Resume, Save and Discard.',
+              start: 'START: paused, with Resume, End walk and Save to Garmin.',
               light: 'LIGHT: backlight on. Hold it for the controls menu.' }[k];
     render();
   });

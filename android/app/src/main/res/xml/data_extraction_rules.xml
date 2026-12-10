@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing is backed up or moved to a new phone: the settings are quick to
-     set again, and a restored id counter could repeat ids the watch holds. -->
+<!-- History and the saved places go with Android's Google backup and to a new
+     phone (README, "Backup"). The settings stay: they are quick to set again,
+     and a restored id counter could repeat ids the watch holds. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="sharedpref" path="." />
+        <include domain="file" path="history/" />
+        <include domain="sharedpref" path="places.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="sharedpref" path="." />
+        <include domain="file" path="history/" />
+        <include domain="sharedpref" path="places.xml" />
     </device-transfer>
 </data-extraction-rules>

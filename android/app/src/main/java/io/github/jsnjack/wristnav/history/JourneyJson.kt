@@ -1,0 +1,178 @@
+package io.github.jsnjack.wristnav.history
+
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.geo.Polyline
+import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.TravelMode
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import java.time.Instant
+
+/**
+ * A journey as JSON, one file each (FileJourneyStore): times in
+ * milliseconds since 1970, routes and the way walked as encoded polylines
+ * with six decimals, about 5 KB a journey.
+ */
+object JourneyJson {
+    private const val PRECISION = 6
+
+    fun encode(j: Journey): String = buildJsonObject {
+        put("id", JsonPrimitive(j.id))
+        put("sent", JsonPrimitive(j.sent.toEpochMilli()))
+        put("mode", JsonPrimitive(j.mode.name))
+        put("destination", place(j.destination))
+        put("planned", JsonPrimitive(Polyline.encode(j.planned, PRECISION)))
+        put("plannedMetres", JsonPrimitive(j.plannedMetres))
+        put(
+            "rides",
+            buildJsonArray {
+                j.rides.forEach { ride ->
+                    add(
+                        buildJsonObject {
+                            put("board", JsonPrimitive(ride.board))
+                            put("alight", JsonPrimitive(ride.alight))
+                            put("line", JsonPrimitive(ride.line))
+                            ride.colour?.let { put("colour", JsonPrimitive(it)) }
+                        },
+                    )
+                }
+            },
+        )
+        j.provider?.let { put("provider", JsonPrimitive(it.name)) }
+        if (j.isTrack) put("track", JsonPrimitive(true))
+        put("routes", buildJsonArray { j.routeIds.forEach { add(JsonPrimitive(it)) } })
+        put("events", buildJsonArray { j.events.forEach { add(event(it)) } })
+        j.recorded?.let { put("recorded", recorded(it)) }
+        put("walked", buildJsonArray { j.walked.forEach { add(JsonPrimitive(Polyline.encode(it, PRECISION))) } })
+    }.toString()
+
+    /** What [encode] wrote; null when it is not a journey. */
+    fun decode(text: String): Journey? {
+        val o = try {
+            Json.parseToJsonElement(text).jsonObject
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        val destination = place(o["destination"] as? JsonObject) ?: return null
+        return Journey(
+            id = o.long("id") ?: return null,
+            sent = Instant.ofEpochMilli(o.long("sent") ?: return null),
+            mode = TravelMode.entries.firstOrNull { it.name == o.string("mode") } ?: TravelMode.WALK,
+            destination = destination,
+            planned = o.string("planned")?.let(::points).orEmpty(),
+            plannedMetres = o.double("plannedMetres") ?: 0.0,
+            rides = o.array("rides").mapNotNull { element ->
+                val ride = element as? JsonObject ?: return@mapNotNull null
+                JourneyRide(ride.int("board") ?: return@mapNotNull null, ride.int("alight") ?: return@mapNotNull null, ride.string("line").orEmpty(), ride.int("colour"))
+            },
+            provider = Provider.entries.firstOrNull { it.name == o.string("provider") },
+            isTrack = (o["track"] as? JsonPrimitive)?.booleanOrNull == true,
+            routeIds = o.array("routes").mapNotNull { (it as? JsonPrimitive)?.intOrNull },
+            events = o.array("events").mapNotNull { event(it as? JsonObject) },
+            recorded = recorded(o["recorded"] as? JsonObject),
+            walked = o.array("walked").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(::points) }.filter { it.size >= 2 },
+        )
+    }
+
+    private fun place(p: Place) = buildJsonObject {
+        put("name", JsonPrimitive(p.name))
+        put("lat", JsonPrimitive(p.position.lat))
+        put("lon", JsonPrimitive(p.position.lon))
+        p.address?.let { put("address", JsonPrimitive(it)) }
+    }
+
+    private fun place(o: JsonObject?): Place? {
+        o ?: return null
+        return Place(o.string("name") ?: return null, LatLon(o.double("lat") ?: return null, o.double("lon") ?: return null), o.string("address"))
+    }
+
+    private fun event(e: JourneyEvent) = buildJsonObject {
+        put("at", JsonPrimitive(e.at.toEpochMilli()))
+        put("kind", JsonPrimitive(e.kind.name))
+        e.metres?.let { put("metres", JsonPrimitive(it)) }
+        e.position?.let {
+            put("lat", JsonPrimitive(it.lat))
+            put("lon", JsonPrimitive(it.lon))
+        }
+        e.name?.let { put("name", JsonPrimitive(it)) }
+        e.provider?.let { put("provider", JsonPrimitive(it.name)) }
+    }
+
+    private fun event(o: JsonObject?): JourneyEvent? {
+        o ?: return null
+        val lat = o.double("lat")
+        val lon = o.double("lon")
+        return JourneyEvent(
+            at = Instant.ofEpochMilli(o.long("at") ?: return null),
+            kind = JourneyEvent.Kind.entries.firstOrNull { it.name == o.string("kind") } ?: return null,
+            metres = o.double("metres"),
+            position = if (lat != null && lon != null) LatLon(lat, lon) else null,
+            name = o.string("name"),
+            provider = Provider.entries.firstOrNull { it.name == o.string("provider") },
+        )
+    }
+
+    private fun recorded(r: Recorded) = buildJsonObject {
+        put("start", JsonPrimitive(r.start.toEpochMilli()))
+        put("end", JsonPrimitive(r.end.toEpochMilli()))
+        put("metres", JsonPrimitive(r.distanceMetres))
+        put("timer", JsonPrimitive(r.timerSeconds))
+        put("aboard", JsonPrimitive(r.aboardSeconds))
+        r.averageHeartRate?.let { put("heartRate", JsonPrimitive(it)) }
+        r.maxHeartRate?.let { put("maxHeartRate", JsonPrimitive(it)) }
+        r.ascentMetres?.let { put("ascent", JsonPrimitive(it)) }
+        r.arrived?.let { put("arrived", JsonPrimitive(it.toEpochMilli())) }
+        put("ride", JsonPrimitive(r.ride))
+        put("garmin", JsonPrimitive(r.keptOnGarmin))
+        put("recordings", buildJsonArray { r.recordings.forEach { add(JsonPrimitive(it.toEpochMilli())) } })
+    }
+
+    private fun recorded(o: JsonObject?): Recorded? {
+        o ?: return null
+        val start = Instant.ofEpochMilli(o.long("start") ?: return null)
+        return Recorded(
+            start = start,
+            end = Instant.ofEpochMilli(o.long("end") ?: return null),
+            distanceMetres = o.double("metres") ?: 0.0,
+            timerSeconds = o.long("timer") ?: 0,
+            aboardSeconds = o.long("aboard") ?: 0,
+            averageHeartRate = o.int("heartRate"),
+            maxHeartRate = o.int("maxHeartRate"),
+            ascentMetres = o.int("ascent"),
+            arrived = o.long("arrived")?.let(Instant::ofEpochMilli),
+            ride = (o["ride"] as? JsonPrimitive)?.booleanOrNull == true,
+            keptOnGarmin = (o["garmin"] as? JsonPrimitive)?.booleanOrNull == true,
+            recordings = o.array("recordings").mapNotNull { (it as? JsonPrimitive)?.longOrNull?.let(Instant::ofEpochMilli) }.ifEmpty { listOf(start) },
+        )
+    }
+
+    private fun points(encoded: String): List<LatLon> = try {
+        Polyline.decode(encoded, PRECISION)
+    } catch (e: RuntimeException) {
+        emptyList()
+    }
+
+    private fun JsonObject.primitive(key: String): JsonPrimitive? = this[key] as? JsonPrimitive
+
+    private fun JsonObject.string(key: String): String? = primitive(key)?.contentOrNull
+
+    private fun JsonObject.long(key: String): Long? = primitive(key)?.longOrNull
+
+    private fun JsonObject.int(key: String): Int? = primitive(key)?.intOrNull
+
+    private fun JsonObject.double(key: String): Double? = primitive(key)?.doubleOrNull
+
+    private fun JsonObject.array(key: String): List<JsonElement> = (this[key] as? JsonArray).orEmpty()
+}

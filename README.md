@@ -125,9 +125,10 @@ recording while you ride. Underground, without GPS, it counts the stops by
 the timetable.
 
 On the watch, UP and DOWN zoom, BACK switches between the map and the data
-page, and START pauses, as in the watch's own activities: Resume, Save or
-Discard. The walk (or ride) records as a Garmin activity from the moment
-the route arrives. Near each turn the map zooms in on the junction. On a
+page, and START pauses: Resume, End walk or Save to Garmin. Either way the walk
+goes to the phone's History, with its distance, time, pace, heart rate and
+the way walked; only Save to Garmin also keeps it as a Garmin activity. The
+walk (or ride) records from the moment the route arrives. Near each turn the map zooms in on the junction. On a
 ride the map starts zoomed out further and the data page shows speed
 instead of pace. Before a route arrives, BACK exits the app. While navigating, the phone
 shows a notification with **Stop** and **Reroute now**.
@@ -166,8 +167,21 @@ Nominatim instead of Photon when Photon fails); a point you tap on the map
 goes to Photon to be named; the map tiles you look at come from
 OpenFreeMap, and so do the tiles around the route for the watch's streets.
 Before a ride, the phone uploads its BRouter ride profile, which holds no
-data about you. Your favourites and last 10 destinations stay on the phone.
-Nothing else leaves the phone, and neither app logs positions.
+data about you. Your favourites, last 10 destinations and History (each
+walk's route, the way walked and the watch's numbers, which the watch sends
+the phone when the walk ends) stay on the phone and in its Google backup
+(below). A walk's GPX file leaves the phone only when you share it. Nothing
+else leaves the phone, and neither app logs positions.
+
+### Backup
+
+Your phone's Google backup includes History, the favourites and the recent
+destinations with no setup: they go to your Google account about once a day
+(when the phone is idle, charging and on Wi-Fi) and come back by themselves
+when you set up a new phone or reinstall Wristnav. `adb shell bmgr backupnow
+io.github.jsnjack.wristnav` runs it at once. The settings are not backed up.
+A backup only restores into a Wristnav signed with the same key
+(`~/.android/debug.keystore`, see [Versions and signing](#versions-and-signing)).
 
 ## Building
 

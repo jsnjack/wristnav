@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Test;
 import Toybox.WatchUi;
@@ -70,21 +71,34 @@ function delegateBackAsksBeforeLeavingWithARecording(logger as Logger) as Boolea
     return true;
 }
 
-//! Save and Discard end the recording and the navigation, and close the app.
+//! End walk and Save to Garmin end the recording and the navigation and
+//! show the walk's summary; only Save to Garmin keeps the Garmin activity.
+//! Any button then closes the app (which unit tests never do).
 (:test)
-function delegateFinishingTheWalkEndsEverything(logger as Logger) as Boolean {
+function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
     var c = new NavController();
     c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     c.finishWalk(true);
     Test.assert(!c.recorder.hasSession());
     Test.assert(c.guidance.route == null);
-    Test.assert(c.closing);
-    Test.assertEqual(c.currentToast() as String, "Walk saved");
+    Test.assert(c.ended);
+    Test.assertEqual((c.summary as Dictionary)["garmin"] as Number, 1);
+    Test.assert(!c.gpsOn);
+    var delegate = new NavDelegate(c);
+    Test.assert(delegate.onBack());
+    Test.assert(delegate.onSelect());
+    Test.assert(!c.recorder.hasSession());
 
     c = new NavController();
     c.onMessage(Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     c.finishWalk(false);
     Test.assert(!c.recorder.hasSession());
-    Test.assertEqual(c.currentToast() as String, "Walk discarded");
+    Test.assert(c.ended);
+    Test.assertEqual((c.summary as Dictionary)["garmin"] as Number, 0);
+    // A new walk from the phone takes over from the summary page.
+    c.onMessage(Fixtures.routeMessage(3, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(!c.ended);
+    Test.assert(c.recorder.isRecording());
+    Application.Storage.deleteValue("summary");
     return true;
 }

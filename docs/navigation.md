@@ -123,29 +123,42 @@ time once a minute (`NavController.updateColours`).
 |--------|--------|
 | UP / DOWN | zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 150 m ahead) and cycling (default 0.75, about 220 m ahead) |
 | BACK | switch between the map and the data page; on the waiting page, exit |
-| START | pause, with the pause menu: Resume, Save walk, Discard walk ("ride" for a ride); while paused, resume |
+| START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume |
 
 The controls follow the watch's own activities. Recording starts when the
 route arrives: a walk (`SPORT_WALKING`) or, on a bike route, a ride
 (`SPORT_CYCLING`), and a reroute or the next walk carries on with it
 (`NavController.startRecording`). A recording also keeps the app open: the
 watch closes an app the phone opened after about 2.5 minutes without a
-button press, but not while it records (seen on 2026-12-10). Save or
-Discard ends the walk: it ends navigation on the phone too (`stop`) and
-closes the app once that message is sent, or after 3 seconds
-(`NavController.finishWalk`). Discard asks "Discard walk?" first. BACK in
-the pause menu leaves the walk paused, with a grey dot, and START resumes
-it. Only when the system closes the app is a recording saved without
-asking (`NavController.stop`). When the phone stops the walk the recording
-carries on on the waiting page, where BACK pauses it and shows the pause
-menu.
+button press, but not while it records (seen on 2026-12-10). End walk
+and Save to Garmin end the walk without asking first
+(`NavController.finishWalk`): every walk goes to the phone's History, and
+only Save to Garmin also keeps the Garmin activity, which then syncs to
+Garmin Connect. Both end navigation on the phone too: the watch sends
+`stop` with the walk's summary and the way walked
+([protocol.md](protocol.md#the-walks-summary)). BACK in the pause menu
+leaves the walk paused, with a grey dot, and START resumes it. When the
+system closes the app the recording ends as with End walk, and its summary
+reaches the phone with the next hello (`NavController.stop`). When the phone
+stops the walk the recording carries on on the waiting page, where BACK
+pauses it and shows the pause menu.
+
+The walk's summary page follows: a tick, "Walk ended" ("Ride ended", or
+"Saved to Garmin"), the destination, the start and end times, and the
+distance, timer, pace (km/h for a ride) and average heart rate, as on the
+data page. Its last line says whether the phone has the walk: "Sent to
+phone", "Sending to phone" or "Phone not connected". Any button closes the
+app; so does the page itself 10 s after the phone has the walk. A new route
+from the phone replaces the page and starts a new recording. The timer is
+the recording's own: it leaves out pauses and rides on public transport,
+whose time the summary counts apart.
 
 Without a route the watch shows a waiting page that says to share a place on
 the phone, with "BACK: exit" and, at the top, the app's version
 ([protocol.md](protocol.md#versions)). BACK exits only there: while navigating it
 switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
-with "START: save or discard", which shows the pause menu. BACK returns to the map; the next route closes the
+with "START: end walk", which shows the pause menu. BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
 
 ## Public transport
@@ -289,7 +302,7 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
 | TRIPS | public transport trips found (`planTrips`) | PREVIEW (a trip chosen), IDLE (Cancel) |
 | PREVIEW | a route found or a trip chosen; streets start downloading | NAVIGATING (Send to watch), TRIPS (All trips) or IDLE (Cancel) |
 | NAVIGATING | Send to watch: route, streets when ready, open the watch app | ARRIVED, IDLE |
-| ARRIVED | `arrived` from the watch | IDLE (Done) |
+| ARRIVED | `arrived` from the watch; the walk's numbers join once it ends there | IDLE (Done) |
 
 - **Plan:** the phone's position is the start (`PhoneLocation`, 20 s at most).
   For a share, a link, coordinates or a tapped point, the phone asks for it
@@ -310,6 +323,11 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
   while the walk lasts (`retryDelay`).
 - **Stop:** from the phone it sends `stop` to the watch; from the watch it
   just ends the session.
+- **History:** the session tells `HistoryLog` each walk sent, each new route
+  and its reason, the arrival and a stop on the phone, by route id. A
+  summary from the watch, in `stop` or in a hello, goes to History in every
+  phase; in ARRIVED, when it names the current route, the panel shows its
+  numbers (`NavState.ended`).
 
 `NavigationService` is a foreground service of type `connectedDevice` that
 lives exactly as long as the NAVIGATING phase. It keeps Android from stopping
@@ -334,14 +352,14 @@ content follows the phase:
 | PREVIEW of a trip | **All trips**, the trip's times and legs, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), a failed street download, the watch when it needs attention, **Send to watch** |
 | PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; a failed street download; the watch when it needs attention; **Send to watch** |
 | NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), a failed street download, what reached the watch ("The route is on the watch. Sending the map…" with a bar for the street chunks, `NavState.delivery`), a failed reroute, the watch when it needs attention, **Reroute now** and **Stop** |
-| ARRIVED | "You have arrived" and **Done** |
+| ARRIVED | "You have arrived" and **Done**; once the walk ends on the watch, also its distance, time and avg pace (avg speed for a ride), with **History** beside **Done** |
 
 The map shows the walker (blue dot), the route (magenta, as on the watch) and
 the destination pin, and fits the route between the search bar and the panel.
 Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
 then cancels a preview. The ⋮ menu in the search bar holds **Import GPX
-track** and **Settings**.
+track**, **History** and **Settings**.
 
 The place's card in TRIPS and both PREVIEWs has a star before its close
 button, to save the place as a favourite ([sharing.md](sharing.md),
@@ -383,3 +401,49 @@ is walked, also when Public transport is chosen.
 Robolectric and Roborazzi (`screenshots/ScreenshotTest.kt`). MapLibre's
 renderer is a native library that does not load on the JVM, so those images
 draw a stand-in map; only a device shows the real one.
+
+## History (`history/`, `ui/HistoryUi.kt`)
+
+History keeps every walk, ride and public transport trip sent to the watch:
+one JSON file per journey in the app's private storage (`FileJourneyStore`),
+with routes and the way walked as encoded polylines. It is never logged;
+Android's Google backup copies `files/history/` and the saved places
+(`res/xml/data_extraction_rules.xml`, README "Backup"), and the GPX button
+shares one journey's way walked only when the walker picks an app for it.
+Walks from before 0.19 are not in it: the watch never reported them.
+
+The settings, and with them the route id counter, are not backed up: a
+restored counter could repeat ids an old watch still holds. After a restore
+or a reinstall the counter would begin at 1 again, so the Navigator moves it
+past the highest route id in History (`Settings.continueIdsAfter`), and a
+summary joins only a journey sent within the 7 days before its recording
+began (`HistoryBook.RECORDING_REACH`), for ids that repeat anyway once the
+counter wraps.
+
+A journey begins at Send to watch (`HistoryBook.sent`) with the destination,
+the route as planned and its rides, and the router. Reroutes, the arrival and
+Stop on the phone are added by route id. When the walk ends on the watch, its
+summary names every route the recording followed
+([protocol.md](protocol.md#the-walks-summary)), so the phone finds the
+journey in any phase, even days later. Journeys the same recording followed,
+as when a place shared during a walk replaced it, become one, to the last
+destination ("New destination" in its timeline). A second recording of the
+same journey, after the watch app restarted, adds up; a summary sent twice
+counts once. A recording the phone has no journey for (its data cleared)
+gets one of its own, named after the watch's destination, when it has a
+track.
+
+The times split into walking, cycling and public transport: a walk's timer
+is walking, a ride's is cycling (also a walk the watch recorded as a ride),
+and a public transport trip counts its walks as walking and the time aboard
+as public transport (`Totals`). The totals cover the calendar week (from
+the locale's first day), month or year, and compare with the same days of
+the one before (last week from its first day up to today's weekday).
+
+| Screen | Shows |
+|--------|-------|
+| History | **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters; tapped again, all show), then every journey, newest first, under its month: the shape of the way walked (the planned route until the watch reports; rides dashed), the destination, mode, day and time, distance and time. ⋮ holds **Delete all**, which asks first |
+| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, and a red ring where the walker left the route; the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; the timeline; **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
+
+During a walk Go there and Same way wait like a share: the phone asks
+whether the new walk replaces the current one.

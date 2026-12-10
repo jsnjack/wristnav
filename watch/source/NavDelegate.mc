@@ -3,10 +3,11 @@ import Toybox.WatchUi;
 
 //! Buttons, as in the watch's own activities: UP and DOWN zoom, BACK
 //! switches between the map and the data page, and START pauses and shows
-//! Resume, Save and Discard (showPauseMenu). Recording starts with the
-//! route (NavController.startRecording). Save or Discard ends the walk and
-//! closes the app. On the arrival page BACK returns to the map. Without a
-//! route BACK leaves the app, through the pause menu while a recording runs.
+//! Resume, End walk and Save to Garmin (showPauseMenu). Recording starts
+//! with the route (NavController.startRecording). Ending the walk shows its
+//! summary, which any button closes, and the app with it. On the arrival
+//! page BACK returns to the map. Without a route BACK leaves the app,
+//! through the pause menu while a recording runs.
 class NavDelegate extends WatchUi.BehaviorDelegate {
     private var _c as NavController;
 
@@ -17,6 +18,9 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean {
         Log.line("button: up");
+        if (leftSummary()) {
+            return true;
+        }
         _c.zoom(true);
         WatchUi.requestUpdate();
         return true;
@@ -24,6 +28,9 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onNextPage() as Boolean {
         Log.line("button: down");
+        if (leftSummary()) {
+            return true;
+        }
         _c.zoom(false);
         WatchUi.requestUpdate();
         return true;
@@ -33,6 +40,9 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
     //! BACK does in other watch apps; while navigating a stray press must not.
     function onBack() as Boolean {
         Log.line("button: back");
+        if (leftSummary()) {
+            return true;
+        }
         if (_c.guidance.route == null) {
             if (_c.recorder.hasSession()) {
                 pause();
@@ -54,6 +64,9 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
     //! route.
     function onSelect() as Boolean {
         Log.line("button: start");
+        if (leftSummary()) {
+            return true;
+        }
         if (_c.recorder.isRecording()) {
             pause();
         } else if (_c.recorder.hasSession() || _c.guidance.route != null) {
@@ -69,18 +82,28 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         }
         showPauseMenu(_c);
     }
+
+    //! On the summary page any button closes the app; returns true there.
+    private function leftSummary() as Boolean {
+        if (!_c.ended) {
+            return false;
+        }
+        _c.leave();
+        return true;
+    }
 }
 
-//! The pause menu: Resume, Save or Discard; "ride" for a ride. Save and
-//! Discard end the walk and close the app (NavController.finishWalk), and
-//! Discard asks first. BACK leaves the recording paused, and START then
-//! resumes it.
+//! The pause menu: Resume, End walk and Save to Garmin; "ride" for a ride.
+//! Both endings send the walk to the phone's History and show its summary
+//! (NavController.finishWalk); only Save to Garmin keeps the Garmin
+//! activity. Nothing is lost by ending, so neither asks first. BACK leaves
+//! the recording paused, and START then resumes it.
 function showPauseMenu(c as NavController) as Void {
     var word = c.activityWord();
     var menu = new WatchUi.Menu2({:title => Format.capital(word) + " paused"});
     menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, null));
-    menu.addItem(new WatchUi.MenuItem("Save " + word, null, :save, null));
-    menu.addItem(new WatchUi.MenuItem("Discard " + word, null, :discard, null));
+    menu.addItem(new WatchUi.MenuItem("End " + word, null, :end, null));
+    menu.addItem(new WatchUi.MenuItem("Save to Garmin", null, :garmin, null));
     WatchUi.pushView(menu, new PauseMenuDelegate(c), WatchUi.SLIDE_UP);
 }
 
@@ -98,29 +121,11 @@ class PauseMenuDelegate extends WatchUi.Menu2InputDelegate {
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         if (id == :resume) {
             _c.resumeRecording();
-        } else if (id == :save) {
+        } else if (id == :end) {
+            _c.finishWalk(false);
+        } else if (id == :garmin) {
             _c.finishWalk(true);
-        } else if (id == :discard) {
-            WatchUi.pushView(new WatchUi.Confirmation("Discard " + _c.activityWord() + "?"),
-                new DiscardDelegate(_c), WatchUi.SLIDE_UP);
         }
         WatchUi.requestUpdate();
-    }
-}
-
-//! Discards the walk on Yes; No leaves it paused.
-class DiscardDelegate extends WatchUi.ConfirmationDelegate {
-    private var _c as NavController;
-
-    function initialize(controller as NavController) {
-        ConfirmationDelegate.initialize();
-        _c = controller;
-    }
-
-    function onResponse(response as WatchUi.Confirm) as Boolean {
-        if (response == WatchUi.CONFIRM_YES) {
-            _c.finishWalk(false);
-        }
-        return true;
     }
 }

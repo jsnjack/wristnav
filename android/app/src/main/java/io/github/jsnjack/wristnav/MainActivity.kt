@@ -13,14 +13,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.share.SharedText
+import io.github.jsnjack.wristnav.ui.HistoryActions
+import io.github.jsnjack.wristnav.ui.HistoryScreen
+import io.github.jsnjack.wristnav.ui.JourneyScreen
 import io.github.jsnjack.wristnav.ui.MainActions
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.Trip
@@ -29,6 +35,9 @@ import io.github.jsnjack.wristnav.ui.MainUi
 import io.github.jsnjack.wristnav.ui.RouteMap
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * The only screen. Google Maps shares land here (SEND text/plain), and so do
@@ -95,9 +104,56 @@ class MainActivity : ComponentActivity() {
         override fun settings() {
             showSettings.value = true
         }
+
+        override fun history() {
+            showHistory.value = true
+        }
+    }
+
+    private val historyActions = object : HistoryActions {
+        override fun back() {
+            if (openJourney.value != null) openJourney.value = null else showHistory.value = false
+        }
+
+        override fun open(journey: Journey) {
+            openJourney.value = journey.id
+        }
+
+        override fun delete(journey: Journey) {
+            openJourney.value = null
+            navigator.deleteJourney(journey)
+        }
+
+        override fun deleteAll() = navigator.deleteHistory()
+
+        override fun goThere(journey: Journey) = leaveHistory { navigator.goThere(journey) }
+
+        override fun sameWay(journey: Journey) = leaveHistory { navigator.sameWay(journey) }
+
+        override fun gpx(journey: Journey) {
+            lifecycleScope.launch {
+                val uri = navigator.gpx(journey) ?: return@launch
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("application/gpx+xml")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(send, null))
+            }
+        }
+    }
+
+    /** Back to the map, then plans from the walker's position. */
+    private fun leaveHistory(action: () -> Unit) {
+        openJourney.value = null
+        showHistory.value = false
+        withLocation(action)
     }
 
     private val showSettings = mutableStateOf(false)
+    private val showHistory = mutableStateOf(false)
+
+    /** The journey open in History, by id, so it closes when deleted. */
+    private val openJourney = mutableStateOf<Long?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,7 +165,25 @@ class MainActivity : ComponentActivity() {
         setContent {
             WristnavTheme {
                 var settingsOpen by showSettings
-                if (settingsOpen) {
+                val historyOpen by showHistory
+                val journeyId by openJourney
+                if (historyOpen && !settingsOpen) {
+                    val journeys by navigator.journeys.collectAsStateWithLifecycle()
+                    BackHandler { historyActions.back() }
+                    val zone = ZoneId.systemDefault()
+                    val journey = journeys.firstOrNull { it.id == journeyId }
+                    // The list keeps its filter and scroll position while a journey is open.
+                    val saved = rememberSaveableStateHolder()
+                    if (journey != null) {
+                        JourneyScreen(journey, zone, historyActions) { model, padding ->
+                            RouteMap(model, padding, null, Modifier.fillMaxSize())
+                        }
+                    } else {
+                        saved.SaveableStateProvider("history") {
+                            HistoryScreen(journeys, LocalDate.now(zone), zone, historyActions)
+                        }
+                    }
+                } else if (settingsOpen) {
                     val values by navigator.settings.values.collectAsStateWithLifecycle()
                     val watch by navigator.watch.state.collectAsStateWithLifecycle()
                     BackHandler { settingsOpen = false }
@@ -156,7 +230,7 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (file != null) {
-            showSettings.value = false
+            closeScreens()
             withLocation { navigator.importTrack(file) }
             return true
         }
@@ -169,9 +243,16 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (text.isNullOrBlank()) return false
-        showSettings.value = false
+        closeScreens()
         withLocation { navigator.share(text) }
         return true
+    }
+
+    /** A share or a file goes to the map, from Settings or History too. */
+    private fun closeScreens() {
+        showSettings.value = false
+        showHistory.value = false
+        openJourney.value = null
     }
 
     private fun withLocation(action: () -> Unit) {

@@ -79,9 +79,12 @@ class NavController {
     //! Auto without sunrise and sunset times: light from 7:00 to 19:00.
     const DAY_START_HOUR = 7;
     const DAY_END_HOUR = 19;
-    //! Ending the walk closes the app once the phone has its "stop", or this
-    //! long after, from tick (finishWalk).
-    const EXIT_WAIT_MS = 3000;
+    //! The summary page closes this long after the phone has the walk's
+    //! summary (finishWalk), and tries to send it again this often until then.
+    const SUMMARY_EXIT_MS = 10000;
+    const SUMMARY_RETRY_MS = 15000;
+    //! A summary names at most this many routes: the first and the latest.
+    const MAX_WALK_IDS = 40;
     //! A street set is indexed this many points at a time (a street counts 3
     //! more), one step every INDEX_MS. A full set in one go trips the watchdog;
     //! a step is under half of what one call can do (docs/streets.md).
@@ -100,6 +103,8 @@ class NavController {
     //! Walking and riding keep their own zoom.
     const KEY_ZOOM = "zoom";
     const KEY_RIDE_ZOOM = "zoom.ride";
+    //! The "stop" message with the summary of a walk the phone does not have yet.
+    const KEY_SUMMARY = "summary";
 
     public var guidance as Guidance = new Guidance();
     public var track as Track = new Track();
@@ -141,9 +146,32 @@ class NavController {
     public var toast as String? = null;
     //! Set by the demo build, which has no phone.
     public var phoneOverride as Boolean? = null;
-    //! The walk was saved or discarded and the app closes (finishWalk).
-    public var closing as Boolean = false;
-    private var _closingSince as Number = 0;
+    //! The walk ended (finishWalk): the summary page shows until a button
+    //! is pressed, or SUMMARY_EXIT_MS after the phone has the summary.
+    public var ended as Boolean = false;
+    //! The summary of the walk that ended ("sum", docs/protocol.md).
+    public var summary as Dictionary? = null;
+    //! The phone has the summary of the walk that ended.
+    public var summarySent as Boolean = false;
+    //! When the summary was last sent or tried, or reached the phone (System.getTimer).
+    private var _summaryAt as Number = 0;
+    //! The "stop" message with a summary the phone does not have yet, also
+    //! in storage; every hello carries it until the phone has it.
+    private var _unsent as Dictionary? = null;
+    // The "end" of the summary in a message on its way, so that its answer
+    // never clears a newer summary.
+    private var _sendingEnd as Number = -1;
+    private var _helloEnd as Number = -1;
+    // The recording, for its summary: when it began (seconds since 1970),
+    // the routes it followed, the latest destination, the seconds aboard
+    // public transport and since when the walker is aboard (-1 when not),
+    // and when the walker arrived (-1 before).
+    private var _walkStart as Number = 0;
+    private var _walkIds as Array<Number> = [] as Array<Number>;
+    private var _walkDestination as String = "";
+    private var _aboardSeconds as Number = 0;
+    private var _aboardSince as Number = -1;
+    private var _arrivedAt as Number = -1;
 
     // The build's version (Makefile, WATCH_VERSION), read on first use.
     private var _version as String? = null;
@@ -204,9 +232,14 @@ class NavController {
     function initialize() {
     }
 
-    //! Starts GPS and the phone link, and restores the last route.
+    //! Starts GPS and the phone link, and restores the last route and a
+    //! summary the phone did not get.
     function start() as Void {
         loadZoom();
+        var unsent = Application.Storage.getValue(KEY_SUMMARY);
+        if (unsent instanceof Dictionary) {
+            _unsent = unsent;
+        }
         restore();
         updateColours();
         _link = new PhoneLink(method(:onMessage));
@@ -219,7 +252,7 @@ class NavController {
         Demo.start(self);
     }
 
-    //! Stops GPS and saves a walk that is still being recorded.
+    //! Stops GPS and ends a walk that is still being recorded.
     function stop() as Void {
         Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
         var timer = _phoneTimer;
@@ -227,11 +260,13 @@ class NavController {
             timer.stop();
         }
         cancelStreets();
-        // The pause menu ends a walk with Save or Discard (finishWalk); only
-        // when the system closes the app is a recording kept rather than lost.
+        // The pause menu ends a walk (finishWalk). When the system closes the
+        // app, the walk goes to the phone only, as with End walk: the next
+        // hello carries its summary, since the app has no time to send it.
         if (recorder.hasSession()) {
-            recorder.save();
-            Log.line("recording: saved as the app stops");
+            keepSummary(summaryMessage(false));
+            recorder.discard();
+            Log.line("recording: ended as the app stops, kept for the phone");
         }
     }
 
@@ -524,30 +559,159 @@ class NavController {
         setGps(true);
     }
 
-    //! Save or Discard in the pause menu: keeps or throws away the
-    //! recording, ends navigation here and on the phone, and closes the app
-    //! once the phone has heard, or EXIT_WAIT_MS later (tick).
-    function finishWalk(keep as Boolean) as Void {
-        var word = activityWord();
-        if (keep) {
+    //! End walk or Save to Garmin in the pause menu: ends the recording,
+    //! keeping the Garmin activity only with garmin, ends navigation, and
+    //! sends the phone "stop" with the walk's summary and the way walked
+    //! (summaryMessage), which also ends navigation there. Every walk goes
+    //! to the phone's History. The summary page shows until a button is
+    //! pressed, or SUMMARY_EXIT_MS after the phone has the summary (tick).
+    function finishWalk(garmin as Boolean) as Void {
+        var message = summaryMessage(garmin);
+        if (garmin) {
             recorder.save();
         } else {
             recorder.discard();
         }
-        Log.line("recording: " + (keep ? "saved" : "discarded"));
-        showToast(Format.capital(word) + (keep ? " saved" : " discarded"));
-        closing = true;
-        _closingSince = System.getTimer();
-        if (guidance.route == null || !stopNavigation(true)) {
-            exitApp();
+        Log.line(garmin ? "recording: saved to Garmin" : "recording: ended");
+        _ridePaused = false;
+        if (guidance.route != null) {
+            stopNavigation(true);
+        }
+        keepSummary(message);
+        ended = true;
+        summary = message["sum"] as Dictionary;
+        summarySent = false;
+        sendSummary();
+        // Nothing on the summary page follows the walker.
+        setGps(false);
+        WatchUi.requestUpdate();
+    }
+
+    //! The "stop" message that ends the walk (docs/protocol.md): "sum", the
+    //! recording's numbers and the routes it followed, and "trk", the way
+    //! walked on the walk's grid. Built while the activity still has its
+    //! numbers, before the recording ends.
+    function summaryMessage(garmin as Boolean) as Dictionary {
+        var info = Activity.getActivityInfo();
+        var distance = 0;
+        var timer = 0;
+        var heartRate = -1;
+        var maxHeartRate = -1;
+        var ascent = -1;
+        if (info != null) {
+            if (info.elapsedDistance != null) {
+                distance = (info.elapsedDistance as Float).toNumber();
+            }
+            if (info.timerTime != null) {
+                timer = (info.timerTime as Number) / 1000;
+            }
+            if (info.averageHeartRate != null) {
+                heartRate = info.averageHeartRate as Number;
+            }
+            if (info.maxHeartRate != null) {
+                maxHeartRate = info.maxHeartRate as Number;
+            }
+            if (info.totalAscent != null) {
+                ascent = info.totalAscent as Number;
+            }
+        }
+        var now = epochNow();
+        var sum = ({
+            "ids" => _walkIds,
+            "dest" => _walkDestination,
+            "start" => _walkStart,
+            "end" => now,
+            "dist" => distance,
+            "timer" => timer,
+            "aboard" => _aboardSeconds + (_aboardSince >= 0 ? now - _aboardSince : 0),
+            "hr" => heartRate,
+            "hrmax" => maxHeartRate,
+            "asc" => ascent,
+            "arr" => _arrivedAt,
+            "ride" => recorder.isRide() ? 1 : 0,
+            "garmin" => garmin ? 1 : 0
+        }) as Dictionary;
+        var message = {"t" => "stop", "sum" => sum} as Dictionary;
+        // The track lies on the grid of the walk it was walked on.
+        var grid = projection != null ? projection : _endedGrid;
+        if (grid != null) {
+            sum["lat0"] = grid.lat0;
+            sum["lon0"] = grid.lon0;
+            message["trk"] = Codec.points(track.xs, track.ys);
+        }
+        return message;
+    }
+
+    //! Keeps a summary for the phone, replacing an older one it never got.
+    private function keepSummary(message as Dictionary) as Void {
+        _unsent = message;
+        try {
+            Application.Storage.setValue(KEY_SUMMARY, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+        } catch (e instanceof Lang.StorageFullException) {
+            // It lasts until the app closes.
+            Log.line("summary: storage full");
         }
     }
 
-    //! The phone has the "stop" (or could not take it): the app may close.
-    function onStopSent() as Void {
-        if (closing) {
-            exitApp();
+    //! Sends "stop" with the summary when the phone is in reach; otherwise
+    //! the next hello carries it (helloMessage).
+    private function sendSummary() as Void {
+        _summaryAt = System.getTimer();
+        var message = _unsent;
+        var link = _link;
+        if (message == null || link == null || _sendingEnd >= 0 || !isPhoneConnected()) {
+            return;
         }
+        _sendingEnd = summaryEnd(message);
+        link.sendThen(message, method(:onSummarySent));
+    }
+
+    //! The summary's "stop" reached the phone, or failed.
+    function onSummarySent(sent as Boolean) as Void {
+        var end = _sendingEnd;
+        _sendingEnd = -1;
+        if (sent) {
+            summaryDelivered(end);
+        }
+    }
+
+    //! A hello reached the phone, or failed; one may carry a summary.
+    function onHelloSent(sent as Boolean) as Void {
+        var end = _helloEnd;
+        _helloEnd = -1;
+        if (sent) {
+            summaryDelivered(end);
+        }
+    }
+
+    //! The phone has the summary that ends at end ("end" in "sum"): it
+    //! leaves storage, and the summary page says so and closes
+    //! SUMMARY_EXIT_MS later. The tests call it too.
+    function summaryDelivered(end as Number) as Void {
+        var unsent = _unsent;
+        if (unsent == null || summaryEnd(unsent) != end) {
+            return;
+        }
+        _unsent = null;
+        Application.Storage.deleteValue(KEY_SUMMARY);
+        Log.line("summary: the phone has it");
+        if (ended) {
+            summarySent = true;
+            _summaryAt = System.getTimer();
+            WatchUi.requestUpdate();
+        }
+    }
+
+    //! The "end" of a stored summary, which tells summaries apart.
+    private function summaryEnd(message as Dictionary) as Number {
+        var sum = message["sum"];
+        var end = sum instanceof Dictionary ? sum["end"] : null;
+        return end instanceof Number ? end : 0;
+    }
+
+    //! Any button on the summary page closes the app.
+    function leave() as Void {
+        exitApp();
     }
 
     //! Closes the app; a unit test run would end with it.
@@ -563,8 +727,45 @@ class NavController {
     //! already: a reroute or the next walk carries on with it.
     private function startRecording() as Void {
         if (!recorder.hasSession()) {
+            beginWalk();
             recorder.start(riding);
             Log.line("recording: on");
+        }
+    }
+
+    //! A new recording, whose summary starts from nothing; a summary page
+    //! still showing gives way to it.
+    private function beginWalk() as Void {
+        _walkStart = epochNow();
+        _walkIds = [] as Array<Number>;
+        _aboardSeconds = 0;
+        _aboardSince = -1;
+        _arrivedAt = -1;
+        ended = false;
+        summary = null;
+        summarySent = false;
+    }
+
+    //! Notes a route the recording follows, for its summary: the phone
+    //! finds the walk by these ids. Beyond MAX_WALK_IDS the second goes, so
+    //! the first and the latest stay.
+    private function noteRoute(route as Route) as Void {
+        _walkDestination = route.destination;
+        var n = _walkIds.size();
+        if (n > 0 && _walkIds[n - 1] == route.id) {
+            return;
+        }
+        if (n >= MAX_WALK_IDS) {
+            _walkIds = _walkIds.slice(0, 1).addAll(_walkIds.slice(2, null));
+        }
+        _walkIds.add(route.id);
+    }
+
+    //! Counts the time aboard public transport up to now.
+    private function endAboard() as Void {
+        if (_aboardSince >= 0) {
+            _aboardSeconds += epochNow() - _aboardSince;
+            _aboardSince = -1;
         }
     }
 
@@ -579,6 +780,9 @@ class NavController {
 
     //! Resume in the pause menu, or START while paused.
     function resumeRecording() as Void {
+        if (!recorder.hasSession()) {
+            beginWalk();
+        }
         recorder.start(riding);
         Log.line("recording: on");
         showToast("Recording");
@@ -622,8 +826,14 @@ class NavController {
         if (ticks % (PHONE_CHECK_MS / TICK_MS) == 0) {
             checkPhone();
         }
-        if (closing && System.getTimer() - _closingSince >= EXIT_WAIT_MS) {
-            exitApp();
+        if (ended) {
+            var since = System.getTimer() - _summaryAt;
+            if (summarySent && since >= SUMMARY_EXIT_MS) {
+                exitApp();
+            } else if (!summarySent && since >= SUMMARY_RETRY_MS) {
+                // The phone may have been out of reach or busy.
+                sendSummary();
+            }
         }
     }
 
@@ -717,13 +927,14 @@ class NavController {
         _lastGpsEventMs = System.getTimer();
     }
 
-    //! Ends navigation on the watch, and on the phone too when asked; returns
-    //! true when it sent the phone "stop", which calls onStopSent once sent.
+    //! Ends navigation on the watch; onWatch says who ended it, for the log.
     //! The walk's grid goes too, so the waiting page neither grows the track
     //! nor redraws on every fix. The track stays for a walk that replaces
-    //! this one on the same grid (applyRouteMessage). A recording carries on.
-    function stopNavigation(tellPhone as Boolean) as Boolean {
-        Log.line(tellPhone ? "navigation: stopped on the watch" : "navigation: stopped by the phone");
+    //! this one on the same grid (applyRouteMessage), and for the summary.
+    //! A recording carries on.
+    function stopNavigation(onWatch as Boolean) as Void {
+        Log.line(onWatch ? "navigation: stopped on the watch" : "navigation: stopped by the phone");
+        endAboard();
         guidance.clear();
         streets = null;
         cancelStreets();
@@ -739,12 +950,6 @@ class NavController {
         setGps(true);
         Application.Storage.deleteValue(KEY_ROUTE);
         deleteStoredStreets(0);
-        var link = _link;
-        if (tellPhone && link != null && isPhoneConnected()) {
-            link.sendThen({"t" => "stop"}, method(:onStopSent));
-            return true;
-        }
-        return false;
     }
 
     //! Handles one GPS fix.
@@ -996,6 +1201,7 @@ class NavController {
         updateColours();
         var wasOff = guidance.isOffRoute || rerouting;
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
+        endAboard();
         guidance.setRoute(route);
         if (_ridePaused) {
             // The new route pauses it again if the walker is still riding.
@@ -1007,6 +1213,7 @@ class NavController {
         _arrivalDismissed = false;
         setGps(true);
         startRecording();
+        noteRoute(route);
         if (hasFix) {
             handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
         }
@@ -1247,6 +1454,7 @@ class NavController {
             Buzz.short();
         } else if (event == GuidanceEvent.ARRIVED) {
             Log.line("guidance: arrived");
+            _arrivedAt = epochNow();
             Buzz.long();
             Buzz.light();
             var link = _link;
@@ -1285,12 +1493,16 @@ class NavController {
             Buzz.light();
         } else if (event == GuidanceEvent.RIDE_ENDED) {
             Log.line("ride: ended, " + how);
+            endAboard();
             if (_ridePaused) {
                 _ridePaused = false;
                 recorder.start(riding);
                 Log.line("recording: on after the ride");
             }
             return;
+        }
+        if (guidance.ridePhase >= RidePhase.ABOARD && _aboardSince < 0) {
+            _aboardSince = epochNow();
         }
         if (guidance.ridePhase >= RidePhase.ABOARD && recorder.isRecording()) {
             recorder.pause();
@@ -1348,12 +1560,16 @@ class NavController {
     private function sendHello() as Void {
         var link = _link;
         if (link != null) {
-            link.send(helloMessage());
+            var hello = helloMessage();
+            var unsent = _unsent;
+            _helloEnd = unsent != null ? summaryEnd(unsent) : -1;
+            link.sendThen(hello, method(:onHelloSent));
         }
     }
 
-    //! The hello: the ids the watch holds, its version, and the chunks it has
-    //! of a street set still arriving, so the phone resends only the rest.
+    //! The hello: the ids the watch holds, its version, the chunks it has
+    //! of a street set still arriving, so the phone resends only the rest,
+    //! and the summary of a walk the phone does not have yet.
     function helloMessage() as Dictionary {
         var route = guidance.route;
         var hello = {
@@ -1371,6 +1587,13 @@ class NavController {
             }
             hello["psid"] = _chunkSetId;
             hello["have"] = have;
+        }
+        var unsent = _unsent;
+        if (unsent != null) {
+            hello["sum"] = unsent["sum"];
+            if (unsent.hasKey("trk")) {
+                hello["trk"] = unsent["trk"];
+            }
         }
         return hello;
     }

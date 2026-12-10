@@ -1,0 +1,691 @@
+package io.github.jsnjack.wristnav.ui
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.jsnjack.wristnav.R
+import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.Journey
+import io.github.jsnjack.wristnav.history.JourneyEvent
+import io.github.jsnjack.wristnav.history.JourneyFilter
+import io.github.jsnjack.wristnav.history.Period
+import io.github.jsnjack.wristnav.history.Totals
+import io.github.jsnjack.wristnav.nav.Units
+import io.github.jsnjack.wristnav.route.Provider
+import io.github.jsnjack.wristnav.route.TravelMode
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+
+/** What the History screens' controls do; the defaults do nothing, for previews and tests. */
+interface HistoryActions {
+    fun back() {}
+
+    fun open(journey: Journey) {}
+
+    fun delete(journey: Journey) {}
+
+    fun deleteAll() {}
+
+    /** Plans the way to the journey's destination from where the walker is. */
+    fun goThere(journey: Journey) {}
+
+    /** Plans the way walked again, as a track. */
+    fun sameWay(journey: Journey) {}
+
+    /** Shares the way walked as a GPX file. */
+    fun gpx(journey: Journey) {}
+}
+
+/** The time on foot, by bike and aboard public transport: one colour each, in the totals and the bars. */
+private val WalkingColor @Composable get() = MaterialTheme.colorScheme.primary
+private val CyclingColor = Color(0xFF1A73E8)
+private val TransitColor = Color(0xFFE37400)
+
+/**
+ * History (docs/navigation.md, "History"): the time walking, cycling and on
+ * public transport this week, month or year, with a bar a day (a month for
+ * a year), then every activity, newest first, by month, filtered by mode.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actions: HistoryActions) {
+    var period by rememberSaveable { mutableStateOf(Period.WEEK) }
+    var filter by rememberSaveable { mutableStateOf<JourneyFilter?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    val locale = locale()
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.history)) },
+                navigationIcon = {
+                    IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                },
+                actions = {
+                    if (journeys.isNotEmpty()) {
+                        Menu(stringResource(R.string.history_delete_all)) { confirm = true }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            )
+        },
+    ) { padding ->
+        val firstDay = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
+        val totals = remember(journeys, today, period, firstDay) { Totals.of(journeys, period, today, zone, firstDay) }
+        val shown = journeys.filter { journey -> filter?.matches(journey) ?: true }
+        val months = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMyyyy"), locale)
+        val side = Modifier.padding(horizontal = 16.dp)
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item { PeriodCard(totals, today, locale, side) { period = it } }
+            item {
+                Text(
+                    stringResource(R.string.history_activities),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = side.padding(top = 20.dp),
+                )
+            }
+            item { Filters(filter) { filter = it } }
+            if (shown.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.history_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = side.padding(vertical = 16.dp),
+                    )
+                }
+            }
+            shown.groupBy { YearMonth.from(it.began.atZone(zone)) }.forEach { (month, list) ->
+                item(key = "month-$month") {
+                    Text(
+                        months.format(month).uppercase(locale),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = side.padding(top = 12.dp, bottom = 4.dp),
+                    )
+                }
+                items(list, key = { it.id }) { journey -> JourneyRow(journey, zone, side) { actions.open(journey) } }
+            }
+        }
+    }
+    if (confirm) {
+        Confirm(stringResource(R.string.history_delete_all_title), stringResource(R.string.history_delete_text), { confirm = false }) {
+            confirm = false
+            actions.deleteAll()
+        }
+    }
+}
+
+/**
+ * The time on foot, by bike and aboard public transport over a week, month
+ * or year, with the distances, a bar a day (a month for a year), and the
+ * same days of the period before when it had any.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PeriodCard(totals: Totals, today: LocalDate, locale: Locale, modifier: Modifier, onPeriod: (Period) -> Unit) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                val names = listOf(R.string.history_period_week, R.string.history_period_month, R.string.history_period_year)
+                Period.entries.forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = option == totals.period,
+                        onClick = { onPeriod(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index, Period.entries.size),
+                        icon = {},
+                    ) { Text(stringResource(names[index])) }
+                }
+            }
+            val title = when (totals.period) {
+                Period.WEEK -> stringResource(R.string.history_week)
+                Period.MONTH -> DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMyyyy"), locale).format(totals.start)
+                Period.YEAR -> totals.start.year.toString()
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            Total(AppIcons.Walk, WalkingColor, stringResource(R.string.history_walking), time(totals.walkingSeconds) + " · " + Units.distance(totals.walkingMetres))
+            Total(AppIcons.Bike, CyclingColor, stringResource(R.string.history_cycling), time(totals.cyclingSeconds) + " · " + Units.distance(totals.cyclingMetres))
+            Total(AppIcons.Bus, TransitColor, stringResource(R.string.history_transit), time(totals.transitSeconds))
+            Text(
+                stringResource(R.string.history_trip_walks),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Bars(totals, today, locale)
+            if (totals.previousSeconds > 0) {
+                val before = when (totals.period) {
+                    Period.WEEK -> R.string.history_before_week
+                    Period.MONTH -> R.string.history_before_month
+                    Period.YEAR -> R.string.history_before_year
+                }
+                Text(
+                    stringResource(before, time(totals.previousSeconds)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Total(icon: ImageVector, color: Color, label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * The bars, each its time on foot, by bike and aboard stacked against the
+ * busiest bar, labelled by weekday, every seventh day of a month, or month;
+ * today's label in the accent colour.
+ */
+@Composable
+private fun Bars(totals: Totals, today: LocalDate, locale: Locale) {
+    val bars = totals.bars
+    val most = max(bars.maxOfOrNull { it.seconds } ?: 0L, 1L).toFloat()
+    val walking = WalkingColor
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val gap = when (totals.period) {
+        Period.WEEK -> 8.dp
+        Period.MONTH -> 2.dp
+        Period.YEAR -> 4.dp
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        for (bar in bars) {
+            val current = if (totals.period == Period.YEAR) bar.start.month == today.month else bar.start == today
+            val label = when (totals.period) {
+                Period.WEEK -> bar.start.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).take(2)
+                Period.MONTH -> bar.start.dayOfMonth.takeIf { (it - 1) % 7 == 0 }?.toString().orEmpty()
+                Period.YEAR -> bar.start.month.getDisplayName(TextStyle.NARROW, locale)
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(3.dp)).background(track)) {
+                    var top = size.height
+                    for ((seconds, color) in listOf(bar.walkingSeconds to walking, bar.cyclingSeconds to CyclingColor, bar.transitSeconds to TransitColor)) {
+                        val height = size.height * seconds / most
+                        drawRect(color, Offset(0f, top - height), androidx.compose.ui.geometry.Size(size.width, height))
+                        top -= height
+                    }
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (current) FontWeight.Bold else null,
+                    softWrap = false,
+                    modifier = Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true),
+                )
+            }
+        }
+    }
+}
+
+/** Walk, Cycle and Public transport: one chosen shows only its activities; tapped again, all show. */
+@Composable
+private fun Filters(filter: JourneyFilter?, onFilter: (JourneyFilter?) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (option in JourneyFilter.entries) {
+            val selected = option == filter
+            FilterChip(
+                selected = selected,
+                onClick = { onFilter(if (selected) null else option) },
+                label = { Text(stringResource(modeName(option.mode))) },
+                leadingIcon = { Icon(modeIcon(option.mode), null, modifier = Modifier.size(18.dp)) },
+            )
+        }
+    }
+}
+
+/** A journey in the list: the shape of the way walked, where to and when, how far and how long. */
+@Composable
+private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpen: () -> Unit) {
+    val recorded = journey.recorded
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpen).padding(vertical = 8.dp),
+    ) {
+        WayShape(journey, Modifier.size(56.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(journey.destination.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(modeIcon(journey.mode), null, tint = muted, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                val parts = listOfNotNull(dayAndTime(journey.began, zone), stringResource(R.string.history_gpx).takeIf { journey.isTrack })
+                Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            if (recorded != null) {
+                Text(Units.distance(recorded.distanceMetres), style = MaterialTheme.typography.titleMedium)
+                Text(Units.duration((recorded.timerSeconds + recorded.aboardSeconds).toDouble()), style = MaterialTheme.typography.bodyMedium, color = muted)
+            } else {
+                Text(Units.distance(journey.plannedMetres), style = MaterialTheme.typography.titleMedium, color = muted)
+            }
+        }
+    }
+}
+
+/**
+ * The shape of the way walked, or of the route as planned before the watch
+ * reported, drawn without a map so the list scrolls fast and works
+ * offline; a ride on public transport is dashed.
+ */
+@Composable
+private fun WayShape(journey: Journey, modifier: Modifier) {
+    val walkedColor = WalkedColor
+    val plannedColor = RouteColor
+    val rideColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        val parts = journey.walked.ifEmpty { listOf(journey.planned) }.filter { it.size >= 2 }
+        val rides = journey.rides.mapNotNull { ride -> journey.planned.takeIf { ride.alight < it.size }?.subList(ride.board, ride.alight + 1) }
+        val all = parts.flatten() + rides.flatten()
+        if (all.isEmpty()) return@Canvas
+        val project = projection(all, size.width, size.height, 8.dp.toPx())
+        val stroke = 2.5.dp.toPx()
+        for (ride in rides) {
+            drawLine(ride.map(project), rideColor, stroke, PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+        }
+        for (part in parts) {
+            drawLine(part.map(project), if (journey.walked.isEmpty()) plannedColor else walkedColor, stroke, null)
+        }
+    }
+}
+
+/** Fits [points] into a box of [width] by [height] with [margin], north up. */
+private fun projection(points: List<LatLon>, width: Float, height: Float, margin: Float): (LatLon) -> Offset {
+    val minLat = points.minOf { it.lat }
+    val maxLat = points.maxOf { it.lat }
+    val minLon = points.minOf { it.lon }
+    val maxLon = points.maxOf { it.lon }
+    val kx = cos(Math.toRadians((minLat + maxLat) / 2))
+    val spanX = max((maxLon - minLon) * kx, 1e-6)
+    val spanY = max(maxLat - minLat, 1e-6)
+    val scale = min((width - 2 * margin) / spanX, (height - 2 * margin) / spanY)
+    val cx = (minLon + maxLon) / 2
+    val cy = (minLat + maxLat) / 2
+    return { p -> Offset((width / 2 + (p.lon - cx) * kx * scale).toFloat(), (height / 2 - (p.lat - cy) * scale).toFloat()) }
+}
+
+private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float, effect: PathEffect?) {
+    if (points.size < 2) return
+    val path = Path().apply {
+        moveTo(points.first().x, points.first().y)
+        points.drop(1).forEach { lineTo(it.x, it.y) }
+    }
+    drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = effect))
+}
+
+/**
+ * One journey: the map with the route as planned (dashed), the way walked
+ * and where the walker left the route, then when, the watch's numbers, what
+ * happened on the way, and Go there, Same way and GPX. ⋮ holds Delete.
+ * [map] draws the map into the space it is given.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: @Composable (MapModel, PaddingValues) -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    val recorded = journey.recorded
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = { Text(journey.destination.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                },
+                actions = { Menu(stringResource(R.string.history_delete)) { confirm = true } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            val rides = journey.rides.filter { it.alight < journey.planned.size }
+                .map { MapRide(journey.planned.subList(it.board, it.alight + 1), it.colour) }
+            val marks = journey.events.mapNotNull { event -> event.position.takeIf { event.kind == JourneyEvent.Kind.REROUTE } }
+            Box(Modifier.fillMaxWidth().height(280.dp)) {
+                map(MapModel(destination = journey.destination.position, rides = rides, planned = journey.planned, walked = journey.walked, marks = marks), PaddingValues(0.dp))
+            }
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(modeIcon(journey.mode), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    val day = dayAndTime(journey.began, zone, withTime = false)
+                    val times = if (recorded != null) {
+                        stringResource(R.string.trip_times, timeOfDay(recorded.start, zone), timeOfDay(recorded.end, zone))
+                    } else {
+                        timeOfDay(journey.sent, zone)
+                    }
+                    Text("$day, $times", style = MaterialTheme.typography.titleMedium)
+                }
+                Numbers(journey)
+                Timeline(journey, zone)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { actions.goThere(journey) }, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Text(stringResource(R.string.history_go_there), maxLines = 1)
+                    }
+                    val walked = journey.walked.isNotEmpty()
+                    if (walked && journey.mode != TravelMode.TRANSIT) {
+                        OutlinedButton(onClick = { actions.sameWay(journey) }, modifier = Modifier.weight(1f).height(48.dp)) {
+                            Text(stringResource(R.string.history_same_way), maxLines = 1)
+                        }
+                    }
+                    if (walked) {
+                        OutlinedButton(onClick = { actions.gpx(journey) }, modifier = Modifier.height(48.dp)) {
+                            Icon(Icons.Default.Share, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.history_gpx))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (confirm) {
+        Confirm(
+            stringResource(R.string.history_delete_title),
+            if (recorded?.keptOnGarmin == true) stringResource(R.string.history_delete_text) else null,
+            { confirm = false },
+        ) {
+            confirm = false
+            actions.delete(journey)
+        }
+    }
+}
+
+/** A number on a journey's page: its value, a unit in smaller type, and what it is. */
+private data class Stat(val value: String, val unit: String?, val label: String)
+
+/**
+ * The watch's numbers, three to a row, as Garmin Connect names them:
+ * distance (against the plan), time, average pace or speed, elapsed time,
+ * elevation gain, average and highest heart rate, and reroutes. A public
+ * transport trip first shows its time walking against its time aboard.
+ */
+@Composable
+private fun Numbers(journey: Journey) {
+    val recorded = journey.recorded
+    val reroutes = journey.events.count { it.kind == JourneyEvent.Kind.REROUTE }
+    val planned = Units.distance(journey.plannedMetres)
+    val stats = ArrayList<Stat>()
+    val trip = recorded != null && (journey.mode == TravelMode.TRANSIT || recorded.aboardSeconds > 0)
+    if (recorded == null) {
+        stats.add(Stat(planned, null, stringResource(R.string.stat_planned_distance)))
+    } else {
+        val ride = journey.mode == TravelMode.CYCLE || recorded.ride
+        // A trip's plan includes its rides, which the watch does not record.
+        val comparable = journey.plannedMetres > 0 && !trip
+        val label = if (comparable) stringResource(R.string.stat_planned, planned) else stringResource(R.string.stat_distance)
+        stats.add(Stat(Units.distance(recorded.distanceMetres), null, label))
+        // A trip's time on foot is in its split above.
+        if (!trip) stats.add(Stat(Units.clock(recorded.timerSeconds), null, stringResource(R.string.stat_time)))
+        if (ride) {
+            Units.speed(recorded.distanceMetres, recorded.timerSeconds)?.let { stats.add(Stat(it, "km/h", stringResource(R.string.stat_avg_speed))) }
+        } else {
+            Units.pace(recorded.distanceMetres, recorded.timerSeconds)?.let { stats.add(Stat(it, "/km", stringResource(R.string.stat_avg_pace))) }
+        }
+        stats.add(Stat(Units.clock(Duration.between(recorded.start, recorded.end).seconds), null, stringResource(R.string.stat_elapsed)))
+        recorded.ascentMetres?.let { stats.add(Stat(it.toString(), "m", stringResource(R.string.stat_elevation))) }
+        recorded.averageHeartRate?.let { stats.add(Stat(it.toString(), "bpm", stringResource(R.string.stat_heart_rate))) }
+        recorded.maxHeartRate?.let { stats.add(Stat(it.toString(), "bpm", stringResource(R.string.stat_max_heart_rate))) }
+    }
+    if (reroutes > 0) stats.add(Stat(reroutes.toString(), null, pluralStringResource(R.plurals.stat_reroutes, reroutes)))
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (trip && recorded != null) TripSplit(recorded.timerSeconds, recorded.distanceMetres, recorded.aboardSeconds)
+        for (row in stats.chunked(3)) {
+            Row {
+                for (stat in row) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            buildAnnotatedString {
+                                append(stat.value)
+                                stat.unit?.let { withStyle(SpanStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal)) { append(" $it") } }
+                            },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        Text(stat.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (recorded == null) {
+            Text(stringResource(R.string.history_not_recorded), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A trip's time on foot against its time aboard, as History's totals count them: one bar, then each with its numbers. */
+@Composable
+private fun TripSplit(walkingSeconds: Long, walkingMetres: Double, aboardSeconds: Long) {
+    val walking = WalkingColor
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (walkingSeconds > 0) Box(Modifier.weight(walkingSeconds.toFloat()).fillMaxHeight().background(walking))
+            if (aboardSeconds > 0) Box(Modifier.weight(aboardSeconds.toFloat()).fillMaxHeight().background(TransitColor))
+        }
+        Row {
+            Total(AppIcons.Walk, walking, stringResource(R.string.history_walking), Units.duration(walkingSeconds.toDouble()) + " · " + Units.distance(walkingMetres))
+        }
+        Row {
+            Total(AppIcons.Bus, TransitColor, stringResource(R.string.history_transit), Units.duration(aboardSeconds.toDouble()))
+        }
+    }
+}
+
+/** What happened when: sent, reroutes, arrival, and how the walk ended on the watch. */
+@Composable
+private fun Timeline(journey: Journey, zone: ZoneId) {
+    val recorded = journey.recorded
+    val lines = ArrayList<Pair<Instant, String>>()
+    for (event in journey.events) {
+        lines.add(event.at to eventText(event))
+    }
+    val arrived = recorded?.arrived
+    if (arrived != null && journey.events.none { it.kind == JourneyEvent.Kind.ARRIVED }) {
+        lines.add(arrived to stringResource(R.string.event_arrived))
+    }
+    if (recorded != null) {
+        lines.add(recorded.end to stringResource(if (recorded.keptOnGarmin) R.string.event_saved else R.string.event_ended))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        for ((at, text) in lines.sortedBy { it.first }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Text(
+                    timeOfDay(at, zone),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(76.dp).padding(start = 12.dp),
+                )
+                Text(text, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun eventText(event: JourneyEvent): String = when (event.kind) {
+    JourneyEvent.Kind.SENT -> event.provider?.let { stringResource(R.string.event_sent_by, providerName(it)) } ?: stringResource(R.string.event_sent)
+    JourneyEvent.Kind.NEW_DESTINATION -> stringResource(R.string.event_new_destination, event.name.orEmpty())
+    JourneyEvent.Kind.REROUTE -> stringResource(R.string.event_reroute, Units.distance(event.metres ?: 0.0))
+    JourneyEvent.Kind.ARRIVED -> stringResource(R.string.event_arrived)
+    JourneyEvent.Kind.STOPPED -> stringResource(R.string.event_stopped)
+}
+
+@Composable
+private fun providerName(provider: Provider): String = stringResource(
+    when (provider) {
+        Provider.BROUTER -> R.string.route_brouter
+        Provider.VALHALLA -> R.string.route_valhalla
+        Provider.OSRM -> R.string.route_osrm
+    },
+)
+
+/** ⋮ with one item. */
+@Composable
+private fun Menu(label: String, onClick: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more_options)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(label) },
+                leadingIcon = { Icon(Icons.Default.Delete, null) },
+                onClick = {
+                    open = false
+                    onClick()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Confirm(title: String, text: String?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = text?.let { { Text(it) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.history_delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** The phone's language, read so a change redraws the screen. */
+@Composable
+private fun locale(): Locale = LocalConfiguration.current.locales[0]
+
+/** "3 h 35 min", or "0 min" for none. */
+private fun time(seconds: Long): String = if (seconds <= 0) "0 min" else Units.duration(seconds.toDouble())
+
+/** "Wed 10 Dec · 23:59" in the phone's language and clock, or the day alone. */
+@Composable
+private fun dayAndTime(at: Instant, zone: ZoneId, withTime: Boolean = true): String {
+    val locale = locale()
+    val day = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEdMMM"), locale).format(at.atZone(zone))
+    return if (withTime) "$day · ${timeOfDay(at, zone)}" else day
+}
+
+/** "23:59", or "11:59 PM" on a phone set to 12 hours. */
+@Composable
+private fun timeOfDay(at: Instant, zone: ZoneId): String {
+    val locale = locale()
+    val pattern = DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm")
+    return DateTimeFormatter.ofPattern(pattern, locale).format(at.atZone(zone))
+}
+
+/** The arrival card's numbers once the walker ended the walk on the watch: distance, time and average pace or speed. */
+@Composable
+internal fun EndedNumbers(metres: Double, timerSeconds: Long, ride: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Stat(Units.distance(metres), stringResource(R.string.stat_distance))
+        Stat(Units.clock(timerSeconds), stringResource(R.string.stat_time))
+        if (ride) {
+            Units.speed(metres, timerSeconds)?.let { Stat("$it km/h", stringResource(R.string.stat_avg_speed)) }
+        } else {
+            Units.pace(metres, timerSeconds)?.let { Stat("$it /km", stringResource(R.string.stat_avg_pace)) }
+        }
+    }
+}

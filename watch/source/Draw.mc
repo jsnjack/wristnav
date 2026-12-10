@@ -151,6 +151,16 @@ module Draw {
         dc.drawRectangle(x0, top, cell * 4 + 1, cell * 3 + 1);
     }
 
+    //! A tick centred on (cx, cy), size pixels wide: the walk is over.
+    function check(dc as Dc, cx as Number, cy as Number, size as Number, color as Number) as Void {
+        var pen = size / 6 < 2 ? 2 : size / 6;
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(pen);
+        dc.drawLine(cx - size / 2, cy, cx - size / 6, cy + size / 3);
+        dc.drawLine(cx - size / 6, cy + size / 3, cx + size / 2, cy - size / 3);
+        dc.setPenWidth(1);
+    }
+
     //! A bus or tram seen from the front, centred on (cx, cy), size pixels
     //! high: the sign for getting on and off public transport.
     function vehicle(dc as Dc, cx as Number, cy as Number, size as Number, color as Number) as Void {
