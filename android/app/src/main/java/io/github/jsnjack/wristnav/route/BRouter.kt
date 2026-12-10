@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav.route
 import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.net.Http
+import io.github.jsnjack.wristnav.net.HttpResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +13,9 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.Locale
 
@@ -19,18 +23,74 @@ import java.util.Locale
  * Walking and cycling routes from the public BRouter server (brouter.de),
  * run by BRouter's author and used by wahoo-share (docs/routing.md). Free
  * and without a key.
+ *
+ * A ride uses Wristnav's own profile ([BRouter.RIDE_PROFILE_FILE]), which
+ * the router uploads before the first ride after each plan ([prepare]); the
+ * reroutes of that ride reuse it. brouter.de names an upload by an id that
+ * [loadProfileId] and [saveProfileId] keep, so each upload replaces the
+ * last instead of adding a file. If the upload fails, the ride takes
+ * [BRouter.FALLBACK_RIDE_PROFILE].
  */
-class BRouterRouter(private val http: Http) : Router {
+class BRouterRouter(
+    private val http: Http,
+    private val loadProfileId: () -> String? = { null },
+    private val saveProfileId: (String) -> Unit = {},
+    private val uploadLimitMs: Long = BRouter.UPLOAD_LIMIT_MS,
+) : Router {
+    private val uploading = Mutex()
+
+    /** The ride profile's id on brouter.de, once uploaded since the last plan. */
+    @Volatile
+    private var rideProfile: String? = null
+
+    override suspend fun prepare(mode: TravelMode) {
+        if (mode == TravelMode.CYCLE) rideProfile = null
+    }
+
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         // BRouter has no limit of its own and takes seconds for a long route.
         if (Geometry.metres(from, to) > BRouter.MAX_METRES) {
             throw RouteException(RouteException.Reason.TOO_FAR, "BRouter: more than 100 km away")
         }
+        if (mode != TravelMode.CYCLE) return request(BRouter.url(from, to, bearing, BRouter.PROFILE))
+        val profile = rideProfile ?: upload(null)
+        val response = get(BRouter.url(from, to, bearing, profile ?: BRouter.FALLBACK_RIDE_PROFILE))
+        if (profile == null || response.code != 500) return parse(response)
+        // brouter.de answers 500 for a profile it no longer has: upload it again, once.
+        val again = upload(profile)
+        return request(BRouter.url(from, to, bearing, again ?: BRouter.FALLBACK_RIDE_PROFILE))
+    }
+
+    /**
+     * Uploads the ride profile unless another call has since [stale], and
+     * returns its id, or null when brouter.de did not take it.
+     */
+    private suspend fun upload(stale: String?): String? = uploading.withLock {
+        rideProfile?.takeIf { it != stale }?.let { return it }
+        val target = loadProfileId()?.takeIf(BRouter::isProfileId)
+        // An upload takes about 2 s; a server that hangs must not hold the ride for the HTTP timeouts.
         val response = try {
-            http.get(BRouter.url(from, to, bearing, mode))
+            withTimeoutOrNull(uploadLimitMs) {
+                http.post(BRouter.uploadUrl(target), BRouter.rideProfileText, "text/plain; charset=UTF-8")
+            }
         } catch (e: IOException) {
-            throw RouteException(RouteException.Reason.NETWORK, "BRouter unreachable", e)
-        }
+            null
+        } ?: return null
+        val id = BRouter.uploadedId(response) ?: return null
+        if (id != target) saveProfileId(id)
+        rideProfile = id
+        id
+    }
+
+    private suspend fun request(url: String): WalkRoute = parse(get(url))
+
+    private suspend fun get(url: String): HttpResponse = try {
+        http.get(url)
+    } catch (e: IOException) {
+        throw RouteException(RouteException.Reason.NETWORK, "BRouter unreachable", e)
+    }
+
+    private fun parse(response: HttpResponse): WalkRoute {
         if (response.code in 400..499 && response.code != 429) throw BRouter.failure(response.body)
         failureFor(response.code, "BRouter")?.let { throw it }
         return BRouter.parse(response.body)
@@ -40,11 +100,33 @@ class BRouterRouter(private val http: Http) : Router {
 object BRouter {
     private const val BASE = "https://brouter.de/brouter"
 
-    /** BRouter's walking profile; "hiking-beta" gives no turn instructions. */
+    /**
+     * BRouter's walking profile, which suits a town walk too: its bonus for
+     * marked walking routes keeps walks on footpaths and away from noise.
+     * "hiking-beta" gives no turn instructions.
+     */
     const val PROFILE = "hiking-mountain"
 
-    /** Its touring-bike profile: cycleways and quiet streets, paved or good tracks; right for a city bike. */
-    const val BIKE_PROFILE = "trekking"
+    /**
+     * Wristnav's ride profile, a resource: BRouter's "trekking" without the
+     * detours to marked cycle routes, away from heavy traffic, and taking
+     * ferries such as Amsterdam's across the IJ, which "trekking" avoids.
+     */
+    const val RIDE_PROFILE_FILE = "/brouter/wristnav-ride.brf"
+
+    /** How long a profile upload may take before the ride uses [FALLBACK_RIDE_PROFILE]. */
+    const val UPLOAD_LIMIT_MS = 5_000L
+
+    /** For a ride when the upload fails: the standard profile that takes ferries and avoids traffic. */
+    const val FALLBACK_RIDE_PROFILE = "fastbike-lowtraffic"
+
+    /** The text of [RIDE_PROFILE_FILE]. */
+    val rideProfileText: String by lazy {
+        requireNotNull(BRouter::class.java.getResource(RIDE_PROFILE_FILE)) { "missing $RIDE_PROFILE_FILE" }.readText()
+    }
+
+    /** brouter.de's name for an uploaded profile. */
+    private val PROFILE_ID = Regex("custom_[0-9]{1,19}")
 
     /** The same limit as Valhalla's: farther places fail without a request. */
     const val MAX_METRES = 100_000.0
@@ -55,13 +137,33 @@ object BRouter {
     /** Its answers to a place with no path near it, or no path between the two. */
     private val NO_ROUTE = listOf("not mapped", "no track found", "island", "datafile")
 
-    fun url(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): String {
+    fun url(from: LatLon, to: LatLon, bearing: Int?, profile: String = PROFILE): String {
         // %7C is "|", which BRouter puts between positions.
         val positions = String.format(Locale.ROOT, "%.6f,%.6f%%7C%.6f,%.6f", from.lon, from.lat, to.lon, to.lat)
         // "direction" is a preference for the start; "heading" would force it.
         val direction = if (bearing != null) "&direction=${Math.floorMod(bearing, 360)}" else ""
-        val profile = if (mode == TravelMode.CYCLE) BIKE_PROFILE else PROFILE
         return "$BASE?lonlats=$positions&profile=$profile&alternativeidx=0&format=geojson&timode=2$direction"
+    }
+
+    /** Where a profile is uploaded: a new file, or over the one named [id]. */
+    fun uploadUrl(id: String?): String = if (id == null) "$BASE/profile" else "$BASE/profile/$id"
+
+    fun isProfileId(id: String): Boolean = PROFILE_ID.matches(id)
+
+    /**
+     * The id in an upload's answer, `{"profileid": "custom_…"}`; null when
+     * the answer is not 200 or names an error, as for a profile that does
+     * not parse.
+     */
+    fun uploadedId(response: HttpResponse): String? {
+        if (response.code != 200) return null
+        val answer = try {
+            Json.parseToJsonElement(response.body) as? JsonObject
+        } catch (e: IllegalArgumentException) {
+            null
+        } ?: return null
+        if (answer["error"] != null) return null
+        return answer["profileid"]?.jsonPrimitive?.contentOrNull?.takeIf(::isProfileId)
     }
 
     /** The failure a 4xx answer describes in its plain-text message. */

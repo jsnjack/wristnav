@@ -64,6 +64,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     Navigator.kt           wires session, watch link, location, search; one per process
     WatchLink.kt           Connect IQ SDK: device status, send queue with retries
     NavigationService.kt   connectedDevice foreground service and its notification
+  app/src/main/resources/brouter/  the BRouter ride profile the phone uploads
 scripts/                   headless-gui.sh (from standards), install-watch.sh, sim/ (simulator container)
 docs/                      protocol, navigation, routing, streets, sharing, simulator, prototypes.html
 ```
@@ -79,6 +80,7 @@ make build          # bin/wristnav.prg, bin/wristnav-demo.prg and bin/wristnav.a
 make test           # watch unit tests in the headless simulator, then Android JVM tests
 make screenshots    # demo walk in the headless simulator -> bin/shots
 make phone-screenshots  # phone screens via Robolectric/Roborazzi -> bin/phone-shots
+make route-check    # BRouter profiles on 18 Amsterdam trips, live brouter.de (docs/routing.md)
 make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav

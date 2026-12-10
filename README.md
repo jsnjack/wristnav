@@ -165,8 +165,9 @@ about 30 km around you, because it answers in well under a second (to
 Nominatim instead of Photon when Photon fails); a point you tap on the map
 goes to Photon to be named; the map tiles you look at come from
 OpenFreeMap, and so do the tiles around the route for the watch's streets.
-Your favourites and last 10 destinations stay on the phone. Nothing else
-leaves the phone, and neither app logs positions.
+Before a ride, the phone uploads its BRouter ride profile, which holds no
+data about you. Your favourites and last 10 destinations stay on the phone.
+Nothing else leaves the phone, and neither app logs positions.
 
 ## Building
 

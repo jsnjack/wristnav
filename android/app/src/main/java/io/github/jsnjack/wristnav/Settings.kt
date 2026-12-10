@@ -91,6 +91,11 @@ class Settings(context: Context) {
         mutableValues.value = next
     }
 
+    /** The id brouter.de gave the uploaded ride profile, so the next upload replaces that file. */
+    var brouterProfileId: String?
+        get() = prefs.getString(BROUTER_PROFILE, null)
+        set(value) = prefs.edit { putString(BROUTER_PROFILE, value) }
+
     /** A new id for a route or street set; unique across walks, so the watch never mixes them up. */
     fun nextId(): Int {
         val id = prefs.getInt(NEXT_ID, 1)
@@ -136,6 +141,7 @@ class Settings(context: Context) {
         const val TRANSIT_PREFERENCE = "transit_preference"
         const val WHEELCHAIR = "wheelchair"
         const val NEXT_ID = "next_id"
+        const val BROUTER_PROFILE = "brouter_profile"
         const val MAX_ID = 1_000_000_000
         val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests")
     }

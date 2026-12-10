@@ -17,7 +17,7 @@ route line sits on the drawn streets.
 |--|--|--|--|
 | Server | `brouter.de`, run by BRouter's author | `valhalla1.openstreetmap.de`, FOSSGIS | `routing.openstreetmap.de/routed-foot` and `/routed-bike`, FOSSGIS |
 | Walking profile | `hiking-mountain` | `costing: pedestrian` | the foot server (the profile in the path is ignored) |
-| Cycling profile | `trekking` | `costing: bicycle`, `bicycle_type: City`, `cycling_speed: 25` | the bike server |
+| Cycling profile | Wristnav's own (`wristnav-ride.brf`, uploaded), else `fastbike-lowtraffic` | `costing: bicycle`, `bicycle_type: City`, `cycling_speed: 25` | the bike server |
 | Request | GET `/brouter?lonlats=…&format=geojson&timode=2` | GET `/route?json={…}` | GET `/route/v1/foot/{lon},{lat};{lon},{lat}?steps=true…` (`/v1/bike/` by bike) |
 | Geometry | GeoJSON line; voice hints index into it | polyline6, one shape per leg; maneuvers index into it | polyline6 per step, joined end to end |
 | Street names | none; the phone takes them from the tiles | named ways | named ways |
@@ -27,7 +27,8 @@ route line sits on the drawn streets.
 The servers ask for light use and a User-Agent that says who is calling:
 the app sends `Wristnav/<version> (Android; +https://github.com/jsnjack/wristnav)`.
 Two walks a day with a few reroutes are a few dozen requests, far below what
-the policies allow. There is no allowance to count.
+the policies allow; a ride adds one upload of its profile to BRouter. There
+is no allowance to count.
 
 The order is stored as `route_order` (`BROUTER,VALHALLA,OSRM`) and read for
 every route, so a change in Settings counts for the next reroute.
@@ -37,9 +38,11 @@ every route, so a change in Settings counts for the next reroute.
 The mode (`TravelMode`) is chosen on the phone and passed to every router; a
 walk's reroutes use the mode it was planned with. The profiles are made for
 the two uses Wristnav serves. Walking (`hiking-mountain`) takes footpaths,
-steps and trails, in town and out in nature. Cycling (`trekking`, Valhalla's
-"City" bike, OSRM's bike server) suits a city bike in town: cycleways and
-quiet streets, paved or good tracks, no stairs.
+steps and trails, in town and out in nature. Cycling (Wristnav's ride profile
+on BRouter, Valhalla's "City" bike, OSRM's bike server) suits a city bike in
+town: cycleways and quiet streets, paved or good tracks, no stairs, and the
+ferries across the IJ. "The profiles" below says why these two, and
+`make route-check` checks them.
 
 The servers time a ride at 12–22 km/h (Dam → Rijksmuseum, 1.9 km, on
 2026-12-07: OSRM 12.6, BRouter 21, Valhalla 22.6 km/h with `cycling_speed`
@@ -94,9 +97,82 @@ BRouter, −2° with OSRM, and a left and a right 9 m apart with Valhalla).
 The request is
 `https://brouter.de/brouter?lonlats={lon},{lat}%7C{lon},{lat}&profile=hiking-mountain&alternativeidx=0&format=geojson&timode=2`,
 plus `&direction={heading}` on a reroute: a preference for the start, where
-`heading` would force it. By bike the profile is `trekking`. `hiking-mountain` is BRouter's walking profile;
-`hiking-beta` gives no turn instructions, and `shortest` is meant for bikes as
-well as feet. BRouter answers a city walk in well under a second.
+`heading` would force it. By bike the profile is `custom_<id>`, Wristnav's
+own (below). BRouter answers a city walk in well under a second.
+
+### The profiles
+
+On 2026-12-10 BRouter's walking and cycling profiles were compared on 9
+walks and 9 rides in Amsterdam: the length against the shortest route, the
+turns the watch would buzz for, and what the ways are, from BRouter's own
+tags (`profile:processUnusedTags=1`, which adds its estimates of traffic,
+noise and greenery).
+
+Walks keep `hiking-mountain`. Its bonus for marked walking routes makes walks
+2.4% longer than the shortest route, against 1.4% without it, but keeps them
+on footpaths (64% against 60%) and halves the stretches along loud roads (4%
+against 8%). It takes the free ferries across the IJ. `hiking-beta` gives no
+turn instructions, and `shortest` is meant for bikes as well as feet.
+
+Rides use Wristnav's own profile, BRouter's `trekking` with four changes
+(`app/src/main/resources/brouter/wristnav-ride.brf`, each line marked
+`Wristnav:`). `trekking` was right for the ways it picks but wrong for the
+city:
+
+- It treats any way on a marked cycle route as perfect, so rides detoured
+  to follow the cycle-junction network: 5.7% longer than the shortest route
+  on rides that stay on one side of the IJ. `ignore_cycleroutes` drops that
+  bonus (1.1%), and BRouter's own documentation recommends it for a ride from
+  A to B.
+- It avoids ferries (10,000 once and 5.67 a metre), so all 4 rides across the
+  IJ went round by the Schellingwouderbrug: Buikslotermeerplein → Centraal
+  was 11.3 km instead of 3.8 km. A ferry now costs 1,000 once and 2.5 a
+  metre, about what the wait and the crossing take.
+- `consider_traffic` makes roads with heavy traffic cost more: 1% of the
+  distance in busy traffic, against 4% with `trekking` and 6% with
+  `fastbike-lowtraffic`.
+
+The ride profile also keeps 75% of the distance on cycle paths (68% with
+`trekking`) and buzzes for 12% fewer turns. `safety` routes as `trekking` does
+in Amsterdam, and `trekking-ignore-cr` still goes round by the bridge on 3 of
+the 4 crossings.
+
+A standard profile is chosen by name; a custom one is uploaded first. The
+router POSTs the profile text to `/brouter/profile` before the first ride
+after each plan (`Router.prepare`), and reroutes reuse it. brouter.de
+answers `{"profileid": "custom_<id>"}`; the phone keeps the id
+(`brouter_profile`) and uploads to `/brouter/profile/custom_<id>` after that,
+which replaces the file instead of adding one. An upload takes about 2 s,
+because the server waits a second for more data; routing with the profile
+then is as fast as with a standard one. How long brouter.de keeps an upload is
+not documented: a route for a profile it no longer has answers HTTP 500, and
+the router uploads again and retries once. If the upload fails, the ride uses
+`fastbike-lowtraffic`, which takes the ferries and avoids traffic but stays
+on cycle paths less (61%). The profile holds no data about the walker, and
+its id is a time stamp that anyone could guess.
+
+### Checking the profiles
+
+`make route-check` plans the same 9 walks and 9 rides with the app's own
+`BRouterRouter` against the live brouter.de (`live/RouteQualityTest`, 2 s
+between requests, about a minute) and prints a table of lengths, turns,
+ferries and ways to `bin/route-check/report.md`. It fails when:
+
+- a route is more than 10% longer than on 2026-12-10, or the walks' or
+  rides' turns grow by more than 10% together;
+- a walk or ride that took a ferry across the IJ no longer does;
+- walks are under 50% on footpaths or over 4% along busy roads (primary,
+  secondary, tertiary);
+- rides are under 60% on cycle paths, or over 4% in busy traffic or on
+  footways where the bike is walked.
+
+It needs the network, so it is not part of `make check`. Run it after
+changing a profile or the router, and now and then: brouter.de updates its
+map data weekly and its profiles with each release. A failure is a reason to
+look at the routes, not proof of a bug: a closed ferry or a new cycle path
+can change them. Update the reference lengths in the test when a change is
+right. Plain `trekking` fails it with 9 problems: the 4 crossings over 10%
+longer and without a ferry, and 40% more turns.
 
 The route line is the feature's coordinates without repeated points. Each
 voice hint is `[point index, command, exit number, metres to the next hint,

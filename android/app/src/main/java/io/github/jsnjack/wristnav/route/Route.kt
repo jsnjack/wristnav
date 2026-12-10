@@ -242,6 +242,9 @@ class RouteException(val reason: Reason, message: String, cause: Throwable? = nu
 /** Finds a route; [bearing] is the walker's or rider's heading in degrees, when known. */
 interface Router {
     suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): WalkRoute
+
+    /** A new walk or ride in [mode] is being planned; its reroutes follow without this. */
+    suspend fun prepare(mode: TravelMode) {}
 }
 
 /**
@@ -256,6 +259,10 @@ interface Router {
  */
 class FallbackRouter(private val limitMs: Long = LIMIT_MS, private val routers: () -> List<Router>) : Router {
     constructor(vararg routers: Router) : this(LIMIT_MS, { routers.toList() })
+
+    override suspend fun prepare(mode: TravelMode) {
+        for (router in routers()) router.prepare(mode)
+    }
 
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         val errors = ArrayList<RouteException>()

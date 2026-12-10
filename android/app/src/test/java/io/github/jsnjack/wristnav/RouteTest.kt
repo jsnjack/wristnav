@@ -73,8 +73,6 @@ class RouteTest {
 
     @Test
     fun aRideAsksEveryServerForItsBikeProfile() {
-        val brouter = BRouter.url(from, to, null, TravelMode.CYCLE)
-        assertTrue(brouter, brouter.contains("&profile=trekking&"))
         val valhalla = URLDecoder.decode(Valhalla.url(from, to, null, TravelMode.CYCLE).substringAfter("json="), "UTF-8")
         assertTrue(valhalla, valhalla.contains(""""costing":"bicycle","costing_options":{"bicycle":{"bicycle_type":"City","cycling_speed":25}}"""))
         assertTrue(URLDecoder.decode(Valhalla.url(from, to, null), "UTF-8").contains(""""costing":"pedestrian""""))

@@ -1,5 +1,6 @@
 // make screenshots passes -Pscreenshots=DIR: the screenshot tests then run alone and write there.
 val screenshotDir = (findProperty("screenshots") as String?)?.takeIf { it.isNotBlank() }
+val liveRoutesReport = (findProperty("liveRoutes") as String?)?.takeIf { it.isNotBlank() }
 
 plugins {
     id("com.android.application")
@@ -55,14 +56,20 @@ android {
             // Robolectric renders the screenshot tests with the app's resources.
             isIncludeAndroidResources = true
             all { test ->
-                if (screenshotDir == null) {
-                    test.exclude("io/github/jsnjack/wristnav/screenshots/**")
-                } else {
+                if (screenshotDir != null) {
                     test.filter.includeTestsMatching("io.github.jsnjack.wristnav.screenshots.*")
                     test.systemProperty("wristnav.screenshots", screenshotDir)
                     test.systemProperty("roborazzi.test.record", "true")
                     // Render every time, also when the PNGs were deleted.
                     test.outputs.upToDateWhen { false }
+                } else if (liveRoutesReport != null) {
+                    // make route-check: the live routing servers, not part of make check.
+                    test.filter.includeTestsMatching("io.github.jsnjack.wristnav.live.*")
+                    test.systemProperty("wristnav.liveRoutes", liveRoutesReport)
+                    test.outputs.upToDateWhen { false }
+                } else {
+                    test.exclude("io/github/jsnjack/wristnav/screenshots/**")
+                    test.exclude("io/github/jsnjack/wristnav/live/**")
                 }
             }
         }

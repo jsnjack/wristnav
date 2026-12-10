@@ -26,6 +26,7 @@ TEST_PRG := bin/$(APP)-test.prg
 APK      := bin/$(APP).apk
 SHOTS    := bin/shots
 PHONE_SHOTS := $(CURDIR)/bin/phone-shots
+ROUTE_REPORT := $(CURDIR)/bin/route-check/report.md
 WATCH_SRC = $(shell find watch -type f)
 WATCH_VERSION := bin/version/version.xml
 # The simulator runs in rootless Podman, which needs the desktop's runtime directory.
@@ -44,7 +45,7 @@ INSTALL_PAGE := jsnjack/android-apps
 
 .NOTPARALLEL:
 .PHONY: check vet build watch demo apk test test-watch test-android lint lint-android android-check \
-        screenshots phone-screenshots install install-watch logs release-preflight release-apk release publish-apk \
+        screenshots phone-screenshots route-check install install-watch logs release-preflight release-apk release publish-apk \
         agents-size standards clean version need-sdk need-key need-podman
 
 check: vet build test lint agents-size
@@ -130,6 +131,15 @@ phone-screenshots: version
 	@rm -rf $(PHONE_SHOTS) && mkdir -p $(PHONE_SHOTS)
 	@$(ANDROID_GRADLE) :app:testDebugUnitTest -Pscreenshots=$(PHONE_SHOTS)
 	@echo "==> phone screenshots in $(PHONE_SHOTS)"
+
+# The app's BRouter profiles on 9 walks and 9 rides in Amsterdam against the
+# live brouter.de (docs/routing.md, "Checking the profiles"): fails when a
+# route grows longer, skips a ferry or leaves paths for busy roads. Needs the
+# network; not part of make check. Report in bin/route-check/report.md.
+route-check: version
+	@rm -f $(ROUTE_REPORT)
+	@$(ANDROID_GRADLE) :app:testDebugUnitTest -PliveRoutes=$(ROUTE_REPORT) || { cat $(ROUTE_REPORT) 2>/dev/null; exit 1; }
+	@cat $(ROUTE_REPORT)
 
 # Runs the demo build (a walk with a missed turn and a reroute) in the headless
 # simulator: 24 screenshots, 5 seconds apart, in bin/shots.

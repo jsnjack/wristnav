@@ -100,7 +100,7 @@ class Navigator(private val context: Context) {
     private val places = PlaceFinder(photon, NominatimSearch(searchHttp), geocoder::search)
     private val resolver = LinkResolver(http)
     private val routers = mapOf(
-        Provider.BROUTER to BRouterRouter(http),
+        Provider.BROUTER to BRouterRouter(http, { settings.brouterProfileId }, { settings.brouterProfileId = it }),
         Provider.VALHALLA to ValhallaRouter(http),
         Provider.OSRM to OsrmRouter(http),
     )
