@@ -5,13 +5,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +27,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -42,19 +48,17 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -76,6 +81,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -95,7 +101,6 @@ import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.Units
-import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.Trip
@@ -236,6 +241,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                         actions.query("")
                     },
                     onFocus = { searching = it },
+                    onImport = actions::importTrack,
                     onSettings = actions::settings,
                 )
             }
@@ -251,7 +257,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
         if (!searching) {
             Sheet(Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = it.height }) {
                 when (phase) {
-                    Phase.IDLE -> Start(ui, actions::mode, actions::importTrack)
+                    Phase.IDLE -> Start(ui, actions::mode)
                     Phase.PLANNING -> Planning(ui, actions::mode)
                     Phase.TRIPS -> Trips(ui, actions) {
                         query = ""
@@ -307,6 +313,7 @@ private fun SearchField(
     onBack: () -> Unit,
     onClear: () -> Unit,
     onFocus: (Boolean) -> Unit,
+    onImport: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -346,10 +353,37 @@ private fun SearchField(
             if (query.isNotEmpty()) {
                 IconButton(onClick = onClear) { Icon(Icons.Default.Close, stringResource(R.string.clear)) }
             } else {
-                IconButton(onClick = onSettings) {
-                    Icon(Icons.Default.Settings, stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                MoreMenu(onImport, onSettings)
             }
+        }
+    }
+}
+
+/** The search bar's menu: Import GPX track, which picks a file, and Settings. */
+@Composable
+private fun MoreMenu(onImport: () -> Unit, onSettings: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, stringResource(R.string.more_options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.import_gpx)) },
+                leadingIcon = { Icon(AppIcons.Route, null) },
+                onClick = {
+                    open = false
+                    onImport()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings)) },
+                leadingIcon = { Icon(Icons.Default.Settings, null) },
+                onClick = {
+                    open = false
+                    onSettings()
+                },
+            )
         }
     }
 }
@@ -447,7 +481,7 @@ private fun Sheet(modifier: Modifier, content: @Composable () -> Unit) {
 
 /** Nothing chosen yet: how to start, the watch, and what went wrong last. */
 @Composable
-private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit, onImport: () -> Unit) {
+private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit) {
     when {
         ui.search.busy -> Busy(stringResource(R.string.finding_place))
         else -> {
@@ -461,9 +495,6 @@ private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit, onImport: () -> Unit
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.import_gpx))
             }
         }
     }
@@ -500,11 +531,11 @@ private fun TripPreview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) 
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.trips_all))
     }
-    TripRow(trip)
+    // The steps below say where the first ride leaves from.
+    TripRow(trip, detail = false)
     TripSteps(trip, ui.nav.place?.name.orEmpty())
     Attribution()
-    StreetsLine(ui.nav.streets, ui.nav.mode, ui.nav.streetsTrimmed)
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    StreetsProblem(ui.nav.streets)
     WatchStatus(ui.watch)
     SendButton(actions::send)
 }
@@ -519,18 +550,7 @@ private fun Preview(ui: MainUi, onMode: (TravelMode) -> Unit, onSend: () -> Unit
         Stat(Units.duration(route.durationSeconds), stringResource(timeLabel(ui.nav.mode)))
         Stat(route.turnCount.toString(), pluralStringResource(R.plurals.stat_turns, route.turnCount))
     }
-    // Which server answered: the order in Settings decides, and an outage moves on to the next.
-    Text(
-        when {
-            ui.nav.isTrack -> stringResource(R.string.route_track)
-            route.provider != null -> stringResource(R.string.route_from, stringResource(providerName(route.provider)))
-            else -> ""
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    StreetsLine(ui.nav.streets, ui.nav.mode, ui.nav.streetsTrimmed)
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    StreetsProblem(ui.nav.streets)
     WatchStatus(ui.watch)
     SendButton(onSend)
 }
@@ -571,7 +591,7 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onStop: () -> Unit) {
             if (nav.reroutes > 0) Stat(nav.reroutes.toString(), pluralStringResource(R.plurals.stat_reroutes, nav.reroutes))
         }
     }
-    StreetsLine(nav.streets, nav.mode, nav.streetsTrimmed)
+    StreetsProblem(nav.streets)
     DeliveryLine(nav.delivery)
     nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
@@ -609,19 +629,39 @@ private fun Arrived(nav: NavState, onDone: () -> Unit) {
     Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.done)) }
 }
 
-/** Walk, cycle or public transport; a change plans the route on the screen again. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Walk, cycle or public transport, each its icon over its name, so the
+ * longest name has the whole segment; a change plans the route on the
+ * screen again.
+ */
 @Composable
 private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape).border(1.dp, colors.outline, shape).selectableGroup(),
+    ) {
         TravelMode.entries.forEachIndexed { index, option ->
-            SegmentedButton(
-                selected = option == mode,
-                onClick = { onMode(option) },
-                shape = SegmentedButtonDefaults.itemShape(index, TravelMode.entries.size),
-                icon = { Icon(modeIcon(option), null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) },
+            if (index > 0) VerticalDivider(color = colors.outline)
+            val selected = option == mode
+            val ink = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.weight(1f).fillMaxHeight()
+                    .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                    .selectable(selected, role = Role.RadioButton) { onMode(option) }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                Text(stringResource(modeName(option)), maxLines = 2, textAlign = TextAlign.Center)
+                Icon(modeIcon(option), null, tint = ink, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(modeName(option)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
             }
         }
     }
@@ -680,69 +720,62 @@ private fun Stat(value: String, label: String) {
     }
 }
 
+/**
+ * Said only when the streets around the route failed to download: the
+ * watch then shows the route alone until a retry brings them.
+ */
 @Composable
-private fun StreetsLine(status: StreetsStatus, mode: TravelMode, trimmed: Boolean) {
-    val (text, color) = when (status) {
-        StreetsStatus.NONE, StreetsStatus.LOADING -> stringResource(R.string.streets_loading) to MaterialTheme.colorScheme.onSurfaceVariant
-        StreetsStatus.READY -> stringResource(if (trimmed) R.string.streets_trimmed else R.string.streets_ready) to MaterialTheme.colorScheme.primary
-        StreetsStatus.FAILED -> stringResource(R.string.streets_failed) to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (mode == TravelMode.CYCLE) AppIcons.Bike else AppIcons.Walk, null, tint = color, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
-    }
+private fun StreetsProblem(status: StreetsStatus) {
+    if (status != StreetsStatus.FAILED) return
+    Text(stringResource(R.string.streets_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** What has reached the watch: the route, and how many of the street chunks. */
+/** What has reached the watch: the route, then the street map, with a bar while the map's parts go over. */
 @Composable
 private fun DeliveryLine(delivery: Delivery) {
+    val sendingMap = delivery.route && delivery.chunks < delivery.of
     val text = when {
         !delivery.route -> stringResource(R.string.delivery_sending)
-        delivery.of == 0 -> stringResource(R.string.delivery_route)
-        else -> stringResource(R.string.delivery_route_streets, delivery.chunks, delivery.of)
+        sendingMap -> stringResource(R.string.delivery_map)
+        delivery.of > 0 -> stringResource(R.string.delivery_done)
+        else -> stringResource(R.string.delivery_route)
     }
-    val done = delivery.route && delivery.chunks == delivery.of && delivery.of > 0
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (delivery.route && !sendingMap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (sendingMap) {
+            LinearProgressIndicator(progress = { delivery.chunks.toFloat() / delivery.of }, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
-private fun providerName(provider: Provider) = when (provider) {
-    Provider.BROUTER -> R.string.route_brouter
-    Provider.VALHALLA -> R.string.route_valhalla
-    Provider.OSRM -> R.string.route_osrm
-}
-
+/**
+ * The watch, only when it needs the walker: a quiet line while it is out of
+ * reach, a red card when Garmin Connect or the pairing must be fixed first.
+ * A connected watch, the usual case, takes no room, and neither do the first
+ * moments while the Connect IQ SDK starts.
+ */
 @Composable
 private fun WatchStatus(watch: WatchLink.State) {
     val name = watch.deviceName ?: stringResource(R.string.your_watch)
-    val connected = watch.status == WatchLink.Status.CONNECTED
-    val text = when (watch.status) {
-        WatchLink.Status.STARTING -> stringResource(R.string.watch_starting)
-        WatchLink.Status.NO_GARMIN_CONNECT -> stringResource(R.string.watch_no_garmin_connect)
-        WatchLink.Status.UPDATE_GARMIN_CONNECT -> stringResource(R.string.watch_update_garmin_connect)
-        WatchLink.Status.SDK_ERROR -> stringResource(R.string.watch_sdk_error)
-        WatchLink.Status.NO_WATCH -> stringResource(R.string.watch_none)
-        WatchLink.Status.DISCONNECTED -> stringResource(R.string.watch_disconnected, name)
-        WatchLink.Status.CONNECTED -> stringResource(R.string.watch_connected, name)
-    }
-    val waiting = watch.status == WatchLink.Status.STARTING || watch.status == WatchLink.Status.DISCONNECTED
-    val dot = when {
-        connected -> MaterialTheme.colorScheme.primary
-        waiting -> MaterialTheme.colorScheme.outline
-        else -> MaterialTheme.colorScheme.error
-    }
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Icon(AppIcons.Watch, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    when (watch.status) {
+        WatchLink.Status.CONNECTED, WatchLink.Status.STARTING -> {}
+        WatchLink.Status.DISCONNECTED -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(AppIcons.Watch, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Text(
+                stringResource(R.string.watch_disconnected, name),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        WatchLink.Status.NO_GARMIN_CONNECT -> ProblemCard(stringResource(R.string.watch_no_garmin_connect), AppIcons.Watch)
+        WatchLink.Status.UPDATE_GARMIN_CONNECT -> ProblemCard(stringResource(R.string.watch_update_garmin_connect), AppIcons.Watch)
+        WatchLink.Status.SDK_ERROR -> ProblemCard(stringResource(R.string.watch_sdk_error), AppIcons.Watch)
+        WatchLink.Status.NO_WATCH -> ProblemCard(stringResource(R.string.watch_none), AppIcons.Watch)
     }
     val phone = BuildConfig.VERSION_NAME
     if (watch.appMismatch(phone)) {

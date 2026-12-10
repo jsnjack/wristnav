@@ -328,19 +328,26 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you going?", the Walk/Cycle/Public transport switch, the tip (search, tap the map or share), a problem if the last plan failed, and the watch's status |
+| IDLE | "Where are you going?", the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), a problem if the last plan failed, and the watch when it needs attention |
 | PLANNING | the place, the switch and "Finding a route…" (or "Finding trips…") with a spinner |
 | TRIPS | the place; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves; **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
-| PREVIEW of a trip | **All trips**, the trip, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), the streets, the watch's status, **Send to watch** |
-| PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; which server planned the route ("Route from BRouter"); whether the streets are ready, and when some were left out to fit the watch; the watch's status; **Send to watch** |
-| NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), the streets, what reached the watch ("On the watch: route ✓ · streets 7/11", `NavState.delivery`), a failed reroute, the watch's status, **Reroute now** and **Stop** |
+| PREVIEW of a trip | **All trips**, the trip's times and legs, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), a failed street download, the watch when it needs attention, **Send to watch** |
+| PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; a failed street download; the watch when it needs attention; **Send to watch** |
+| NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), a failed street download, what reached the watch ("The route is on the watch. Sending the map…" with a bar for the street chunks, `NavState.delivery`), a failed reroute, the watch when it needs attention, **Reroute now** and **Stop** |
 | ARRIVED | "You have arrived" and **Done** |
 
 The map shows the walker (blue dot), the route (magenta, as on the watch) and
 the destination pin, and fits the route between the search bar and the panel.
 Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
-then cancels a preview. The gear in the search bar opens Settings.
+then cancels a preview. The ⋮ menu in the search bar holds **Import GPX
+track** and **Settings**.
+
+The panel says only what the walker can act on. A connected watch takes no
+room: a watch out of reach is one grey line, and Garmin Connect missing or
+too old, no paired watch or an SDK error is a red card. The streets are named
+only when their download failed (the watch then shows the route alone until
+a retry); which server planned the route is in the log, not on the screen.
 
 A tap or a long press on the map picks that point as the destination, except
 during a walk; while the keyboard is open a tap only closes it. A pin appears

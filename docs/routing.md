@@ -242,9 +242,9 @@ with the same TOO_FAR message.
 A track from a GPX file is walked as it was drawn (`track/`): routers plan
 only the way to it and back to it. Files arrive three ways: opened from
 Files, Downloads or a browser (`application/gpx+xml`, `application/gpx`,
-`application/x-gpx+xml`), shared to Wristnav, or picked with **Import GPX**
-on the start card, which offers every file, since apps label `.gpx` files
-differently. `Gpx.parse` reads GPX 1.0 and 1.1 with SAX: the points of every
+`application/x-gpx+xml`), shared to Wristnav, or picked with **Import GPX
+track** in the search bar's ⋮ menu, which offers every file, since apps label
+`.gpx` files differently. `Gpx.parse` reads GPX 1.0 and 1.1 with SAX: the points of every
 track segment in order, or the route points of a file without a track; a
 file of waypoints alone has no track. The name is the file's, its first
 track's or route's, and else the file name. It reads no document type and

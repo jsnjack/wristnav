@@ -97,9 +97,9 @@ simulator ([docs/simulator.md](docs/simulator.md)).
    type in the search bar at the top of the app, which suggests places near
    you first as you type, tap a point on the map, or open a `geo:` link with it.
    To walk a downloaded track, open its GPX file with Wristnav, share it to
-   Wristnav, or tap **Import GPX**: the watch guides you from where you are to
-   the nearest point of the track and along it, and a reroute takes you back
-   to the track.
+   Wristnav, or choose **Import GPX track** in the ⋮ menu of the search bar:
+   the watch guides you from where you are to the nearest point of the track
+   and along it, and a reroute takes you back to the track.
 2. Choose **Walk** or **Cycle**. The app finds a route from where you are,
    draws it on the map and shows its length, time and turns. Tap **Send to
    watch**. With **Public transport** it lists trips instead, as Google Maps

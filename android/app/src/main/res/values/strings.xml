@@ -12,13 +12,11 @@
     <string name="watch_version_unknown">Watch app: not seen yet</string>
 
     <string name="your_watch">Your watch</string>
-    <string name="watch_starting">Looking for your watch…</string>
     <string name="watch_no_garmin_connect">Install Garmin Connect and pair your watch with it.</string>
     <string name="watch_update_garmin_connect">Update Garmin Connect.</string>
     <string name="watch_sdk_error">Garmin Connect is not answering. Open it, then come back.</string>
     <string name="watch_none">No watch is paired in Garmin Connect.</string>
     <string name="watch_disconnected">%1$s is not connected</string>
-    <string name="watch_connected">%1$s is connected</string>
     <string name="watch_app_mismatch">Watch app %1$s, phone app %2$s: update the watch app.</string>
     <string name="watch_app_older">The watch app is older than %1$s: update it.</string>
 
@@ -28,7 +26,8 @@
     <string name="start_title">Where are you going?</string>
     <string name="share_tip">Search, tap the map, or share a place from Google Maps.</string>
     <string name="planning">Finding a route…</string>
-    <string name="import_gpx">Import GPX</string>
+    <string name="import_gpx">Import GPX track</string>
+    <string name="more_options">More options</string>
     <string name="mode_walk">Walk</string>
     <string name="mode_cycle">Cycle</string>
     <string name="mode_transit">Public transport</string>
@@ -48,15 +47,11 @@
         <item quantity="one">reroute</item>
         <item quantity="other">reroutes</item>
     </plurals>
-    <string name="streets_loading">Loading streets…</string>
-    <string name="streets_ready">Streets ready</string>
-    <string name="streets_trimmed">Streets ready, trimmed to fit the watch</string>
-    <string name="route_from">Route from %1$s</string>
-    <string name="route_track">GPX track</string>
     <string name="delivery_sending">Sending to the watch…</string>
-    <string name="delivery_route">On the watch: route ✓</string>
-    <string name="delivery_route_streets">On the watch: route ✓ · streets %1$d/%2$d</string>
-    <string name="streets_failed">Streets failed; retrying.</string>
+    <string name="delivery_route">The route is on the watch</string>
+    <string name="delivery_map">The route is on the watch. Sending the map…</string>
+    <string name="delivery_done">The route and the map are on the watch</string>
+    <string name="streets_failed">Couldn’t load the street map for the watch; retrying.</string>
     <string name="send_to_watch">Send to watch</string>
 
     <string name="on_watch_label">ON YOUR WATCH</string>

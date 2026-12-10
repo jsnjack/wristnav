@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -225,20 +227,40 @@ private fun OptionsDialog(options: TransitOptions, onDone: () -> Unit, onChange:
  */
 @Composable
 fun TripList(page: TripPage, loadingMore: Boolean, onChoose: (Trip) -> Unit, onMore: (Boolean) -> Unit) {
-    if (loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.padding(top = 4.dp))
-    LazyColumn(Modifier.heightIn(max = 380.dp)) {
-        if (page.earlier != null) {
-            item { TextButton(onClick = { onMore(false) }, enabled = !loadingMore) { Text(stringResource(R.string.trips_earlier)) } }
+    // The bar lies over the list's top edge, so the list does not move while more trips load.
+    Box {
+        LazyColumn(Modifier.heightIn(max = 380.dp)) {
+            if (page.earlier != null) {
+                item { MoreTrips(Icons.Default.KeyboardArrowUp, R.string.trips_earlier, !loadingMore) { onMore(false) } }
+            }
+            itemsIndexed(page.trips) { index, trip ->
+                if (index > 0 || page.earlier != null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                TripRow(trip, Modifier.clickable { onChoose(trip) }.padding(vertical = 12.dp))
+            }
+            if (page.later != null) {
+                item {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    MoreTrips(Icons.Default.KeyboardArrowDown, R.string.trips_later, !loadingMore) { onMore(true) }
+                }
+            }
         }
-        items(page.trips) { trip ->
-            TripRow(trip, Modifier.clickable { onChoose(trip) }.padding(vertical = 12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (page.later != null) {
-            item { TextButton(onClick = { onMore(true) }, enabled = !loadingMore) { Text(stringResource(R.string.trips_later)) } }
-        }
+        if (loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
     }
     Attribution()
+}
+
+/** Earlier or Later, in line with the trips' text. */
+@Composable
+private fun MoreTrips(icon: ImageVector, label: Int, enabled: Boolean, onClick: () -> Unit) {
+    val ink = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 12.dp),
+    ) {
+        Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = ink)
+    }
 }
 
 /** "Public transport by Transitous", linked to its list of sources. */
@@ -254,9 +276,9 @@ fun Attribution() {
     )
 }
 
-/** One trip: its times and length, its legs as chips, and where the first ride leaves from. */
+/** One trip: its times and length, its legs as chips, and with [detail] where the first ride leaves from. */
 @Composable
-fun TripRow(trip: Trip, modifier: Modifier = Modifier) {
+fun TripRow(trip: Trip, modifier: Modifier = Modifier, detail: Boolean = true) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -268,13 +290,14 @@ fun TripRow(trip: Trip, modifier: Modifier = Modifier) {
             Text(Units.duration(trip.seconds.toDouble()), style = MaterialTheme.typography.titleMedium)
         }
         LegChips(trip)
+        if (!detail) return@Column
         val first = trip.rides.firstOrNull()
-        val detail = when {
+        val from = when {
             first == null -> stringResource(R.string.trip_walk_only) + " · " + Units.distance(trip.walkMetres)
             else -> stringResource(R.string.trip_from, clock(first.start), first.from.name) +
                 (first.from.platform?.let { " · " + stringResource(R.string.trip_platform, it) } ?: "")
         }
-        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(from, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
