@@ -147,7 +147,7 @@ OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 |------|---------|
 | Walking and cycling routes | BRouter (brouter.de), Valhalla and OSRM (FOSSGIS, for openstreetmap.org), tried in the order set in Settings |
 | Public transport | Transitous (transitous.org), community-run, with timetables from the operators |
-| Search, suggestions, naming a tapped point | Photon by komoot; when it fails, Nominatim (openstreetmap.org) for a search you ask for, and Android's geocoder for suggestions or when Nominatim fails too |
+| Search, suggestions, naming a tapped point | Photon by komoot, with Android's geocoder answering suggestions until Photon does; when Photon fails, Nominatim (openstreetmap.org) for a search you ask for, and the geocoder alone for suggestions or when Nominatim fails too |
 | The map on the phone | OpenFreeMap |
 | Streets for the watch | OpenFreeMap, the same tiles as the map |
 
@@ -159,12 +159,13 @@ describe them and their failures.
 Privacy: the start, the destination and the walker's position at a reroute go
 to the routing servers, or for public transport to Transitous, rounded to
 about 10 m; what you type in the search bar goes to Photon with
-your position rounded to about 1 km (to Nominatim and Android's geocoder
-instead when Photon fails), and a point you tap on the map goes to
-Photon to be named; the map tiles you look at come from
+your position rounded to about 1 km, and at the same time to Android's
+geocoder (Google's on most phones, through Play services) with a box of
+about 30 km around you, because it answers in well under a second (to
+Nominatim instead of Photon when Photon fails); a point you tap on the map
+goes to Photon to be named; the map tiles you look at come from
 OpenFreeMap, and so do the tiles around the route for the watch's streets.
-Nothing else leaves
-the phone, and neither app logs positions.
+Nothing else leaves the phone, and neither app logs positions.
 
 ## Building
 

@@ -87,8 +87,9 @@ class Navigator(private val context: Context) {
     private val userAgent = "Wristnav/${BuildConfig.VERSION_NAME} (Android; +https://github.com/jsnjack/wristnav)"
     private val http = UrlConnectionHttp(userAgent, readTimeoutMs = 30_000)
 
-    // Search answers within a second when it works, so a few seconds of
-    // silence mean it is down and the next service should answer instead.
+    // Photon took 3 to 5 s a request in December 2026; longer silence means
+    // it is down and the next service should answer instead. Suggestions do
+    // not wait for it: the phone's geocoder answers them meanwhile.
     private val searchHttp = UrlConnectionHttp(userAgent, connectTimeoutMs = SEARCH_TIMEOUT_MS, readTimeoutMs = SEARCH_TIMEOUT_MS)
     private val location = PhoneLocation(context)
     private val photon = PhotonSearch(searchHttp)
@@ -193,21 +194,57 @@ class Navigator(private val context: Context) {
             delay(TYPING_PAUSE_MS)
             mutableSearch.update { it.copy(suggesting = true) }
             val askedMs = SystemClock.elapsedRealtime()
+            val near = near()
+            // The phone's geocoder usually answers within a second, Photon in two
+            // or three: the geocoder's places show until Photon's replace them,
+            // and stay when Photon finds nothing, as for a misspelt name. While
+            // Photon rests, PlaceFinder asks the geocoder itself.
+            var quick = emptyList<Place>()
+            var photonAnswered = false
+            val resting = places.photonResting
+            val race = if (resting) {
+                null
+            } else {
+                launch {
+                    val found = try {
+                        geocoder.search(query, near)
+                    } catch (e: IOException) {
+                        return@launch
+                    }
+                    if (photonAnswered || found.isEmpty()) return@launch
+                    quick = found
+                    logSearch("from the phone's geocoder", found.size, askedMs)
+                    mutableSearch.update { it.copy(suggestions = found, problem = null) }
+                }
+            }
             try {
-                val found = places.suggest(query, near())
-                Log.i(WatchLink.TAG, "search: %d suggestions in %.1f s".format(Locale.ROOT, found.size, (SystemClock.elapsedRealtime() - askedMs) / 1000.0))
+                val found = places.suggest(query, near)
+                photonAnswered = true
+                race?.cancel()
+                logSearch(if (resting) "from the phone's geocoder while Photon rests" else "from Photon", found.size, askedMs)
+                val shown = found.ifEmpty { quick }
                 // With Photon down the phone's geocoder answered, and it knows
                 // addresses rather than names: Search asks Nominatim instead.
                 val problem = when {
-                    found.isNotEmpty() -> null
+                    shown.isNotEmpty() -> null
                     places.photonResting -> SearchProblem.SUGGESTIONS_DOWN
                     else -> SearchProblem.NOT_FOUND
                 }
-                mutableSearch.update { it.copy(suggesting = false, suggestions = found, problem = problem) }
+                mutableSearch.update { it.copy(suggesting = false, suggestions = shown, problem = problem) }
             } catch (e: IOException) {
-                mutableSearch.update { it.copy(suggesting = false, problem = SearchProblem.SEARCH_FAILED) }
+                photonAnswered = true
+                race?.cancel()
+                mutableSearch.update {
+                    it.copy(suggesting = false, suggestions = quick, problem = if (quick.isEmpty()) SearchProblem.SEARCH_FAILED else null)
+                }
             }
         }
+    }
+
+    /** Logs how many suggestions came from whom and how fast; never the text typed. */
+    private fun logSearch(from: String, count: Int, askedMs: Long) {
+        val seconds = (SystemClock.elapsedRealtime() - askedMs) / 1000.0
+        Log.i(WatchLink.TAG, "search: %d suggestions %s in %.1f s".format(Locale.ROOT, count, from, seconds))
     }
 
     /**
@@ -514,7 +551,7 @@ class Navigator(private val context: Context) {
         const val MIN_QUERY = 2
         const val TYPING_PAUSE_MS = 250L
         const val NAME_TIMEOUT_MS = 3_000L
-        const val SEARCH_TIMEOUT_MS = 5_000
+        const val SEARCH_TIMEOUT_MS = 8_000
 
         /** A route or trips in these phases are planned again when the mode or options change. */
         val REPLAN_PHASES = setOf(Phase.IDLE, Phase.PLANNING, Phase.TRIPS, Phase.PREVIEW)

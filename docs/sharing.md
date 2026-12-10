@@ -95,13 +95,21 @@ wider only when nothing near matches (`PhotonSearch.searchNearFirst`):
 2. then ±1.8° (about 200 km, the region or a small country);
 3. then the whole world, still biased to the walker.
 
-Photon can take seconds to answer (about 2.5 s a request in December 2026),
+Photon can take seconds to answer (3 to 5 s a request in December 2026),
 so the first two boxes are asked at the same time, and the region's answer
 counts only when the town has no match: a place in another town then takes
-one wait instead of two. While a new answer is on its way, the suggestions
-for the text before that still match what is typed stay on the screen
-(`Navigator.suggest`), and the log says how long each answer took
-(`search: 7 suggestions in 2.2 s`), never the text.
+one wait instead of two.
+
+Suggestions do not wait for Photon (`Navigator.suggest`). The same text goes
+at once to Android's geocoder (`PlaceSearch`, below), which answered in 0.1
+to 0.2 s on a Galaxy A56: its places show first, Photon's replace them when
+they come, and the geocoder's stay when Photon finds nothing. While a new
+answer is on its way, the suggestions for the text before that still match
+stay on the screen. The
+log says how long each answer took and from whom (`search: 1 suggestions
+from the phone's geocoder in 0.2 s`), never the text. Neither service
+corrects a misspelling: "saloterdijk" finds nothing anywhere, "sloterdijk"
+finds the station.
 
 Inside a box Photon also returns loose matches (De Ruijterkade for "rue de
 rivoli" in Amsterdam), so a nearby place counts only when every typed word
@@ -126,8 +134,9 @@ address alone), then the first line alone.
 
 ### When Photon fails
 
-Photon answers within a second when it works, so a search request gives up
-after 5 s without an answer (`Navigator.SEARCH_TIMEOUT_MS`). Any failure (a
+Photon answered in 3 to 5 s in December 2026, so a search request gives up
+after 8 s without an answer (`Navigator.SEARCH_TIMEOUT_MS`); suggestions
+come from the geocoder meanwhile, so the wait costs nothing on screen. Any failure (a
 timeout, no connection, an HTTP error) makes the app leave Photon alone for
 2 minutes (`PlaceFinder.REST_MS`), so the searches after it do not wait for
 it again. In December 2026 Photon accepted connections but answered nothing
