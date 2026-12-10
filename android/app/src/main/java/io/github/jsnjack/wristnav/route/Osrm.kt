@@ -105,7 +105,7 @@ object Osrm {
             if (points.size < 2) throw RouteException(RouteException.Reason.NO_ROUTE, "OSRM route has no line")
             return WalkRoute(
                 points = points,
-                turns = WalkRoute.withArrival(points, turns),
+                turns = WalkRoute.withArrival(points, Turns.tidy(points, turns)),
                 distanceMetres = route["distance"]!!.jsonPrimitive.doubleOrNull ?: 0.0,
                 durationSeconds = route["duration"]!!.jsonPrimitive.doubleOrNull ?: 0.0,
                 provider = Provider.OSRM,

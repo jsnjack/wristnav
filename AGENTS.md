@@ -49,7 +49,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
 android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
-    route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order)
+    route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order), Turns (which turns buzz)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)

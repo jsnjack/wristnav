@@ -1087,13 +1087,28 @@ class NavController {
         beginStreets(meta[0] as Number, chunks, false);
     }
 
+    //! Logs a turn alert with the turn's number, code and the metres to it
+    //! and from the route, so a buzz on a straight road can be traced to its
+    //! turn afterwards. No position.
+    private function logAlert(what as String) as Void {
+        var route = guidance.route;
+        var i = guidance.nextTurn;
+        if (route == null || i >= route.turns.size()) {
+            return;
+        }
+        Log.line("alert: " + what + ", turn " + i + " code " + route.turns[i].code + ", "
+            + guidance.distanceToNextTurn().toNumber() + " m ahead, " + guidance.offset.toNumber() + " m off the route");
+    }
+
     //! Acts on a guidance event. Every alert lights the screen too, so at
     //! night the watch shows the junction as it buzzes.
     private function handle(event as Number, time as Number) as Void {
         if (event == GuidanceEvent.TURN_SOON) {
+            logAlert("turn soon");
             Buzz.turnSoon();
             Buzz.light();
         } else if (event == GuidanceEvent.TURN_NOW || event == GuidanceEvent.MISSED_TURN) {
+            logAlert(event == GuidanceEvent.TURN_NOW ? "turn now" : "missed turn");
             Buzz.turnNow();
             Buzz.light();
         } else if (event == GuidanceEvent.OFF_ROUTE) {

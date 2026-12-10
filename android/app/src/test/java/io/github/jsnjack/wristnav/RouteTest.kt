@@ -50,8 +50,7 @@ class RouteTest {
                 Turn(5, TurnCode.RIGHT, ""),
                 Turn(7, TurnCode.LEFT, ""),
                 Turn(26, TurnCode.RIGHT, ""),
-                // "Keep right" at a fork.
-                Turn(43, TurnCode.SLIGHT_RIGHT, ""),
+                // No "keep right" at point 43: the route runs straight on there (Turns.tidy).
                 Turn(62, TurnCode.SLIGHT_RIGHT, ""),
                 Turn(72, TurnCode.LEFT, ""),
                 Turn(74, TurnCode.ARRIVE, ""),
@@ -130,8 +129,7 @@ class RouteTest {
         assertEquals(
             listOf(
                 TurnCode.SHARP_LEFT to "Dam",
-                TurnCode.LEFT to "",
-                TurnCode.RIGHT to "",
+                // A left and a right 9 m apart, where the route runs straight on, are no turn (Turns.tidy).
                 // "Keep left" at a fork.
                 TurnCode.SLIGHT_LEFT to "",
                 TurnCode.LEFT to "",
@@ -181,7 +179,7 @@ class RouteTest {
         assertEquals(
             listOf(
                 TurnCode.RIGHT to "",
-                TurnCode.SLIGHT_RIGHT to "",
+                // No "slight right" where the route bends 2° (Turns.tidy).
                 TurnCode.SLIGHT_LEFT to "",
                 TurnCode.LEFT to "",
                 TurnCode.RIGHT to "IJ-passage",

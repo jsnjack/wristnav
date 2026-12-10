@@ -40,11 +40,12 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
 - [ ] The watch link starts again on its own after Garmin Connect restarts.
 - [ ] Street names on BRouter routes are right outside central Amsterdam,
   especially at complex junctions.
+- [ ] No buzz where the road runs straight (`Turns.tidy` drops turns that
+  bend less than 15°). Any that still come show in the watch log as
+  `alert:` lines with the turn's code; check too that no fork was missed.
 
 ## Next
 
-- [ ] Fewer buzzes: no alert where the road runs straight and there is no
-  junction to take.
 - [ ] A data page about the destination: arrival time, distance left, and
   what else helps.
 - [ ] Walk and public transport: can Wristnav guide a trip such as "walk

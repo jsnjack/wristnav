@@ -119,7 +119,7 @@ object Valhalla {
             val summary = trip["summary"]!!.jsonObject
             return WalkRoute(
                 points = points,
-                turns = WalkRoute.withArrival(points, turns),
+                turns = WalkRoute.withArrival(points, Turns.tidy(points, turns)),
                 distanceMetres = (summary["length"]!!.jsonPrimitive.doubleOrNull ?: 0.0) * 1000.0,
                 durationSeconds = summary["time"]!!.jsonPrimitive.doubleOrNull ?: 0.0,
                 provider = Provider.VALHALLA,

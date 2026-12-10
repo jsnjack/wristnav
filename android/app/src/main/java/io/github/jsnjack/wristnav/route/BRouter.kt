@@ -135,7 +135,7 @@ object BRouter {
         }
         return WalkRoute(
             points = points,
-            turns = WalkRoute.withArrival(points, turns),
+            turns = WalkRoute.withArrival(points, Turns.tidy(points, turns)),
             distanceMetres = number(properties["track-length"]) ?: along.last(),
             durationSeconds = number(properties["total-time"]) ?: (along.last() / WALKING_SPEED),
             provider = Provider.BROUTER,

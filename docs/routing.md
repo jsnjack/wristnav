@@ -61,6 +61,33 @@ reaches about 32 km from the start (int16 metres, [protocol.md](protocol.md)),
 so a ride that leaves that range fails as TOO_FAR once the server has
 answered (see "Errors"). At 15 km/h that is two hours of riding.
 
+## Turns the watch announces
+
+Each turn buzzes the watch twice, so the phone keeps only the turns where the
+walker has something to do (`route/Turns.kt`, applied to every router's
+answer before the arrival is added):
+
+- Turns closer than 10 m (`Turns.MERGE_METRES`) are one turn at the first,
+  named after the street the second leads into. OSRM and Valhalla give a
+  crossing offset by a few metres as "left, then right 5 m later"; BRouter's
+  own merge (below) catches most of its pairs first.
+- A turn where the route bends less than 15° (`Turns.STRAIGHT_DEGREES`),
+  measured 20 m before and after it (across both turns of a merged pair), is
+  dropped: the walker goes on straight. All three routers name such
+  "slight" or "keep" turns, at forks and where nothing branches off at all.
+  The limit stays below the 25° at which `TurnCode.fromAngle` starts a turn,
+  because a fork that bends a little is still worth a buzz. At a fork where
+  the route runs straight on, the line on the map shows the way, and the
+  missed-turn alert follows a wrong choice.
+- A roundabout, a U-turn and the arrival always stay, and so does a turn
+  within 5 m of either end of the route, where the bend cannot be measured.
+
+On 18 real routes in Amsterdam on 2026-12-10 (six walks and rides, each from
+all three routers), this left 240 of 289 turns: OSRM's walk from Dam to the
+Rijksmuseum went from 12 turns to 6. In the Dam → Centraal fixtures it drops
+the "keep right" by the station where the route runs straight on (−3° with
+BRouter, −2° with OSRM, and a left and a right 9 m apart with Valhalla).
+
 ## BRouter
 
 The request is

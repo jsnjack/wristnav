@@ -71,6 +71,6 @@ class StreetNamesTest {
         val route = BRouter.parse(javaClass.getResource("/routes/brouter-dam-centraal.json")!!.readText())
         val grid = Grid(route.points.first())
         val named = StreetNames.name(route.points.map(grid::toPoint), route.turns, StreetNames.onGrid(data.names, grid))
-        assertEquals(listOf("Damrak", "Damrak", "", "", "", "", ""), named.map { it.name })
+        assertEquals(listOf("Damrak", "Damrak", "", "", "", ""), named.map { it.name })
     }
 }

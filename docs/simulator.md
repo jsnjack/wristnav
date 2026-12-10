@@ -94,7 +94,9 @@ to that path). It notes how the app started and stopped (the start state's
 keys, such as `launchedFromGlance`), GPS on and off, changes of fix
 accuracy (but not between usable and good, which alternate every few
 seconds), 30 s without a GPS event, the phone link, routes, street sets
-with free memory, off route, arrival, reroute requests, and every minute
+with free memory, each turn alert (`alert:` with the turn's number, code
+and distance, to trace a buzz on a straight road), off route, arrival,
+reroute requests, and every minute
 two `alive` lines: that minute's GPS events, the battery level, and the
 fixes and frames drawn
 ([navigation.md](navigation.md#measuring-a-walk)). The last `alive` line
