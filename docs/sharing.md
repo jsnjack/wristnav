@@ -103,9 +103,10 @@ one wait instead of two.
 Suggestions do not wait for Photon (`Navigator.suggest`). The same text goes
 at once to Android's geocoder (`PlaceSearch`, below), which answered in 0.1
 to 0.2 s on a Galaxy A56: its places show first, Photon's replace them when
-they come, and the geocoder's stay when Photon finds nothing. While a new
-answer is on its way, the suggestions for the text before that still match
-stay on the screen. The
+they come, and the geocoder's stay when Photon finds nothing. Before either,
+the walker's own favourites and recent destinations that match show at once
+(`SavedPlaces.matching`, below), and while a new answer is on its way the
+suggestions for the text before that still match stay on the screen. The
 log says how long each answer took and from whom (`search: 1 suggestions
 from the phone's geocoder in 0.2 s`), never the text. Neither service
 corrects a misspelling: "saloterdijk" finds nothing anywhere, "sloterdijk"
@@ -131,6 +132,26 @@ steps. Google's place
 name may be spelled differently in OpenStreetMap, so `PlaceFinder.searchShared`
 tries the whole text, then the text without its first line (usually the
 address alone), then the first line alone.
+
+### Favourites and recent destinations
+
+The walker can save places for quick navigation (`search/SavedPlaces.kt`,
+kept by `SavedPlaceStore` as JSON in app-private preferences): one Home, one
+Work and any number of places with a name of their own. The star on a
+place's card saves it, choosing Home, Work or a name (the place's own to
+begin with); on a saved place the star is filled and the same dialog offers
+Remove. "Add home" and "Add work" on the start card open the search with
+"Search for your home", and the place chosen there is saved and planned. A
+place saved again within 30 m takes its new kind and name instead of being
+saved twice, and a new Home or Work replaces the old one.
+
+Every planned destination, except a tapped point named only by its
+coordinates, goes first among the last 10 recent destinations. Tapping the
+empty search bar lists the favourites, then the recents; typing lists those
+whose label, name or address matches every typed word (the same rule as
+`PhotonSearch.matches`), above the servers' answers, and leaves out a server's
+place within 30 m of one already listed. Neither ever leaves the phone or
+reaches a log.
 
 ### When Photon fails
 

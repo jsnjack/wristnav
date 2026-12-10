@@ -34,6 +34,9 @@ import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Valhalla
+import io.github.jsnjack.wristnav.search.Favourite
+import io.github.jsnjack.wristnav.search.FavouriteKind
+import io.github.jsnjack.wristnav.search.SavedPlaces
 import io.github.jsnjack.wristnav.ui.HereColor
 import io.github.jsnjack.wristnav.ui.MainActions
 import io.github.jsnjack.wristnav.ui.MainScreen
@@ -74,6 +77,18 @@ class ScreenshotTest {
 
     @Test
     fun start() = capture("1-start") { Main(MainUi(watch = connected, here = dam)) }
+
+    @Test
+    fun startFavourites() = capture("1-start-favourites") { Main(MainUi(watch = connected, here = dam, saved = saved)) }
+
+    @Test
+    fun savedPlaces() {
+        // The search bar tapped with nothing typed: favourites, then recent destinations.
+        compose.setContent { Screen { Main(MainUi(watch = connected, here = dam, saved = saved)) } }
+        compose.onNodeWithText("Search a place or address").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("2-saved-places"))
+    }
 
     @Test
     fun suggestions() {
@@ -205,6 +220,11 @@ class ScreenshotTest {
         val centraal = Place("Amsterdam Centraal", LatLon(52.3791, 4.9003), "Stationsplein, Amsterdam")
         val connected = WatchLink.State(WatchLink.Status.CONNECTED, "Forerunner 255")
         val disconnected = WatchLink.State(WatchLink.Status.DISCONNECTED, "Forerunner 255")
+        val saved = SavedPlaces()
+            .save(Favourite(FavouriteKind.HOME, Place("Kees Broekmanstraat 12", LatLon(52.3712, 4.9590), "Amsterdam")))
+            .save(Favourite(FavouriteKind.OTHER, Place("Sportfondsenbad Oost", LatLon(52.3580, 4.9300)), "Pool"))
+            .visited(Place("Station Sloterdijk", LatLon(52.3889, 4.8380), "Amsterdam"))
+            .visited(Place("Vondelpark", LatLon(52.3580, 4.8686), "Amsterdam"))
         val suggestions = listOf(
             Place("Albert Heijn", LatLon(52.3727, 4.8997), "Nieuwmarkt 18, Amsterdam"),
             Place("Albert Heijn", LatLon(52.3688, 4.9037), "Jodenbreestraat 21, Amsterdam"),

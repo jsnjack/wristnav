@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.ui.MainActions
 import io.github.jsnjack.wristnav.transit.TransitOptions
@@ -87,6 +88,10 @@ class MainActivity : ComponentActivity() {
 
         override fun importTrack() = openTrack.launch(arrayOf("*/*"))
 
+        override fun saveFavourite(favourite: Favourite) = navigator.saveFavourite(favourite)
+
+        override fun removeFavourite(favourite: Favourite) = navigator.removeFavourite(favourite)
+
         override fun settings() {
             showSettings.value = true
         }
@@ -117,10 +122,12 @@ class MainActivity : ComponentActivity() {
                     val values by navigator.settings.values.collectAsStateWithLifecycle()
                     val heldShare by navigator.heldShare.collectAsStateWithLifecycle()
                     val transitWhen by navigator.transitWhen.collectAsStateWithLifecycle()
+                    val saved by navigator.saved.collectAsStateWithLifecycle()
                     val ui = MainUi(
                         nav, search, watch, here, values.travelMode,
                         shareDuringWalk = heldShare != null,
                         transit = navigator.transitOptions(values, transitWhen),
+                        saved = saved,
                     )
                     MainScreen(ui, actions) { model, padding, onPick ->
                         RouteMap(model, padding, onPick, Modifier.fillMaxSize())

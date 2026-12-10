@@ -21,7 +21,9 @@ import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.ValhallaRouter
 import io.github.jsnjack.wristnav.search.NominatimSearch
 import io.github.jsnjack.wristnav.search.PhotonSearch
+import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.PlaceFinder
+import io.github.jsnjack.wristnav.search.SavedPlaces
 import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
@@ -81,6 +83,7 @@ data class SearchState(
  */
 class Navigator(private val context: Context) {
     val settings = Settings(context)
+    private val savedStore = SavedPlaceStore(context)
     val watch = WatchLink(context)
     private val scope = MainScope()
     // The public services ask for a User-Agent that says who calls them.
@@ -130,6 +133,9 @@ class Navigator(private val context: Context) {
 
     val state: StateFlow<NavState> = session.state
     val search: StateFlow<SearchState> = mutableSearch
+
+    /** The walker's favourites and recent destinations, which answer a search at once. */
+    val saved: StateFlow<SavedPlaces> = savedStore.saved
 
     /** The phone's last known position: the map's centre and the distances to places. */
     val here: StateFlow<LatLon?> = mutableHere
@@ -246,6 +252,11 @@ class Navigator(private val context: Context) {
         val seconds = (SystemClock.elapsedRealtime() - askedMs) / 1000.0
         Log.i(WatchLink.TAG, "search: %d suggestions %s in %.1f s".format(Locale.ROOT, count, from, seconds))
     }
+
+    /** Saves a favourite; a new Home or Work replaces the old one. */
+    fun saveFavourite(favourite: Favourite) = savedStore.update { it.save(favourite) }
+
+    fun removeFavourite(favourite: Favourite) = savedStore.update { it.remove(favourite) }
 
     /**
      * Finds the destination in typed or shared text: a maps link, coordinates
@@ -447,6 +458,8 @@ class Navigator(private val context: Context) {
         }
         mutableHere.value = start
         mutableSearch.value = SearchState()
+        // A tapped point Photon could not name has only its coordinates: not worth a place among the recents.
+        if (place.name != describe(place.position)) savedStore.update { it.visited(place) }
         val mode = settings.values.value.travelMode
         if (mode == TravelMode.TRANSIT) {
             session.planTrips(start, place, transitOptions(), origin)

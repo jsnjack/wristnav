@@ -328,7 +328,7 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you going?", the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), a problem if the last plan failed, and the watch when it needs attention |
+| IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), a problem if the last plan failed, and the watch when it needs attention |
 | PLANNING | the place, the switch and "Finding a route…" (or "Finding trips…") with a spinner |
 | TRIPS | the place; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves; **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
 | PREVIEW of a trip | **All trips**, the trip's times and legs, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), a failed street download, the watch when it needs attention, **Send to watch** |
@@ -342,6 +342,10 @@ Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
 then cancels a preview. The ⋮ menu in the search bar holds **Import GPX
 track** and **Settings**.
+
+The place's card in TRIPS and both PREVIEWs has a star before its close
+button, to save the place as a favourite ([sharing.md](sharing.md),
+"Favourites and recent destinations"); a GPX track has none.
 
 The panel says only what the walker can act on. A connected watch takes no
 room: a watch out of reach is one grey line, and Garmin Connect missing or

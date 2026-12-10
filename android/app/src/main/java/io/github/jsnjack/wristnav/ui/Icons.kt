@@ -39,6 +39,26 @@ object AppIcons {
             "0.9,-2 2,-2s2,0.9 2,2v8.18c-1.16,0.41 -2,1.51 -2,2.82c0,1.66 1.34,3 3,3s3,-1.34 3,-3C21,16.7 20.16,15.6 19,15.18z",
     )
 
+    // Favourites and recent places, from Material Design's icons (Apache 2.0).
+    val Work: ImageVector = icon(
+        "Work",
+        "M20,6h-4V4c0,-1.11 -0.89,-2 -2,-2h-4c-1.11,0 -2,0.89 -2,2v2H4c-1.11,0 -1.99,0.89 -1.99,2L2,19c0,1.11 " +
+            "0.89,2 2,2h16c1.11,0 2,-0.89 2,-2V8c0,-1.11 -0.89,-2 -2,-2zM14,6h-4V4h4v2z",
+    )
+
+    val StarOutline: ImageVector = icon(
+        "StarOutline",
+        "M22,9.24l-7.19,-0.62L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21 12,17.27 18.18,21l-1.63,-7.03L22,9.24z" +
+            "M12,15.4l-3.76,2.27 1,-4.28 -3.32,-2.88 4.38,-0.38L12,6.1l1.71,4.04 4.38,0.38 -3.32,2.88 1,4.28L12,15.4z",
+    )
+
+    val History: ImageVector = icon(
+        "History",
+        "M13,3c-4.97,0 -9,4.03 -9,9H1l3.89,3.89 0.07,0.14L9,12H6c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7" +
+            "c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9z" +
+            "M12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08V8H12z",
+    )
+
     // Public transport, from Material Design's icons (Apache 2.0): its own
     // bus, a train for metro, tram and rail, and a boat for ferries.
     val Bus: ImageVector = icon(

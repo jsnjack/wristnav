@@ -102,6 +102,10 @@ import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.Units
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.search.Favourite
+import io.github.jsnjack.wristnav.search.FavouriteKind
+import io.github.jsnjack.wristnav.search.SavedHit
+import io.github.jsnjack.wristnav.search.SavedPlaces
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.Trip
 
@@ -117,6 +121,8 @@ data class MainUi(
     val shareDuringWalk: Boolean = false,
     /** What public transport is planned with. */
     val transit: TransitOptions = TransitOptions(),
+    /** Favourites and recent destinations, kept on the phone. */
+    val saved: SavedPlaces = SavedPlaces(),
 )
 
 /** What the main screen's controls do; the defaults do nothing, for previews and tests. */
@@ -161,6 +167,11 @@ interface MainActions {
 
     /** Import GPX: pick a file with a track. */
     fun importTrack() {}
+
+    /** Saves a favourite; a new Home or Work replaces the old one. */
+    fun saveFavourite(favourite: Favourite) {}
+
+    fun removeFavourite(favourite: Favourite) {}
 }
 
 /**
@@ -175,6 +186,9 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
+    // Add home or Add work: the place chosen next in the search is saved as it.
+    var savingAs by remember { mutableStateOf<FavouriteKind?>(null) }
+    val searchFocus = remember { FocusRequester() }
     var topHeight by remember { mutableIntStateOf(0) }
     var sheetHeight by remember { mutableIntStateOf(0) }
     val phase = ui.nav.phase
@@ -219,6 +233,14 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
             if (!onTheWay) {
                 SearchField(
                     query = query,
+                    hint = stringResource(
+                        when (savingAs) {
+                            FavouriteKind.HOME -> R.string.fav_search_home
+                            FavouriteKind.WORK -> R.string.fav_search_work
+                            else -> R.string.search_hint
+                        },
+                    ),
+                    focusRequester = searchFocus,
                     showBack = planned || searching,
                     onQuery = {
                         query = it
@@ -240,15 +262,32 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                         query = ""
                         actions.query("")
                     },
-                    onFocus = { searching = it },
+                    onFocus = {
+                        searching = it
+                        if (!it) savingAs = null
+                    },
                     onImport = actions::importTrack,
                     onSettings = actions::settings,
                 )
             }
-            AnimatedVisibility(searching && (query.trim().length >= 2 || ui.search.suggestions.isNotEmpty()), enter = fadeIn(), exit = fadeOut()) {
-                Suggestions(ui.search, ui.here) { place ->
+            // What the walker saved answers at once, before any server.
+            val home = stringResource(R.string.fav_home)
+            val work = stringResource(R.string.fav_work)
+            val savedHits = ui.saved.matching(query) {
+                when (it.kind) {
+                    FavouriteKind.HOME -> home
+                    FavouriteKind.WORK -> work
+                    FavouriteKind.OTHER -> it.name
+                }
+            }
+            val visible = searching && (query.trim().length >= 2 || ui.search.suggestions.isNotEmpty() || savedHits.isNotEmpty())
+            AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
+                Suggestions(ui.search, savedHits, query.isBlank(), ui.here) { place ->
+                    val kind = savingAs
+                    savingAs = null
                     query = place.name
                     focus.clearFocus()
+                    if (kind != null) actions.saveFavourite(Favourite(kind, place))
                     actions.choose(place)
                 }
             }
@@ -257,7 +296,12 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
         if (!searching) {
             Sheet(Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = it.height }) {
                 when (phase) {
-                    Phase.IDLE -> Start(ui, actions::mode)
+                    Phase.IDLE -> Start(ui, actions) { kind ->
+                        savingAs = kind
+                        query = ""
+                        actions.query("")
+                        searchFocus.requestFocus()
+                    }
                     Phase.PLANNING -> Planning(ui, actions::mode)
                     Phase.TRIPS -> Trips(ui, actions) {
                         query = ""
@@ -269,7 +313,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                             actions.cancel()
                         }
                     } else {
-                        Preview(ui, actions::mode, actions::send) {
+                        Preview(ui, actions) {
                             query = ""
                             actions.cancel()
                         }
@@ -307,6 +351,8 @@ private fun ShareDuringWalk(destination: String, onReplace: () -> Unit, onKeep: 
 @Composable
 private fun SearchField(
     query: String,
+    hint: String,
+    focusRequester: FocusRequester,
     showBack: Boolean,
     onQuery: (String) -> Unit,
     onSearch: () -> Unit,
@@ -316,7 +362,6 @@ private fun SearchField(
     onImport: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val focusRequester = remember { FocusRequester() }
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -344,7 +389,7 @@ private fun SearchField(
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
-                            Text(stringResource(R.string.search_hint), style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(hint, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         inner()
                     }
@@ -388,8 +433,14 @@ private fun MoreMenu(onImport: () -> Unit, onSettings: () -> Unit) {
     }
 }
 
+/**
+ * The places for what is typed: the walker's favourites and recent
+ * destinations first, at once, then the servers' answers that are not among
+ * them. With nothing typed, the saved places alone.
+ */
 @Composable
-private fun Suggestions(search: SearchState, here: LatLon?, onChoose: (Place) -> Unit) {
+private fun Suggestions(search: SearchState, saved: List<SavedHit>, empty: Boolean, here: LatLon?, onChoose: (Place) -> Unit) {
+    val found = if (empty) emptyList() else search.suggestions.filterNot { place -> saved.any { SavedPlaces.samePlace(it.place, place) } }
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -397,26 +448,27 @@ private fun Suggestions(search: SearchState, here: LatLon?, onChoose: (Place) ->
         modifier = Modifier.padding(top = 8.dp).fillMaxWidth().imePadding(),
     ) {
         Column {
-            if (search.suggesting || search.busy) {
+            if (!empty && (search.suggesting || search.busy)) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             } else {
                 Spacer(Modifier.height(2.dp))
             }
             LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                items(search.suggestions) { place ->
-                    SuggestionRow(place, here, onChoose)
+                items(saved) { hit ->
+                    val favourite = hit.favourite
+                    val title = favourite?.let { favouriteLabel(it) } ?: hit.place.name
+                    // Home and Work show the place under their own word.
+                    val detail = listOfNotNull(hit.place.name.takeIf { it != title }, hit.place.address).joinToString(", ").ifEmpty { null }
+                    SuggestionRow(favourite?.let { favouriteIcon(it.kind) } ?: AppIcons.History, title, detail, hit.place, here, onChoose)
+                }
+                items(found) { place ->
+                    SuggestionRow(Icons.Default.Place, place.name, place.address, place, here, onChoose)
                 }
             }
-            val problem = search.problem?.takeIf { search.suggestions.isEmpty() }
-            when {
-                problem != null -> Text(
-                    searchProblemText(problem),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp),
-                )
-                search.suggestions.isEmpty() -> Text(
-                    stringResource(R.string.searching),
+            if (!empty && saved.isEmpty() && found.isEmpty()) {
+                val problem = search.problem
+                Text(
+                    if (problem != null) searchProblemText(problem) else stringResource(R.string.searching),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp),
@@ -427,7 +479,7 @@ private fun Suggestions(search: SearchState, here: LatLon?, onChoose: (Place) ->
 }
 
 @Composable
-private fun SuggestionRow(place: Place, here: LatLon?, onChoose: (Place) -> Unit) {
+private fun SuggestionRow(icon: ImageVector, title: String, detail: String?, place: Place, here: LatLon?, onChoose: (Place) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().clickable { onChoose(place) }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -436,11 +488,11 @@ private fun SuggestionRow(place: Place, here: LatLon?, onChoose: (Place) -> Unit
             contentAlignment = Alignment.Center,
             modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
         ) {
-            Icon(Icons.Default.Place, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(place.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            place.address?.let {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            detail?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -479,14 +531,18 @@ private fun Sheet(modifier: Modifier, content: @Composable () -> Unit) {
     }
 }
 
-/** Nothing chosen yet: how to start, the watch, and what went wrong last. */
+/**
+ * Nothing chosen yet: the favourites, how to travel and how to start, the
+ * watch, and what went wrong last. [onSet] searches for Home or Work to save.
+ */
 @Composable
-private fun Start(ui: MainUi, onMode: (TravelMode) -> Unit) {
+private fun Start(ui: MainUi, actions: MainActions, onSet: (FavouriteKind) -> Unit) {
     when {
         ui.search.busy -> Busy(stringResource(R.string.finding_place))
         else -> {
             Text(stringResource(R.string.start_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            ModeSwitch(ui.mode, onMode)
+            FavouriteChips(ui.saved, actions::choose, onSet, actions::removeFavourite)
+            ModeSwitch(ui.mode, actions::mode)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Share, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
@@ -515,7 +571,7 @@ private fun Planning(ui: MainUi, onMode: (TravelMode) -> Unit) {
 @Composable
 private fun Trips(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
     val page = ui.nav.trips ?: return
-    PlaceTitle(ui.nav.place, onClose = onCancel)
+    PlaceTitle(ui.nav.place, onClose = onCancel) { FavouriteStar(it, ui.saved, actions::saveFavourite, actions::removeFavourite) }
     ModeSwitch(ui.nav.mode, actions::mode)
     TransitBar(ui.transit, actions::transitOptions)
     TripList(page, ui.nav.loadingMore, actions::chooseTrip, actions::moreTrips)
@@ -525,7 +581,7 @@ private fun Trips(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
 @Composable
 private fun TripPreview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
     val trip = ui.nav.trip ?: return
-    PlaceTitle(ui.nav.place, onClose = onCancel)
+    PlaceTitle(ui.nav.place, onClose = onCancel) { FavouriteStar(it, ui.saved, actions::saveFavourite, actions::removeFavourite) }
     TextButton(onClick = actions::backToTrips, contentPadding = PaddingValues(0.dp)) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
@@ -541,10 +597,13 @@ private fun TripPreview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) 
 }
 
 @Composable
-private fun Preview(ui: MainUi, onMode: (TravelMode) -> Unit, onSend: () -> Unit, onCancel: () -> Unit) {
+private fun Preview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
     val route = ui.nav.route ?: return
-    PlaceTitle(ui.nav.place, onClose = onCancel)
-    ModeSwitch(ui.nav.mode, onMode)
+    // A GPX track's end is no place to save.
+    PlaceTitle(ui.nav.place, onClose = onCancel) { place ->
+        if (!ui.nav.isTrack) FavouriteStar(place, ui.saved, actions::saveFavourite, actions::removeFavourite)
+    }
+    ModeSwitch(ui.nav.mode, actions::mode)
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Stat(Units.distance(route.distanceMetres), stringResource(R.string.stat_distance))
         Stat(Units.duration(route.durationSeconds), stringResource(timeLabel(ui.nav.mode)))
@@ -552,7 +611,7 @@ private fun Preview(ui: MainUi, onMode: (TravelMode) -> Unit, onSend: () -> Unit
     }
     StreetsProblem(ui.nav.streets)
     WatchStatus(ui.watch)
-    SendButton(onSend)
+    SendButton(actions::send)
 }
 
 @Composable
@@ -685,8 +744,9 @@ private fun timeLabel(mode: TravelMode) = when (mode) {
     TravelMode.TRANSIT -> R.string.stat_trip
 }
 
+/** The place's name and address, with [actions] for it (the favourite star) before Close. */
 @Composable
-private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?) {
+private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?, actions: @Composable (Place) -> Unit = {}) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -706,6 +766,7 @@ private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?) {
                 )
             }
         }
+        if (place != null) actions(place)
         if (onClose != null) {
             IconButton(onClick = onClose) { Icon(Icons.Default.Close, stringResource(R.string.cancel)) }
         }
