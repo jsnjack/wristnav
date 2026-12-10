@@ -40,16 +40,17 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
 - [ ] The watch link starts again on its own after Garmin Connect restarts.
 - [ ] Street names on BRouter routes are right outside central Amsterdam,
   especially at complex junctions.
+- [ ] The data page's arrival time: does the learned speed (`Format.travelSpeed`)
+  get closer to the real arrival than 4.5 and 15 km/h did?
 - [ ] No buzz where the road runs straight (`Turns.tidy` drops turns that
   bend less than 15°). Any that still come show in the watch log as
   `alert:` lines with the turn's code; check too that no fork was missed.
 
 ## Next
 
-- [ ] A data page about the destination: arrival time, distance left, and
-  what else helps.
-- [ ] Walk and public transport: can Wristnav guide a trip such as "walk
-  5 min, metro 5 stops, walk 10 min" reliably? Report first.
+- [ ] Walk and public transport ("walk 5 min, metro 5 stops, walk 10 min"):
+  feasible with Transitous, keyless; the report with a proposed Amsterdam
+  trial is `reports/walk-and-transit.html` (not in git). Decide.
 - [ ] On a walk, check the pause menu: START, Resume, and Save closing the
   app and ending navigation on the phone.
 - [ ] Try GPX import on a real downloaded track: a walk in nature and one in

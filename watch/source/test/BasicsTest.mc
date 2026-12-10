@@ -192,12 +192,32 @@ function formatsDistances(logger as Logger) as Boolean {
 }
 
 (:test)
+function timeLeftLearnsTheWalkersOwnSpeed(logger as Logger) as Boolean {
+    // Before any walking: the average speed with stops.
+    Test.assertEqual(Format.travelSpeed(false, 0.0f, 0.0f), Format.WALKING_SPEED);
+    // Ten minutes at 6 km/h (1,000 m in 600 s): halfway from 4.5 to 6 km/h.
+    var speed = Format.travelSpeed(false, 1000.0f, 600.0f);
+    Test.assert(speed > 1.45f && speed < 1.46f);
+    // An hour at 6 km/h: close to the walker's own speed.
+    speed = Format.travelSpeed(false, 6000.0f, 3600.0f);
+    Test.assert(speed > 1.60f && speed < 1.61f);
+    // A long stop with the timer running holds at half the average.
+    Test.assertEqual(Format.travelSpeed(true, 100.0f, 7200.0f), Format.RIDING_SPEED / 2.0f);
+    return true;
+}
+
+(:test)
 function formatsTimes(logger as Logger) as Boolean {
     // On foot at 4.5 km/h, crossings included.
-    Test.assertEqual(Format.travelTime(1000.0f, false), "13 min");
-    Test.assertEqual(Format.travelTime(6000.0f, false), "1 h 20 min");
+    Test.assertEqual(Format.travelTime(1000.0f, Format.WALKING_SPEED), "13 min");
+    Test.assertEqual(Format.travelTime(6000.0f, Format.WALKING_SPEED), "1 h 20 min");
     // 7 km on a city bike at 15 km/h, traffic lights included.
-    Test.assertEqual(Format.travelTime(7000.0f, true), "28 min");
+    Test.assertEqual(Format.travelTime(7000.0f, Format.RIDING_SPEED), "28 min");
+    Test.assertEqual(Format.minutesFor(7000.0f, Format.RIDING_SPEED), 28);
+    Test.assertEqual(Format.clockAfter(14 * 60 + 9, 23, true), "14:32");
+    Test.assertEqual(Format.clockAfter(23 * 60 + 50, 25, true), "0:15");
+    Test.assertEqual(Format.clockAfter(14 * 60 + 9, 23, false), "2:32");
+    Test.assertEqual(Format.clockAfter(11 * 60 + 50, 25, false), "12:15");
     Test.assertEqual(Format.speed(6.94f), "25.0");
     Test.assertEqual(Format.speed(null), "--");
     Test.assertEqual(Format.capital("ride"), "Ride");

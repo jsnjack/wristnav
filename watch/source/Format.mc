@@ -1,6 +1,7 @@
 import Toybox.Lang;
 
-//! Text for distances, durations, pace and speed on the watch screens.
+//! Text for distances, durations, pace and speed on the watch screens, and
+//! the speed that times the rest of a walk or ride.
 module Format {
     //! Average speeds for the time left, stops included, in metres per
     //! second, as on the phone (docs/routing.md): 4.5 km/h on foot, which
@@ -8,6 +9,43 @@ module Format {
     //! town, which rides at about 25 between traffic lights.
     const WALKING_SPEED = 1.25f;
     const RIDING_SPEED = 4.17f;
+    //! The time estimate starts as if the walker had already gone this many
+    //! seconds at the average speed above; their own average counts more
+    //! and more after that, as much as the average after ten minutes.
+    const PRIOR_SECONDS = 600.0f;
+
+    //! The speed, stops included, to time the rest of a walk or ride with,
+    //! in metres per second: the walker's own average over walkedMetres in
+    //! seconds of the recording's timer, begun with PRIOR_SECONDS at the
+    //! mode's average. It stays between half and twice that average, so a
+    //! long stop with the timer running cannot make the estimate absurd.
+    function travelSpeed(riding as Boolean, walkedMetres as Float, seconds as Float) as Float {
+        var usual = riding ? RIDING_SPEED : WALKING_SPEED;
+        if (walkedMetres < 0.0f || seconds < 0.0f) {
+            return usual;
+        }
+        var speed = (walkedMetres + usual * PRIOR_SECONDS) / (seconds + PRIOR_SECONDS);
+        if (speed < usual / 2.0f) {
+            return usual / 2.0f;
+        }
+        return speed > usual * 2.0f ? usual * 2.0f : speed;
+    }
+
+    //! Whole minutes to go the given distance at a speed in metres per second.
+    function minutesFor(metres as Float, speed as Float) as Number {
+        return (metres / speed / 60.0f + 0.5f).toNumber();
+    }
+
+    //! The time of day minutesLater after minuteOfDay (hour × 60 + minute):
+    //! "14:32", or "2:32" on a watch set to 12 hours.
+    function clockAfter(minuteOfDay as Number, minutesLater as Number, is24Hour as Boolean) as String {
+        var minute = (minuteOfDay + minutesLater) % 1440;
+        var hour = minute / 60;
+        if (!is24Hour) {
+            hour = hour % 12 == 0 ? 12 : hour % 12;
+        }
+        return hour.format("%d") + ":" + (minute % 60).format("%02d");
+    }
 
     //! "45 m", "120 m", "1.2 km". Short distances round to 5 m, longer ones to 10 m.
     function distance(metres as Float) as String {
@@ -22,9 +60,10 @@ module Format {
         return rounded.format("%d") + " m";
     }
 
-    //! "12 min" or "1 h 05 min" for the time to walk or ride the given distance.
-    function travelTime(metres as Float, riding as Boolean) as String {
-        var minutes = (metres / (riding ? RIDING_SPEED : WALKING_SPEED) / 60.0f + 0.5f).toNumber();
+    //! "12 min" or "1 h 05 min" for the time to go the given distance at a
+    //! speed in metres per second (travelSpeed).
+    function travelTime(metres as Float, speed as Float) as String {
+        var minutes = minutesFor(metres, speed);
         if (minutes < 60) {
             return minutes.format("%d") + " min";
         }

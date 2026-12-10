@@ -1,3 +1,4 @@
+import Toybox.Activity;
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Math;
@@ -444,6 +445,38 @@ class NavController {
         toast = null;
         WatchUi.requestUpdate();
         return true;
+    }
+
+    //! The speed that times the rest of the walk, in metres per second
+    //! (Format.travelSpeed): the recording's distance over its timer, so
+    //! stops count and pauses do not. Without a recording, the mode's average.
+    function travelSpeed() as Float {
+        var walked = 0.0f;
+        var seconds = 0.0f;
+        var info = recorder.hasSession() ? Activity.getActivityInfo() : null;
+        if (info != null && info.elapsedDistance != null && info.timerTime != null) {
+            walked = info.elapsedDistance as Float;
+            seconds = (info.timerTime as Number) / 1000.0f;
+        }
+        return Format.travelSpeed(riding, walked, seconds);
+    }
+
+    //! How much of the walk is done, from 0 to 1: the recording's distance
+    //! against that distance and what is left, so a reroute keeps the
+    //! progress. Without a recording, the part of the route behind the walker.
+    function progress() as Float {
+        var left = guidance.remaining();
+        var info = recorder.hasSession() ? Activity.getActivityInfo() : null;
+        var done = 0.0f;
+        if (info != null && info.elapsedDistance != null) {
+            done = info.elapsedDistance as Float;
+        }
+        var route = guidance.route;
+        if (done <= 0.0f && route != null) {
+            done = route.length - left;
+        }
+        var total = done + left;
+        return total > 0.0f ? done / total : 0.0f;
     }
 
     //! True while the arrival page shows: from arriving until BACK, or until

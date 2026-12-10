@@ -289,7 +289,7 @@ sequenceDiagram
 <li><b>Streets as lines only:</b> the FR255 has no built-in maps, and the SDK's FR255 device file has no Connect IQ map view. The app draws streets, route and trail itself. There are no street labels on the map; the turn panel names the next street.</li>
 <li><b>Buttons only:</b> there is no touchscreen. UP and DOWN zoom, BACK switches to the data page and back, START pauses and shows Resume, Save and Discard.</li>
 <li><b>512 KB for the app</b> (API level 5.2): plenty for the route and 10–15 KB of streets.</li>
-<li><b>The app's own activity:</b> you navigate in this app, not in the watch's built-in Walk activity. The data page shows time, distance, pace and heart rate, and the walk is saved normally.</li>
+<li><b>The app's own activity:</b> you navigate in this app, not in the watch's built-in Walk activity. The data page is about the end of the walk: when you arrive, the kilometres and minutes left, and the timer, with the part done as an arc round the edge. The walk is saved normally, with pace and heart rate.</li>
 <li><b>Vibration, no voice:</b> turn alerts are vibration plus the turn panel, and the backlight comes on with each alert.</li>
 </ul>
 
@@ -498,8 +498,12 @@ sequenceDiagram
     const label = '100 m  Lindenstraat', w = 22 + 8 + width(label, 17, true), x = 130 - w / 2;
     arrow('right', x + 11, 38, 22, fg);
     text(label, x + 30, 45, 17, fg, { bold: true, align: 'left' });
-    line([[6, 150], [254, 150]], T.muted, 1.5); line([[130, 56], [130, 246]], T.muted, 1.5);
-    const f = [[80, 82, 124, 'TIMER', '3:36'], [180, 82, 124, 'DIST km', '0.30'], [80, 172, 214, 'PACE /km', '12:00'], [180, 172, 214, 'HEART RATE', '98']];
+    // The part done, from where the strip meets the edge clockwise round to its other end.
+    const arc = (from, to, colour) => { ctx.strokeStyle = colour; ctx.lineWidth = 6; ctx.beginPath();
+      ctx.arc(130, 130, 126, from * Math.PI / 180, to * Math.PI / 180); ctx.stroke(); };
+    arc(-36, 216, theme === 'light' ? '#aaa' : '#555'); arc(-36, -36 + 252 * 0.21, bg);
+    line([[14, 150], [246, 150]], T.muted, 1.5); line([[130, 56], [130, 240]], T.muted, 1.5);
+    const f = [[80, 82, 124, 'ARRIVE', '14:32'], [180, 82, 124, 'LEFT km', '1.10'], [80, 172, 214, 'LEFT min', '15'], [180, 172, 214, 'TIMER', '3:36']];
     f.forEach(([x, ly, vy, l, v]) => { text(l, x, ly, 12, T.muted, { bold: true }); text(v, x, vy, 34, T.fg, { bold: true }); });
   }
   function drawArrived(T) {

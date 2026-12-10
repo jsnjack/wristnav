@@ -23,6 +23,13 @@ class MapView extends WatchUi.View {
     const NAME_WIDTH = 140;
 
     const COLOR_GUIDE = 0x00AA55;
+    //! The data page's progress arc: its radius and width, and where it
+    //! starts and how far it reaches, in degrees counterclockwise from
+    //! 3 o'clock. It starts where the 56 px turn strip meets the edge.
+    const PROGRESS_RADIUS = 126;
+    const PROGRESS_WIDTH = 6;
+    const PROGRESS_START = 36;
+    const PROGRESS_SPAN = 252;
     const COLOR_OFF_ROUTE = 0xAA0000;
     const COLOR_NO_PHONE = 0xFFAA00;
     //! The "then" sign: smaller than the next turn's and set off by a bar.
@@ -610,7 +617,7 @@ class MapView extends WatchUi.View {
             text = "No phone link";
         } else {
             var left = _c.guidance.remaining();
-            text = Format.distance(left) + " · " + Format.travelTime(left, _c.riding);
+            text = Format.distance(left) + " · " + Format.travelTime(left, _c.travelSpeed());
         }
         var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
         dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
@@ -642,7 +649,11 @@ class MapView extends WatchUi.View {
         dc.setPenWidth(1);
     }
 
+    //! The data page: the next turn at the top, then what is left of the
+    //! walk (when it ends, the kilometres and minutes left) and the
+    //! recording's timer, with the part done as an arc round the edge.
     private function drawData(dc as Dc) as Void {
+        drawProgress(dc, _c.progress());
         var turn = _c.guidance.upcomingTurn();
         dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 0, 260, 56);
@@ -654,32 +665,39 @@ class MapView extends WatchUi.View {
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(left + 30, 36, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
+        var left = _c.guidance.remaining();
+        var minutes = Format.minutesFor(left, _c.travelSpeed());
+        var now = System.getClockTime();
+        var arrive = Format.clockAfter(now.hour * 60 + now.min, minutes, System.getDeviceSettings().is24Hour);
         var info = Activity.getActivityInfo();
         var timer = "0:00";
-        var distance = "0.00";
-        var pace = _c.riding ? "--" : "--:--";
-        var heartRate = "--";
-        if (info != null) {
-            if (info.timerTime != null) {
-                timer = Format.clock(info.timerTime as Number);
-            }
-            if (info.elapsedDistance != null) {
-                distance = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f");
-            }
-            pace = _c.riding ? Format.speed(info.currentSpeed) : Format.pace(info.currentSpeed);
-            if (info.currentHeartRate != null) {
-                heartRate = (info.currentHeartRate as Number).format("%d");
-            }
+        if (info != null && info.timerTime != null) {
+            timer = Format.clock(info.timerTime as Number);
         }
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
-        dc.drawLine(6, 150, 254, 150);
-        dc.drawLine(CX, 56, CX, 246);
+        dc.drawLine(14, 150, 246, 150);
+        dc.drawLine(CX, 56, CX, 240);
         dc.setPenWidth(1);
-        drawField(dc, 80, 70, "TIMER", timer);
-        drawField(dc, 180, 70, "DIST km", distance);
-        drawField(dc, 80, 160, _c.riding ? "SPEED km/h" : "PACE /km", pace);
-        drawField(dc, 180, 160, "HEART RATE", heartRate);
+        drawField(dc, 80, 70, "ARRIVE", arrive);
+        drawField(dc, 180, 70, "LEFT km", (left / 1000.0f).format(left < 9995.0f ? "%.2f" : "%.1f"));
+        drawField(dc, 80, 160, "LEFT min", minutes.format("%d"));
+        drawField(dc, 180, 160, "TIMER", timer);
+    }
+
+    //! The part of the walk done, as an arc round the screen's edge below
+    //! the turn strip: from the strip's right end clockwise round to its
+    //! left end, in the strip's green over a dim track.
+    private function drawProgress(dc as Dc, done as Float) as Void {
+        dc.setPenWidth(PROGRESS_WIDTH);
+        dc.setColor(_c.light ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(CX, CX, PROGRESS_RADIUS, Graphics.ARC_CLOCKWISE, PROGRESS_START, PROGRESS_START + 360 - PROGRESS_SPAN);
+        var sweep = (PROGRESS_SPAN * (done > 1.0f ? 1.0f : done)).toNumber();
+        if (sweep > 0) {
+            dc.setColor(COLOR_GUIDE, Graphics.COLOR_TRANSPARENT);
+            dc.drawArc(CX, CX, PROGRESS_RADIUS, Graphics.ARC_CLOCKWISE, PROGRESS_START, (PROGRESS_START - sweep + 360) % 360);
+        }
+        dc.setPenWidth(1);
     }
 
     private function drawField(dc as Dc, x as Number, top as Number, label as String, value as String) as Void {

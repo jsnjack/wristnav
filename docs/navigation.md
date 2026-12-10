@@ -83,10 +83,23 @@ canal bridge, are no surprise. After a missed turn it shows a U-turn arrow, "Tur
 distance back to the turn, until the walker returns or the off-route wait
 ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
 the phone ("Back to route: 40 m", with a dashed line to the route). The top
-line shows the distance and time left (at 4.5 km/h walking, 15 km/h cycling),
-or "Finding GPS…", "GPS lost" or, off route, "No phone link". Beside it a
+line shows the distance and time left, or "Finding GPS…", "GPS lost" or, off route, "No phone link". Beside it a
 phone icon shows only when the phone is out of reach, and a dot only while a
 walk is recorded (red while the timer runs, grey when paused).
+
+The time left starts at the mode's average with stops (4.5 km/h walking,
+15 km/h cycling, as on the phone) and then follows the walker's own: the
+recording's distance over its timer, so stops count and pauses do not,
+begun as if the walker had already gone ten minutes at that average
+(`Format.travelSpeed`). After ten minutes the two count equally; the
+estimate stays between half and twice the average.
+
+The data page (BACK) is about the end of the walk: under the next-turn strip
+it shows the time of arrival, the kilometres and minutes left, and the
+recording's timer, with the part of the walk done as a green arc round the
+edge (`MapView.drawData`). The part done is the recorded distance against
+that distance plus what is left, so a reroute keeps it. Pace, heart rate
+and the distance walked are in the recording, in Garmin Connect.
 
 From the first turn alert (`Guidance.firstAlertMetres`) the map zooms in so
 the turn sits 100 px above the walker, up to 2.4 px per metre, and holds
@@ -107,7 +120,7 @@ time once a minute (`NavController.updateColours`).
 | Button | Action |
 |--------|--------|
 | UP / DOWN | zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 150 m ahead) and cycling (default 0.75, about 220 m ahead) |
-| BACK | switch between the map and the data page (timer, distance, pace or, cycling, speed in km/h, heart rate); on the waiting page, exit |
+| BACK | switch between the map and the data page; on the waiting page, exit |
 | START | pause, with the pause menu: Resume, Save walk, Discard walk ("ride" for a ride); while paused, resume |
 
 The controls follow the watch's own activities. Recording starts when the
