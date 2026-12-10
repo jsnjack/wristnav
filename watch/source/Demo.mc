@@ -42,7 +42,8 @@ module Demo {
         controller.onMessage(routeMessage(1, [[0, 0], [0, 400], [300, 400], [300, 650], [450, 750], [650, 750]],
             [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.LEFT, "Molenpad"],
              [3, TurnCode.SLIGHT_RIGHT, "Havenkade"], [5, TurnCode.ARRIVE, ""]]));
-        controller.onMessage({"t" => "streets", "sid" => 1, "seq" => 0, "of" => 1, "data" => streetBytes()});
+        controller.onMessage({"t" => "streets", "sid" => 1, "seq" => 0, "of" => 1, "n" => streetPoints(),
+            "data" => streetBytes()});
         _walked = 250.0f;
         var timer = new Timer.Timer();
         timer.start(new Lang.Method(Demo, :tick), 1000, true);
@@ -104,18 +105,39 @@ module Demo {
         };
     }
 
+    //! The demo's streets as the phone sends them: a header byte of 0x80,
+    //! the kind times 32 and the count, then each point as a step from the
+    //! one before, or 0x80 and int16 x, y (docs/protocol.md).
     function streetBytes() as String {
         var bytes = []b;
+        var x = 0;
+        var y = 0;
         for (var i = 0; i < STREETS.size(); i++) {
             var points = STREETS[i][1] as Array<Array<Number>>;
-            bytes.add(STREETS[i][0] as Number);
-            bytes.add(points.size());
+            bytes.add(0x80 + (STREETS[i][0] as Number) * 32 + points.size());
             for (var j = 0; j < points.size(); j++) {
-                bytes.addAll(int16(points[j][0]));
-                bytes.addAll(int16(points[j][1]));
+                var dx = points[j][0] - x;
+                var dy = points[j][1] - y;
+                x = points[j][0];
+                y = points[j][1];
+                if (dx.abs() <= 127 && dy.abs() <= 127) {
+                    bytes.addAll([dx & 0xFF, dy & 0xFF]b);
+                } else {
+                    bytes.add(0x80);
+                    bytes.addAll(int16(x));
+                    bytes.addAll(int16(y));
+                }
             }
         }
         return toBase64(bytes);
+    }
+
+    function streetPoints() as Number {
+        var points = 0;
+        for (var i = 0; i < STREETS.size(); i++) {
+            points += (STREETS[i][1] as Array).size();
+        }
+        return points;
     }
 
     function int16(value as Number) as ByteArray {

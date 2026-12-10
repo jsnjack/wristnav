@@ -119,7 +119,7 @@ class NavigationSession(
     private var watchRoute: WatchRoute? = null
     private var routeId = NONE
     private var streetsId = NONE
-    private var streetsBytes: ByteArray? = null
+    private var streetSet: StreetEncoder.StreetSet? = null
     /** The walked parts of the route the street set was cut for. */
     private var streetsCover: List<List<Point>> = emptyList()
     /** The street names from the last download, for naming turns (StreetNames). */
@@ -336,7 +336,7 @@ class NavigationSession(
         waitFor("the walk started")
         log("send: walk started")
         sendRoute()
-        if (streetsBytes != null) sendStreets()
+        if (streetSet != null) sendStreets()
         watch.openApp()
     }
 
@@ -353,7 +353,7 @@ class NavigationSession(
                 mutableState.update { it.copy(delivery = it.delivery.copy(route = hasRoute, chunks = heldChunks.size)) }
                 log("watch: hello, route ${if (hasRoute) "held" else "missing"}, ${heldChunks.size} of ${mutableState.value.delivery.of} street chunks")
                 if (!hasRoute) sendRoute()
-                if (streetsBytes != null && message.streetsId != streetsId) {
+                if (streetSet != null && message.streetsId != streetsId) {
                     // Chunks of this set that reached the watch before its hello need not travel again.
                     sendStreets(heldChunks.toSet())
                 }
@@ -502,21 +502,20 @@ class NavigationSession(
                     retryDelay(attempt++)
                     continue
                 }
-                val bytes = result.set.toBytes()
                 streetsCover = result.cover
-                streetsBytes = bytes
+                streetSet = result.set
                 streetNames = result.names
                 streetWays = result.ways
                 streetsId = nextId()
                 heldChunks.clear()
                 nameTurns()
-                val chunks = Protocol.streetMessages(streetsId, bytes).size
-                log("streets: set $streetsId, ${kilobytes(bytes.size)} KB in $chunks chunks, ready in ${since(began)} s")
+                val chunks = Protocol.streetChunks(result.set.records)
+                log("streets: set $streetsId, ${kilobytes(chunks.sumOf { it.size })} KB in ${chunks.size} chunks, ready in ${since(began)} s")
                 mutableState.update {
                     it.copy(
                         streets = StreetsStatus.READY,
                         streetsTrimmed = result.set.trimmed,
-                        delivery = it.delivery.copy(chunks = 0, of = chunks),
+                        delivery = it.delivery.copy(chunks = 0, of = chunks.size),
                     )
                 }
                 if (phase == Phase.NAVIGATING) sendStreets()
@@ -577,7 +576,7 @@ class NavigationSession(
     /** True when the street set reaches every part of the route walked or ridden by bike. */
     private fun covers(route: WalkRoute): Boolean {
         val currentGrid = grid ?: return false
-        if (streetsBytes == null || streetsCover.isEmpty()) return false
+        if (streetSet == null || streetsCover.isEmpty()) return false
         val cover = streetsCover.map { part -> Simplify.indices(part, 10.0).map { part[it] } }
         val limit = config(mode).streetRadius - COVER_MARGIN
         return route.ownRanges.flatMap { route.points.slice(it) }.all { p ->
@@ -599,9 +598,9 @@ class NavigationSession(
 
     /** Sends the street set, but for the chunk numbers in [held]. */
     private fun sendStreets(held: Set<Int> = emptySet()) {
-        val bytes = streetsBytes ?: return
+        val set = streetSet ?: return
         val id = streetsId
-        for (chunk in Protocol.streetMessages(id, bytes).filter { it["seq"] !in held }) {
+        for (chunk in Protocol.streetMessages(id, set).filter { it["seq"] !in held }) {
             watch.send(chunk) {
                 if (id == streetsId && heldChunks.add(chunk["seq"] as Int)) {
                     mutableState.update { it.copy(delivery = it.delivery.copy(chunks = heldChunks.size)) }
@@ -647,7 +646,7 @@ class NavigationSession(
         watchRoute = null
         routeId = NONE
         streetsId = NONE
-        streetsBytes = null
+        streetSet = null
         streetsCover = emptyList()
         streetNames = emptyList()
         streetWays = emptyList()

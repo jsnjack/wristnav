@@ -9,6 +9,8 @@ import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
+import io.github.jsnjack.wristnav.streets.StreetEncoder
+import io.github.jsnjack.wristnav.streets.StreetKind
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.TooFarException
 import io.github.jsnjack.wristnav.watch.WatchColours
@@ -82,20 +84,31 @@ class ProtocolTest {
         assertEquals(listOf(listOf(1, 0, "Exit 2", 2, 0), listOf(2, 6, "Exit 1 · Kade", 1, 1), listOf(3, 8, "")), message["turns"])
     }
 
+    private fun street(points: Int, at: Int = 0) =
+        StreetEncoder.Record(StreetKind.MINOR, List(points) { at to it })
+
     @Test
-    fun streetSetsAreSplitIntoNumberedChunks() {
-        val bytes = ByteArray(5000) { it.toByte() }
-        val messages = Protocol.streetMessages(4, bytes)
-        assertEquals(listOf(0, 1, 2), messages.map { it["seq"] })
-        assertTrue(messages.all { it["of"] == 3 && it["sid"] == 4 && it["t"] == "streets" })
-        val joined = messages.flatMap { Base64.getDecoder().decode(it["data"] as String).toList() }
-        assertArrayEquals(bytes, joined.toByteArray())
-        assertEquals(1, Protocol.streetMessages(5, ByteArray(0)).size)
+    fun streetSetsAreSplitIntoChunksOfWholeStreets() {
+        // Streets of 255 points 1 m apart take 512 bytes from the origin and
+        // 515 after another, whose end is too far for a step: four fit in 2,400.
+        val set = StreetEncoder.StreetSet(List(6) { street(255, it) }, trimmed = false)
+        val messages = Protocol.streetMessages(4, set)
+        assertEquals(listOf(0, 1), messages.map { it["seq"] })
+        assertTrue(messages.all { it["of"] == 2 && it["sid"] == 4 && it["n"] == 1530 && it["t"] == "streets" })
+        val chunks = messages.map { Base64.getDecoder().decode(it["data"] as String) }
+        // Each chunk is whole streets from the origin, so the watch reads it on its own.
+        assertEquals(512 + 3 * 515, chunks[0].size)
+        assertArrayEquals(StreetEncoder.toBytes(set.records.subList(0, 4)), chunks[0])
+        assertArrayEquals(StreetEncoder.toBytes(set.records.subList(4, 6)), chunks[1])
+        assertEquals(1, Protocol.streetMessages(5, StreetEncoder.StreetSet(emptyList(), trimmed = false)).size)
     }
 
     @Test
     fun aFullStreetChunkIsAboutThreeKilobytesOnTheLink() {
-        val chunk = Protocol.streetMessages(4, ByteArray(Protocol.CHUNK_BYTES)).single()
+        // 512 + 3 × 515 bytes, and 343 for a street of 169 points: exactly 2,400.
+        val set = StreetEncoder.StreetSet(List(4) { street(255, it) } + street(169, 4), trimmed = false)
+        val chunk = Protocol.streetMessages(4, set).single()
+        assertEquals(Protocol.CHUNK_BYTES, Base64.getDecoder().decode(chunk["data"] as String).size)
         // 3,200 base64 characters, and a few bytes for the keys and numbers.
         assertTrue(Protocol.approximateBytes(chunk) in 3200..3300)
         assertEquals(5 + (3 + 1) + (3 + 4), Protocol.approximateBytes(mapOf("t" to "stop")))

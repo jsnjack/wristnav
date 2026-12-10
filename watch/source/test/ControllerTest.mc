@@ -14,18 +14,23 @@ function controllerFollowsPhoneMessages(logger as Logger) as Boolean {
     Test.assert(c.projection != null);
     Test.assertEqual(c.currentToast() as String, "Route received");
 
-    var bytes = Fixtures.street(StreetKind.MAIN, [[0, -50], [0, 300]]);
-    bytes.addAll(Fixtures.street(StreetKind.MINOR, [[-50, 200], [300, 200]]));
-    var cut = 9;
-    // The second chunk arrives first; streets switch over once both are in.
-    c.onMessage({"t" => "streets", "sid" => 4, "seq" => 1, "of" => 2, "data" => Fixtures.base64(bytes.slice(cut, null))});
-    Test.assert(c.streets == null);
-    c.onMessage({"t" => "streets", "sid" => 4, "seq" => 0, "of" => 2, "data" => Fixtures.base64(bytes.slice(0, cut))});
+    // Each chunk holds whole streets and shows as it arrives, in any order;
+    // the hello names the set only once all of it is in.
+    var main = Fixtures.street(StreetKind.MAIN, [[0, -50], [0, 300]]);
+    var minor = Fixtures.street(StreetKind.MINOR, [[-50, 200], [300, 200]]);
+    c.onMessage({"t" => "streets", "sid" => 4, "seq" => 1, "of" => 2, "n" => 4, "data" => Fixtures.base64(minor)});
     var streets = c.streets as Streets;
+    Test.assertEqual(streets.size(), 1);
+    Test.assertEqual(c.helloMessage()["sid"] as Number, -1);
+    c.onMessage({"t" => "streets", "sid" => 4, "seq" => 0, "of" => 2, "n" => 4, "data" => Fixtures.base64(main)});
+    Test.assert(c.streets == streets);
     Test.assertEqual(streets.size(), 2);
+    Test.assert(streets.isIndexed());
+    Test.assertEqual(c.helloMessage()["sid"] as Number, 4);
     var meta = Application.Storage.getValue("streets") as Array<Number>;
     Test.assertEqual(meta[0], 4);
     Test.assertEqual(meta[1], 2);
+    Test.assertEqual(meta[2], 4);
 
     c.onMessage({"t" => "stop"});
     Test.assert(c.guidance.route == null);
@@ -43,13 +48,14 @@ function controllerSwitchesToALargeStreetSetOnceIndexed(logger as Logger) as Boo
         "data" => Fixtures.base64(Fixtures.street(StreetKind.MAIN, [[0, -50], [0, 300]]))});
     Test.assertEqual((c.streets as Streets).id, 4);
     // The old set goes at once, since two full sets do not fit in memory;
-    // the new one shows once it is indexed.
+    // the new one shows what is indexed so far, a step at a time.
     c.onMessage(Fixtures.largeStreetsMessage(5));
-    Test.assert(c.streets == null);
-    c.indexStreets();
     var streets = c.streets as Streets;
     Test.assertEqual(streets.id, 5);
+    Test.assert(streets.size() < 9);
+    c.indexStreets();
     Test.assertEqual(streets.size(), 9);
+    Test.assert(streets.isIndexed());
     return true;
 }
 

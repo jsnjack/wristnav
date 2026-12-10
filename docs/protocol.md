@@ -32,7 +32,7 @@ carries the track on into it.
 | `t` | Keys | Meaning |
 |-----|------|---------|
 | `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg`, `legs` | A route to follow from now on. |
-| `streets` | `sid`, `seq`, `of`, `data` | One chunk of a street set. |
+| `streets` | `sid`, `seq`, `of`, `n`, `data` | One chunk of a street set. |
 | `stop` | | Navigation ended on the phone. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
 
@@ -74,20 +74,40 @@ carries the track on into it.
   SatIQ or all systems (docs/navigation.md, "Battery"). Colours are 0 Auto
   (light by day, dark at night), 1 Dark and 2 Light; they came in 0.13, and
   without them, or with another number, the watch uses Auto.
-- `data`: base64 of up to 2,400 bytes of the street set. The watch keeps the
-  chunks of the newest `sid`. Once all `of` chunks are in, in any order, it
-  drops its old set and draws the new one as soon as it has indexed it, in
-  steps 50 ms apart ([streets.md](streets.md)). Each chunk decodes on its own.
+- `data`: base64 of whole records of the street set, up to 2,400 bytes, so
+  each chunk reads on its own. The first chunk of a newer `sid` replaces the
+  old set, and the watch draws each chunk, in any order, as soon as it has
+  indexed it, in steps 50 ms apart ([streets.md](streets.md)). Records from
+  a phone before 0.17 were cut across chunks, and a watch app before 0.17
+  cannot read the records below: either way the streets show as noise, and
+  the phone warns about the different versions.
+- `n`: the set's point count, the same in every chunk, so the watch sets
+  aside room for the whole set at the first chunk (since 0.17). Without it,
+  or above 10,000, the watch sets aside 600 points a chunk.
 
 Turn codes: 0 straight, 1 slight right, 2 right, 3 sharp right, 4 U-turn,
 5 sharp left, 6 left, 7 slight left, 8 arrive, 9 board public transport
 (named "52 to Noord"; the watch's fonts have no arrow), 10 get off (named
 after the stop).
 
-A street set is a sequence of records: one byte kind (0 main street, 1 minor
-street, 2 path), one byte point count (at most 255), then that many int16
-`x, y` pairs. Records come paths first and main streets last, so the watch draws
-main streets on top.
+A street set is a sequence of records (`StreetEncoder`, `Streets.mc`):
+
+- A header byte: `0x80`, plus the kind times 32 (0 main street, 1 minor
+  street, 2 path), plus the point count when it is 1 to 31. With those five
+  bits 0, a count byte follows (up to 255).
+- Each point, in metres on the grid, as a step from the point before:
+  signed bytes `dx, dy` (−127 to 127), or `0x80` and int16 `x, y` in full.
+  The point before a chunk's first is the origin, so each chunk reads on its
+  own, and a record's first point is a step from the end of the one before.
+
+Most city records are one block between two junctions: 5 bytes, where the
+format before 0.17 took 10 (a kind byte, a count byte and int16 `x, y` for
+every point). The watch still reads that format, which a set stored before
+0.17 has (its header byte is below `0x80`).
+
+Records come in the order the walker reaches them along the route, so the
+first chunks hold the streets around the start; the watch draws paths first
+and main streets on top whatever the order.
 
 ## Watch to phone
 

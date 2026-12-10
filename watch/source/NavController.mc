@@ -87,6 +87,12 @@ class NavController {
     //! a step is under half of what one call can do (docs/streets.md).
     const INDEX_POINTS = 500;
     const INDEX_MS = 50;
+    //! A street chunk of 2,400 bytes from a phone before 0.17 holds at most
+    //! this many points: room for a set whose message has no point count "n".
+    const CHUNK_POINTS = 600;
+    //! A set's point count "n" is believed up to this; the phone's 32 KB
+    //! sets hold at most about 8,000 points (docs/streets.md).
+    const MAX_SET_POINTS = 10000;
 
     const KEY_ROUTE = "route";
     const KEY_STREETS = "streets";
@@ -164,8 +170,6 @@ class NavController {
     private var _rideMinute as Number = -1;
     private var _chunkSetId as Number = -1;
     private var _chunks as Array<String?> = [] as Array<String?>;
-    // A complete street set still being indexed; it replaces streets once done.
-    private var _pendingStreets as Streets? = null;
     private var _indexTimer as Timer.Timer? = null;
     // What the last redraw after a fix showed.
     private var _drawnX as Float = 0.0f;
@@ -909,8 +913,7 @@ class NavController {
             return;
         }
         if (type.equals("streets")) {
-            // A chunk changes nothing on screen; a complete set redraws once
-            // it is indexed (indexStreets).
+            // A chunk redraws once it is indexed (indexStreets).
             addStreetChunk(message);
             return;
         }
@@ -1040,28 +1043,45 @@ class NavController {
         if (id == heldStreetsId()) {
             return;
         }
-        if (id != _chunkSetId || _chunks.size() != total) {
+        var set = streets;
+        if (set == null || set.id != id || id != _chunkSetId || _chunks.size() != total) {
+            // A new set. The old one goes at once, since two full sets do not
+            // fit in memory, and the new one draws chunk by chunk: the phone
+            // sends the streets nearest the start of the route first.
             _chunkSetId = id;
             _chunks = new Array<String?>[total];
+            stopIndexTimer();
+            streets = null;
+            var points = message["n"];
+            var room = total * CHUNK_POINTS;
+            if (points instanceof Number && points > 0 && points <= MAX_SET_POINTS) {
+                room = points;
+            }
+            set = new Streets(id, room);
+            streets = set;
         }
-        if (seq < 0 || seq >= total) {
+        if (seq < 0 || seq >= total || _chunks[seq] != null) {
             return;
         }
         Log.line("streets: chunk " + seq + " of " + total + ", set " + id);
         _chunks[seq] = data;
+        set.add(Codec.fromBase64(data));
         var complete = [] as Array<String>;
         for (var i = 0; i < total; i++) {
             var chunk = _chunks[i];
             if (chunk == null) {
-                return;
+                break;
             }
             complete.add(chunk);
         }
-        Log.line("streets: set " + id + " complete, " + total + " chunks");
-        storeStreets(id, complete);
-        _chunkSetId = -1;
-        _chunks = [] as Array<String?>;
-        beginStreets(id, complete, true);
+        if (complete.size() == total) {
+            Log.line("streets: set " + id + " complete, " + total + " chunks");
+            storeStreets(id, complete, set.xs.size());
+            _chunkSetId = -1;
+            _chunks = [] as Array<String?>;
+            set.complete = true;
+        }
+        startIndexing(true);
     }
 
     //! Keeps a complete street set for the next start. The set's key goes
@@ -1069,13 +1089,13 @@ class NavController {
     //! pairs one set's key with another set's chunks; chunks the old set had
     //! beyond the new count are deleted. When storage is full nothing is
     //! kept, and the set lasts until the app closes.
-    private function storeStreets(id as Number, chunks as Array<String>) as Void {
+    private function storeStreets(id as Number, chunks as Array<String>, points as Number) as Void {
         deleteStoredStreets(chunks.size());
         try {
             for (var i = 0; i < chunks.size(); i++) {
                 Application.Storage.setValue(KEY_STREET_CHUNK + i, chunks[i]);
             }
-            Application.Storage.setValue(KEY_STREETS, [id, chunks.size()]);
+            Application.Storage.setValue(KEY_STREETS, [id, chunks.size(), points]);
         } catch (e instanceof Lang.StorageFullException) {
             // The key was not written, so only the new chunks are there.
             Log.line("streets: storage full");
@@ -1090,50 +1110,49 @@ class NavController {
     private function deleteStoredStreets(from as Number) as Void {
         var meta = Application.Storage.getValue(KEY_STREETS);
         Application.Storage.deleteValue(KEY_STREETS);
-        if (meta instanceof Array && meta.size() == 2 && meta[1] instanceof Number) {
+        if (meta instanceof Array && meta.size() >= 2 && meta[1] instanceof Number) {
             for (var i = from; i < (meta[1] as Number); i++) {
                 Application.Storage.deleteValue(KEY_STREET_CHUNK + i);
             }
         }
     }
 
-    //! Indexes a complete street set and then draws it. With indexNow the
-    //! first step runs at once, so a small set is ready at once; the rest
-    //! takes a step every INDEX_MS. The current set is dropped first: two
-    //! full sets do not fit in memory.
-    private function beginStreets(id as Number, chunks as Array<String>, indexNow as Boolean) as Void {
-        streets = null;
-        _pendingStreets = null;
-        _pendingStreets = Streets.fromChunks(id, chunks);
+    //! Indexes the street set's queued chunks, a step every INDEX_MS; with
+    //! indexNow the first step runs at once, so a small chunk shows at once.
+    private function startIndexing(indexNow as Boolean) as Void {
         if (indexNow) {
             indexStreets();
         }
-        if (_pendingStreets != null && _indexTimer == null) {
+        var set = streets;
+        if (set != null && set.hasQueued() && _indexTimer == null) {
             var timer = new Timer.Timer();
             timer.start(method(:indexStreets), INDEX_MS, true);
             _indexTimer = timer;
         }
     }
 
-    //! Indexes the next part of the pending street set and switches to it
-    //! once it is complete. The index timer calls it, and so do the tests.
+    //! Indexes the next part of the street set. Once the chunks that have
+    //! arrived are indexed it redraws, so the streets fill in chunk by chunk.
+    //! The index timer calls it, and so do the tests.
     function indexStreets() as Void {
-        var set = _pendingStreets;
-        if (set != null && set.index(INDEX_POINTS)) {
-            streets = set;
-            _pendingStreets = null;
-            Log.line("streets: set " + set.id + " drawn, " + set.size() + " streets, free "
-                + System.getSystemStats().freeMemory / 1024 + " KB");
-            WatchUi.requestUpdate();
+        var set = streets;
+        if (set != null && set.hasQueued()) {
+            set.index(INDEX_POINTS);
+            if (!set.hasQueued()) {
+                if (set.complete) {
+                    Log.line("streets: set " + set.id + " drawn, " + set.size() + " streets, free "
+                        + System.getSystemStats().freeMemory / 1024 + " KB");
+                }
+                WatchUi.requestUpdate();
+            }
         }
-        if (_pendingStreets == null) {
+        if (set == null || !set.hasQueued()) {
             stopIndexTimer();
         }
     }
 
-    //! Drops a street set that is still being indexed.
+    //! Stops indexing; the callers drop the street set too.
     private function cancelStreets() as Void {
-        _pendingStreets = null;
         stopIndexTimer();
     }
 
@@ -1175,9 +1194,11 @@ class NavController {
         }
         applyRouteMessage(message as Dictionary, false);
         var meta = Application.Storage.getValue(KEY_STREETS);
-        if (!(meta instanceof Array) || meta.size() != 2) {
+        // [id, chunks, points]; an app before 0.17 kept no point count.
+        if (!(meta instanceof Array) || meta.size() < 2) {
             return;
         }
+        var points = meta.size() >= 3 && meta[2] instanceof Number ? meta[2] as Number : 0;
         var chunks = [] as Array<String>;
         for (var i = 0; i < (meta[1] as Number); i++) {
             var chunk = Application.Storage.getValue(KEY_STREET_CHUNK + i);
@@ -1187,7 +1208,8 @@ class NavController {
             chunks.add(chunk);
         }
         // Start-up has just decoded the route; the timer does all the indexing.
-        beginStreets(meta[0] as Number, chunks, false);
+        streets = Streets.fromChunks(meta[0] as Number, chunks, points);
+        startIndexing(false);
     }
 
     //! Logs a turn alert with the turn's number, code and the metres to it
@@ -1356,9 +1378,8 @@ class NavController {
     //! The id of the complete street set the watch holds, or -1. A set still
     //! being indexed counts: it has arrived, and the phone need not resend it.
     private function heldStreetsId() as Number {
-        var pending = _pendingStreets;
-        var set = pending != null ? pending : streets;
-        return set == null ? -1 : set.id;
+        var set = streets;
+        return set == null || !set.complete ? -1 : set.id;
     }
 
     //! Seconds since the watch started; only differences matter.

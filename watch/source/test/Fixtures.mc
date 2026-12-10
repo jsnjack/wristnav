@@ -72,7 +72,8 @@ module Fixtures {
     }
 
     //! Nine streets of 100 points at the origin, more than NavController
-    //! indexes in one step, as a one-chunk "streets" message.
+    //! indexes in one step, as a one-chunk "streets" message. The chunk is
+    //! larger than the phone's, so it names its 900 points.
     function largeStreetsMessage(sid as Number) as Dictionary {
         var bytes = []b;
         for (var i = 0; i < 9; i++) {
@@ -81,7 +82,7 @@ module Fixtures {
             record[1] = 100;
             bytes.addAll(record);
         }
-        return {"t" => "streets", "sid" => sid, "seq" => 0, "of" => 1, "data" => base64(bytes)};
+        return {"t" => "streets", "sid" => sid, "seq" => 0, "of" => 1, "n" => 900, "data" => base64(bytes)};
     }
 
     //! [distance, metres along the route] of the closest point on segments

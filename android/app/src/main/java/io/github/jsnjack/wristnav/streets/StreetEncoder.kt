@@ -6,17 +6,41 @@ import io.github.jsnjack.wristnav.geo.Point
 import io.github.jsnjack.wristnav.geo.Simplify
 import io.github.jsnjack.wristnav.route.TravelMode
 import java.io.ByteArrayOutputStream
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * Packs streets for the watch (docs/protocol.md): records of
- * [kind][count][count × (x, y)], with x and y big-endian int16 metres on the
- * session's grid. Only the parts within the corridor around the route are kept.
+ * Packs streets for the watch (docs/protocol.md). A record is a header byte
+ * of [COMPACT], the kind times 32 and the point count up to [SHORT_COUNT]
+ * (with count bits 0, a count byte follows), then each point in metres on the
+ * session's grid as a step from the point before: signed bytes dx, dy, or
+ * [ESCAPE] and big-endian int16 x, y for a step beyond 127 m. The point
+ * before the first of a chunk is the origin, so each chunk reads on its own.
+ * Only the parts within the corridor around the route are kept, in the order
+ * the walker reaches them along the route.
  */
 object StreetEncoder {
-    /** The watch keeps the whole set in memory; 32 KB leaves plenty of its 512 KB. */
+    /**
+     * The limit of a set, in the 4 bytes a point that the watch keeps once it
+     * has read it ([Record.size]): 32,000 bytes, about 8,000 points, leave
+     * plenty of its 512 KB. On the link a city's full set takes about
+     * 19,000 bytes.
+     */
     const val MAX_BYTES = 32_000
     const val MAX_POINTS_PER_RECORD = 255
+
+    /** Set in a record's header: the record is in this format, not 0.16's. */
+    const val COMPACT = 0x80
+
+    /** The most points a record's header byte holds. */
+    const val SHORT_COUNT = 31
+
+    /** In place of dx: the point follows as int16 x, y in full. */
+    const val ESCAPE = 0x80
+
+    /** The longest step, in metres east or north, that a signed byte carries. */
+    private const val MAX_STEP = 127
 
     /** Simplification steps tried in turn until the set fits in [MAX_BYTES]. */
     private val TOLERANCES = listOf(2.0, 4.0, 8.0)
@@ -31,12 +55,16 @@ object StreetEncoder {
     private const val DENSIFY_METRES = 25.0
 
     data class Record(val kind: StreetKind, val points: List<Pair<Int, Int>>) {
+        /** Bytes the watch keeps once it has read the record, 4 a point: the measure of [MAX_BYTES]. */
         val size: Int get() = 2 + 4 * points.size
     }
 
     /** The records for the watch, and whether streets were left out or shortened to fit. */
     data class StreetSet(val records: List<Record>, val trimmed: Boolean) {
         fun toBytes(): ByteArray = toBytes(records)
+
+        /** Points in all records: the room the watch sets aside for the set. */
+        val points: Int get() = records.sumOf { it.points.size }
     }
 
     /**
@@ -60,12 +88,20 @@ object StreetEncoder {
         mode: TravelMode = TravelMode.WALK,
         /** The parts of the route walked, for public transport: no streets along a ride. */
         walked: List<List<Point>> = listOf(route),
-    ): StreetSet = pack(ways, grid, walked, radius, turns, mode)
+    ): StreetSet = pack(ways, grid, route, walked, radius, turns, mode)
 
     fun records(ways: List<Way>, grid: Grid, route: List<Point>, radius: Int, turns: List<Point> = emptyList()): List<Record> =
-        pack(ways, grid, listOf(route), radius, turns, TravelMode.WALK).records
+        pack(ways, grid, route, listOf(route), radius, turns, TravelMode.WALK).records
 
-    private fun pack(ways: List<Way>, grid: Grid, lines: List<List<Point>>, radius: Int, turns: List<Point>, mode: TravelMode): StreetSet {
+    private fun pack(
+        ways: List<Way>,
+        grid: Grid,
+        route: List<Point>,
+        lines: List<List<Point>>,
+        radius: Int,
+        turns: List<Point>,
+        mode: TravelMode,
+    ): StreetSet {
         val corridors = lines.map { line -> Simplify.indices(line, 10.0).map { line[it] } }
         val measured = ways.map { way ->
             val points = densify(way.points.map(grid::toPoint))
@@ -75,7 +111,7 @@ object StreetEncoder {
         val pieces = measured.flatMap { it.clip(Double.NEGATIVE_INFINITY, limit) }
         for (tolerance in TOLERANCES) {
             val records = pieces.flatMap { pack(it.kind, it.points, tolerance) }
-            if (records.sumOf { it.size } <= MAX_BYTES) return StreetSet(drawOrder(records), trimmed = false)
+            if (records.sumOf { it.size } <= MAX_BYTES) return StreetSet(routeOrder(records, route), trimmed = false)
         }
         // Still too big for the watch. Each street splits into the part near
         // the route (half the radius) and the rest, and the parts that matter
@@ -105,7 +141,7 @@ object StreetEncoder {
                 total += record.size
             }
         }
-        return StreetSet(drawOrder(kept), trimmed = true)
+        return StreetSet(routeOrder(kept, route), trimmed = true)
     }
 
     /** A street's points, each with its distance from the route. */
@@ -135,8 +171,41 @@ object StreetEncoder {
     /** A run of a street within the corridor, and how close it comes to the route. */
     private class Piece(val kind: StreetKind, val points: List<Point>, val distance: Double)
 
-    /** Paths first and main streets last, so the watch draws main streets on top. */
-    private fun drawOrder(records: List<Record>) = records.sortedByDescending { it.kind.code }
+    /**
+     * The records by where along the route each comes closest to it, so the
+     * first chunks hold the streets around the start and the watch draws
+     * them while the rest are on their way. The watch draws by kind
+     * whatever the order, main streets on top.
+     */
+    private fun routeOrder(records: List<Record>, route: List<Point>): List<Record> {
+        if (route.size < 2) return records
+        val line = Simplify.indices(route, 10.0).map { route[it] }
+        val along = DoubleArray(line.size)
+        for (i in 1 until line.size) along[i] = along[i - 1] + Geometry.distance(line[i - 1], line[i])
+        return records.sortedBy { record -> alongRoute(record, line, along) }
+    }
+
+    /** Metres along [line] to where [record] comes closest to it. */
+    private fun alongRoute(record: Record, line: List<Point>, along: DoubleArray): Double {
+        var nearest = Double.MAX_VALUE
+        var at = 0.0
+        for ((x, y) in record.points) {
+            for (i in 0 until line.size - 1) {
+                val a = line[i]
+                val b = line[i + 1]
+                val dx = b.x - a.x
+                val dy = b.y - a.y
+                val length2 = dx * dx + dy * dy
+                val t = if (length2 == 0.0) 0.0 else (((x - a.x) * dx + (y - a.y) * dy) / length2).coerceIn(0.0, 1.0)
+                val d = hypot(a.x + t * dx - x, a.y + t * dy - y)
+                if (d < nearest) {
+                    nearest = d
+                    at = along[i] + t * (along[i + 1] - along[i])
+                }
+            }
+        }
+        return at
+    }
 
     private fun densify(points: List<Point>): List<Point> {
         val out = ArrayList<Point>(points.size)
@@ -177,15 +246,54 @@ object StreetEncoder {
 
     private fun clamp(v: Double): Int = v.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
 
-    fun toBytes(records: List<Record>): ByteArray {
-        val out = ByteArrayOutputStream(records.sumOf { it.size })
+    /** The records as one chunk. */
+    fun toBytes(records: List<Record>): ByteArray = chunks(records, Int.MAX_VALUE).single()
+
+    /**
+     * The records in chunks of whole records up to [limit] bytes, each
+     * starting from the origin; an empty set is one empty chunk.
+     */
+    fun chunks(records: List<Record>, limit: Int): List<ByteArray> {
+        val chunks = ArrayList<ByteArray>()
+        val chunk = ByteArrayOutputStream()
+        var before = 0 to 0
         for (record in records) {
-            out.write(record.kind.code)
-            out.write(record.points.size)
-            for ((x, y) in record.points) {
-                writeInt16(out, x)
-                writeInt16(out, y)
+            var bytes = encode(record, before)
+            if (chunk.size() + bytes.size > limit && chunk.size() > 0) {
+                chunks.add(chunk.toByteArray())
+                chunk.reset()
+                bytes = encode(record, 0 to 0)
             }
+            chunk.write(bytes)
+            before = record.points.lastOrNull() ?: before
+        }
+        chunks.add(chunk.toByteArray())
+        return chunks
+    }
+
+    /** One record, its first point a step from [from]. */
+    private fun encode(record: Record, from: Pair<Int, Int>): ByteArray {
+        val out = ByteArrayOutputStream(2 + 5 * record.points.size)
+        val header = COMPACT or (record.kind.code shl 5)
+        val count = record.points.size
+        if (count in 1..SHORT_COUNT) {
+            out.write(header or count)
+        } else {
+            out.write(header)
+            out.write(count)
+        }
+        var before = from
+        for (point in record.points) {
+            val (dx, dy) = point.first - before.first to point.second - before.second
+            if (abs(dx) <= MAX_STEP && abs(dy) <= MAX_STEP) {
+                out.write(dx and 0xFF)
+                out.write(dy and 0xFF)
+            } else {
+                out.write(ESCAPE)
+                writeInt16(out, point.first)
+                writeInt16(out, point.second)
+            }
+            before = point
         }
         return out.toByteArray()
     }

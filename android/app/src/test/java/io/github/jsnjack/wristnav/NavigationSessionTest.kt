@@ -276,8 +276,8 @@ class NavigationSessionTest {
     /** Chunks that reached the watch before its hello (listed in "have") do not travel again. */
     @Test
     fun helloResendsOnlyTheChunksTheWatchLacks() = test { scope ->
-        // 800 short streets across the route: a set of several chunks.
-        val ways = (0 until 800).map { Way(StreetKind.MINOR, listOf(at(-20.0, it * 0.25), at(20.0, it * 0.25))) }
+        // 1,600 short streets across the route, 5 bytes each: a set of several chunks.
+        val ways = (0 until 1600).map { Way(StreetKind.MINOR, listOf(at(-20.0, it * 0.125), at(20.0, it * 0.125))) }
         val h = Harness(FakeRouter(Fixtures.lRoute()), FakeStreets(ways = ways), scope).planned()
         h.session.send()
         val routeId = h.watch.sent[0]["id"] as Int

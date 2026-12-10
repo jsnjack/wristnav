@@ -7,6 +7,7 @@ import io.github.jsnjack.wristnav.route.Ride
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.WalkRoute
+import io.github.jsnjack.wristnav.streets.StreetEncoder
 import java.util.Base64
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -169,19 +170,27 @@ object Protocol {
         ride.stops.map { listOf(it.index, it.name.take(MAX_NAME), it.arrives.epochSecond.toInt()) },
     )
 
-    /** Splits a street set into messages the watch puts back together by "seq". */
-    fun streetMessages(id: Int, bytes: ByteArray): List<Map<String, Any>> {
-        val chunks = if (bytes.isEmpty()) listOf(bytes) else bytes.toList().chunked(CHUNK_BYTES).map { it.toByteArray() }
+    /**
+     * Splits a street set into messages of whole records, in the set's order,
+     * so the watch draws each as it arrives; "n" is the set's point count, the
+     * room the watch sets aside.
+     */
+    fun streetMessages(id: Int, set: StreetEncoder.StreetSet): List<Map<String, Any>> {
+        val chunks = streetChunks(set.records)
         return chunks.mapIndexed { seq, chunk ->
             mapOf(
                 "t" to "streets",
                 "sid" to id,
                 "seq" to seq,
                 "of" to chunks.size,
+                "n" to set.points,
                 "data" to Base64.getEncoder().encodeToString(chunk),
             )
         }
     }
+
+    /** Whole records, in order, up to [CHUNK_BYTES] a chunk; an empty set is one empty chunk. */
+    fun streetChunks(records: List<StreetEncoder.Record>): List<ByteArray> = StreetEncoder.chunks(records, CHUNK_BYTES)
 
     /**
      * About how many bytes [value] takes over the watch link, for the

@@ -12,11 +12,17 @@ module StreetKind {
 //! The streets around a route, with a bounding box per street and a lookup
 //! by area, so drawing reads only the streets near the screen.
 //!
-//! The phone sends records of [kind byte][point count byte] followed by that
-//! many big-endian int16 x, y pairs in metres. A full set of 32 KB holds about
+//! The phone sends the streets in chunks of whole records, nearest the start
+//! of the route first (docs/protocol.md). A record's header byte is COMPACT,
+//! the kind times 32 and the point count up to SHORT_COUNT; with count bits
+//! 0 a count byte follows. Each point, in metres, is a step from the one
+//! before: signed bytes dx, dy, or ESCAPE and big-endian int16 x, y. The point
+//! before a chunk's first is the origin. A phone before 0.17 sent records of
+//! a kind byte, a count byte and int16 x, y for every point, cut across
+//! chunks, which a set stored then still has. A full set holds about
 //! 2,500 short streets or 8,000 points, more than one call can read before
-//! the watchdog stops the app ("Code Executed Too Long"), so the set is
-//! indexed in steps: call index until it returns true before drawing the set.
+//! the watchdog stops the app ("Code Executed Too Long"), so each chunk is
+//! indexed in steps (index), and drawing shows the streets indexed so far.
 //! Indexing decodes the points once, since drawing reads them on every frame
 //! (docs/streets.md).
 class Streets {
@@ -25,6 +31,12 @@ class Streets {
     const CELL_METRES = 256;
     //! Added to an int16 coordinate to make it a positive cell number, 0-255.
     const CELL_OFFSET = 32768;
+    //! Set in a record's header byte: points come as steps (since 0.17).
+    const COMPACT = 0x80;
+    //! The count bits of a header byte.
+    const SHORT_COUNT = 0x1F;
+    //! In place of dx: the point is int16 x, y in full.
+    const ESCAPE = 0x80;
 
     //! The phone's id for this street set.
     public var id as Number;
@@ -43,57 +55,117 @@ class Streets {
     private var _cells as Array<Dictionary<Number, Array<Number>>>;
     // ...and the larger ones, which every lookup checks.
     private var _large as Array<Array<Number>>;
-    // The phone's bytes until they are indexed.
-    private var _bytes as ByteArray;
-    // Byte offset of the first record not indexed yet, and points decoded so far.
+    //! Every chunk of the set has arrived, though some may wait to be indexed.
+    public var complete as Boolean = false;
+    // The phone's chunks until they are indexed, oldest first.
+    private var _queue as Array<ByteArray> = [] as Array<ByteArray>;
+    // Byte offset of the first record not indexed yet in the oldest chunk,
+    // the point before it, and points decoded so far.
     private var _next as Number = 0;
+    private var _x as Number = 0;
+    private var _y as Number = 0;
     private var _points as Number = 0;
-    private var _indexed as Boolean = false;
 
-    function initialize(id as Number, bytes as ByteArray) {
+    //! An empty set with room for [points] points; add gives it its chunks.
+    function initialize(id as Number, points as Number) {
         self.id = id;
-        _bytes = bytes;
-        // Every point takes 4 bytes, so this is room enough.
-        xs = new Array<Number>[bytes.size() / 4];
-        ys = new Array<Number>[bytes.size() / 4];
+        xs = new Array<Number>[points];
+        ys = new Array<Number>[points];
         _cells = [{}, {}, {}] as Array<Dictionary<Number, Array<Number>>>;
         _large = [[], [], []] as Array<Array<Number>>;
+    }
+
+    //! A complete set from one chunk, with room for [points] points; 0 for
+    //! room enough for records in the format before 0.17, 4 bytes a point.
+    static function fromBytes(id as Number, bytes as ByteArray, points as Number) as Streets {
+        var set = new Streets(id, points > 0 ? points : bytes.size() / 4);
+        set.add(bytes);
+        set.complete = true;
+        return set;
+    }
+
+    //! Queues a chunk of whole records to be indexed.
+    function add(bytes as ByteArray) as Void {
+        _queue.add(bytes);
+    }
+
+    //! True while chunks wait to be indexed.
+    function hasQueued() as Boolean {
+        return _queue.size() > 0;
     }
 
     //! Indexes the next streets, stopping once about `points` points are read;
     //! a street counts 3 more, since filing it costs about as much. Returns
     //! isIndexed().
     function index(points as Number) as Boolean {
-        var data = _bytes;
+        var budget = points;
+        while (budget > 0 && _queue.size() > 0) {
+            budget = indexChunk(_queue[0], budget);
+        }
+        return isIndexed();
+    }
+
+    // Indexes records of the oldest chunk until the budget is spent or the
+    // chunk is done, which leaves the queue; returns the budget left.
+    private function indexChunk(data as ByteArray, budget as Number) as Number {
         var size = data.size();
         var offset = _next;
         var j = _points;
+        var x = _x;
+        var y = _y;
         var pointsX = xs;
         var pointsY = ys;
-        var budget = points;
-        while (offset + 2 <= size && budget > 0) {
-            var kind = data[offset];
+        var room = pointsX.size();
+        while (offset < size && budget > 0) {
+            var head = data[offset];
+            var compact = head >= COMPACT;
+            var kind = compact ? (head >> 5) & 3 : head;
+            var count = compact ? head & SHORT_COUNT : 0;
+            var o = offset + 1;
+            if (!compact || count == 0) {
+                if (o >= size) {
+                    offset = size;
+                    break;
+                }
+                count = data[o];
+                o += 1;
+            }
             if (kind > StreetKind.PATH) {
                 kind = StreetKind.PATH;
             }
-            var count = data[offset + 1];
-            var start = offset + 2;
-            var end = start + count * 4;
-            if (end > size) {
-                // A cut-off last record is left out.
+            if (j + count > room) {
+                // Anything beyond the room the phone announced is left out.
                 offset = size;
                 break;
             }
+            var first = j;
+            var cut = false;
             var x0 = 32767;
             var y0 = 32767;
             var x1 = -32768;
             var y1 = -32768;
             // Codec.int16 inlined: this loop is most of the work.
-            for (var o = start; o < end; o += 4) {
-                var x = (data[o] << 8) | data[o + 1];
-                if (x >= 32768) { x -= 65536; }
-                var y = (data[o + 2] << 8) | data[o + 3];
-                if (y >= 32768) { y -= 65536; }
+            for (var k = 0; k < count; k++) {
+                if (compact && o + 2 <= size && data[o] != ESCAPE) {
+                    var dx = data[o];
+                    var dy = data[o + 1];
+                    x += dx >= 128 ? dx - 256 : dx;
+                    y += dy >= 128 ? dy - 256 : dy;
+                    o += 2;
+                } else {
+                    if (compact) {
+                        o += 1;
+                    }
+                    if (o + 4 > size) {
+                        cut = true;
+                        break;
+                    }
+                    x = (data[o] << 8) | data[o + 1];
+                    if (x >= 32768) { x -= 65536; }
+                    y = (data[o + 2] << 8) | data[o + 3];
+                    if (y >= 32768) { y -= 65536; }
+                    o += 4;
+                }
                 pointsX[j] = x;
                 pointsY[j] = y;
                 j += 1;
@@ -101,6 +173,12 @@ class Streets {
                 if (x > x1) { x1 = x; }
                 if (y < y0) { y0 = y; }
                 if (y > y1) { y1 = y; }
+            }
+            if (cut) {
+                // A cut-off last record is left out.
+                j = first;
+                offset = size;
+                break;
             }
             var street = firsts.size() - 1;
             firsts.add(j);
@@ -123,20 +201,26 @@ class Streets {
                 _large[kind].add(street);
             }
             budget -= count + 3;
-            offset = end;
+            offset = o;
         }
-        _next = offset;
         _points = j;
-        if (offset + 2 > size) {
-            _indexed = true;
-            _bytes = []b;
+        if (offset >= size) {
+            // The next chunk starts from the origin.
+            _queue = _queue.slice(1, null);
+            _next = 0;
+            _x = 0;
+            _y = 0;
+        } else {
+            _next = offset;
+            _x = x;
+            _y = y;
         }
-        return _indexed;
+        return budget;
     }
 
-    //! True once every street is indexed.
+    //! True once every chunk has arrived and every street is indexed.
     function isIndexed() as Boolean {
-        return _indexed;
+        return complete && _queue.size() == 0;
     }
 
     //! The streets whose boxes overlap the box from (left, bottom) to (right,
@@ -206,14 +290,24 @@ class Streets {
         return c < 0 ? 0 : (c > 255 ? 255 : c);
     }
 
-    //! Joins the base64 chunks of a street set, in order. The set still needs
-    //! index before it is drawn.
-    static function fromChunks(id as Number, chunks as Array<String>) as Streets {
-        var bytes = []b;
-        for (var i = 0; i < chunks.size(); i++) {
-            bytes.addAll(Codec.fromBase64(chunks[i]));
+    //! A stored set from its base64 chunks, which still need index before
+    //! all of it is drawn. A set stored since 0.17 keeps its point count and
+    //! its chunks read one by one, like the phone's. One stored before
+    //! ([points] 0) has records cut across chunks, so they are read as one.
+    static function fromChunks(id as Number, chunks as Array<String>, points as Number) as Streets {
+        if (points <= 0) {
+            var bytes = []b;
+            for (var i = 0; i < chunks.size(); i++) {
+                bytes.addAll(Codec.fromBase64(chunks[i]));
+            }
+            return fromBytes(id, bytes, 0);
         }
-        return new Streets(id, bytes);
+        var set = new Streets(id, points);
+        for (var i = 0; i < chunks.size(); i++) {
+            set.add(Codec.fromBase64(chunks[i]));
+        }
+        set.complete = true;
+        return set;
     }
 
     //! The number of streets indexed so far; all of them once isIndexed().

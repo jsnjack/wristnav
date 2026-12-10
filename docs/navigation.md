@@ -237,8 +237,8 @@ as it can (`NavController.updatePosition`, `MapView`):
   app.
 - The waiting page redraws once, when GPS becomes ready. While GPS searches
   or is lost, any page but the data page redraws every second for the ring.
-- A street chunk from the phone redraws nothing; a complete set redraws once
-  it is indexed. A frame reads the phone link from the last 5-second check
+- A street chunk from the phone redraws once it is indexed, so the streets
+  fill in chunk by chunk. A frame reads the phone link from the last 5-second check
   instead of asking the system.
 
 The phone does no periodic work: it reads its position only when it plans,

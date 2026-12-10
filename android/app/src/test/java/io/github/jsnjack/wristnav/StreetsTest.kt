@@ -10,6 +10,7 @@ import io.github.jsnjack.wristnav.streets.StreetKind
 import io.github.jsnjack.wristnav.streets.Tile
 import io.github.jsnjack.wristnav.streets.VectorTile
 import io.github.jsnjack.wristnav.streets.Way
+import io.github.jsnjack.wristnav.watch.Protocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,20 +39,22 @@ class StreetsTest {
         assertEquals(listOf(255, 255, 92), records.map { it.points.size })
         assertEquals(records[0].points.last(), records[1].points.first())
         val bytes = StreetEncoder.toBytes(records)
-        assertEquals(3 * 2 + 602 * 4, bytes.size)
-        assertEquals(StreetKind.PATH.code, bytes[0].toInt())
+        // Each record a header and a count byte, then 2 bytes a point.
+        assertEquals(3 * 2 + 602 * 2, bytes.size)
+        assertEquals(StreetEncoder.COMPACT + (StreetKind.PATH.code shl 5), bytes[0].toInt() and 0xFF)
         assertEquals(255, bytes[1].toInt() and 0xFF)
     }
 
     @Test
-    fun drawsPathsFirstAndMainStreetsLast() {
+    fun sendsTheStreetsNearestTheStartFirst() {
+        // Cross streets 300, 100 and 200 m along the route, in that order.
         val ways = listOf(
+            Way(StreetKind.MINOR, listOf(at(-50.0, 300.0), at(50.0, 300.0))),
             Way(StreetKind.MAIN, listOf(at(-50.0, 100.0), at(50.0, 100.0))),
             Way(StreetKind.PATH, listOf(at(-50.0, 200.0), at(50.0, 200.0))),
-            Way(StreetKind.MINOR, listOf(at(-50.0, 300.0), at(50.0, 300.0))),
         )
         val kinds = StreetEncoder.records(ways, GRID, route, 150).map { it.kind }
-        assertEquals(listOf(StreetKind.PATH, StreetKind.MINOR, StreetKind.MAIN), kinds)
+        assertEquals(listOf(StreetKind.MAIN, StreetKind.PATH, StreetKind.MINOR), kinds)
     }
 
     @Test
@@ -129,6 +132,9 @@ class StreetsTest {
         for (set in listOf(narrow, wide)) {
             assertTrue(set.trimmed)
             assertTrue(set.records.sumOf { it.size } in StreetEncoder.MAX_BYTES - 500..StreetEncoder.MAX_BYTES)
+            // About 19,000 bytes on the link; 0.16 sent all 32,000.
+            val sent = Protocol.streetChunks(set.records).sumOf { it.size }
+            assertTrue("$sent", sent < StreetEncoder.MAX_BYTES * 2 / 3)
             assertTrue("${set.pathBytes()}", set.pathBytes() > StreetEncoder.MAX_BYTES / 4)
         }
         assertTrue("${wide.atTurns()} ${narrow.atTurns()}", wide.atTurns().zip(narrow.atTurns()).all { (w, n) -> w >= n })
@@ -143,9 +149,21 @@ class StreetsTest {
         assertTrue(!StreetEncoder.encode(ways, GRID, route, 150).trimmed)
     }
 
+    /** The same bytes as the watch's streetsReadStepsFromThePointBefore. */
     @Test
-    fun encodesNegativeMetresAsTwosComplement() {
-        val bytes = StreetEncoder.toBytes(listOf(StreetEncoder.Record(StreetKind.MINOR, listOf(-50 to -1, 300 to 0))))
-        assertEquals(listOf(1, 2, 0xFF, 0xCE, 0xFF, 0xFF, 0x01, 0x2C, 0, 0), bytes.map { it.toInt() and 0xFF })
+    fun encodesEachPointAsAStepFromTheOneBefore() {
+        val minor = StreetEncoder.Record(StreetKind.MINOR, listOf(-50 to -1, 300 to 0, 290 to 5, 163 to -122))
+        val path = StreetEncoder.Record(StreetKind.PATH, List(40) { 163 to -122 + it })
+        val bytes = StreetEncoder.toBytes(listOf(minor, path)).map { it.toInt() and 0xFF }
+        val expected = listOf(
+            0xA4, // a minor street (1 × 32) of 4 points
+            0xCE, 0xFF, // -50, -1 from the origin
+            0x80, 0x01, 0x2C, 0, 0, // 350 m east: 300, 0 in full
+            0xF6, 0x05, // -10, +5
+            0x81, 0x81, // -127, -127
+            0xC0, 40, // a path (2 × 32) of more than 31 points: the count follows
+            0, 0, // where the street before ends
+        ) + List(39) { listOf(0, 1) }.flatten()
+        assertEquals(expected, bytes)
     }
 }

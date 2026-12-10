@@ -78,7 +78,8 @@ real tile around Dam Square, cut down to its `transportation` and
    instead of stopping short.
 3. Simplify with Douglas–Peucker, 2 m tolerance.
 4. Split pieces over 255 points (one count byte per record).
-5. If the set is over 32,000 bytes, simplify again at 4 m, then 8 m. If it is
+5. If the set is over 32,000 bytes, counting 4 bytes a point as the watch
+   keeps them, simplify again at 4 m, then 8 m. If it is
    still too big, it is trimmed (`StreetSet.trimmed`): each street splits
    into the part within half the radius and the rest, and the parts fill the
    set in order of distance from the route, a minor street counting 20 m
@@ -90,6 +91,17 @@ real tile around Dam Square, cut down to its `transportation` and
    13 km ride at 250 m used to keep no paths at all and fewer streets at its
    turns than at 100 m; now it keeps about 11 KB of paths and the same
    junctions (`StreetsTest.aDenseCityKeepsPathsAndJunctionsAtAnyRadius`).
+6. Order the records by where along the route each comes closest to it, and
+   cut the set into chunks of whole records (`StreetEncoder.chunks`), each
+   point a step of 2 bytes from the one before ([protocol.md](protocol.md)).
+
+The link takes about 12 seconds a chunk (a 10.5 km ride's 11 chunks took
+2 min 36 s on 2026-12-09). Two things shorten the wait:
+
+- On the link a full set takes about 19,000 bytes instead of 32,000, so
+  8 chunks instead of 14, because points are steps from the one before.
+- The watch draws each chunk as it arrives: the streets around the start
+  show with the first chunk, and the rest fill in along the route.
 
 The watch keeps the set in `Application.Storage`. Indexed, a 32 KB set takes
 about 200 KB of the FR255's memory (see below), which leaves room for the
@@ -105,19 +117,24 @@ arrived, so it never kept the set, and the ride showed no streets. The
 simulator enforces the limit when it runs the app (the demo build, `make
 screenshots`) but not in unit tests, so try heavy sets in the demo build.
 
-To stay under the limit, `Streets.index` reads a complete set in steps of 500
+To stay under the limit, `Streets.index` reads the chunks in steps of 500
 points, counting each street as 3 more (`NavController.INDEX_POINTS`): the
-first step when the last chunk arrives, then one every 50 ms, so a full set of
-8,000 points takes about 30 steps. One call can read about 1,600 points in the
-simulator. A step decodes each street's points once into `xs` and `ys`, keeps
+first step when a chunk arrives, then one every 50 ms until the chunks that
+have arrived are read. A chunk of about 480 city blocks of two points takes
+about five steps, and a full set of 8,000 points about 30. The screen redraws
+each time the chunks in are read. One call can read about 1,600 points in the
+simulator; on 2026-12-10 the demo build read a set of 8,000 points in steps
+within a second. A step decodes each street's points once into `xs` and `ys`, keeps
 its bounding box, and files it by kind under the 256 m cell of the box's
 south-west corner; a street wider or taller than a cell goes in a list that
-every lookup checks. At start-up only the timer indexes the stored set, since
-start-up has just decoded the route.
+every lookup checks. At start-up only the timer indexes the stored set, as one
+piece, since start-up has just decoded the route and a set stored before 0.17
+has records cut across its chunks.
 
 An indexed full set takes about 200 KB of the app's 512 KB, so two do not fit:
-the watch drops the old set before it builds the new one and shows no streets
-until the new one is ready.
+the watch drops the old set at the first chunk of the new one, sets aside
+room for the new set's `n` points, and shows the new streets as they come.
+The stored set changes only when the new one is complete.
 
 Each frame asks for the streets whose box meets the grid box around the
 visible map (`Streets.overlapping`): the round screen above the turn panel,
