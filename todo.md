@@ -7,26 +7,32 @@ itself is not in git.
 ## Measure first
 
 These five measurements decide whether the ideas below are worth doing. They
-need the real FR255 and phone, so a test walk or ride. Log no positions.
+need the real FR255 and phone, so a test walk or ride. Both apps now log
+what each needs (docs/navigation.md, "Measuring a walk"): before the walk,
+run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
+`GARMIN/Apps/LOGS/WRISTNAV.TXT` from the watch.
 
-- [ ] **Redraw rate** while walking and riding: count how often
-  `NavController.updatePosition` returns true. This shows what the steady
-  heading and the redraw trims actually save.
-- [ ] **Work and time per frame** on the FR255, with anti-aliasing and street
-  joints on and off: build with `monkeyc -k` and profile on the watch, since
-  simulator timings mean nothing. This decides the anti-aliasing and joint
-  ideas below.
-- [ ] **Seconds per KB over the watch link** for 2.4, 4.8 and 9.6 KB chunks:
-  log a timestamp at each `WatchLink` SUCCESS. This decides the chunk size and
-  whether a compact street encoding is worth a protocol change.
+- [ ] **Redraw rate** while walking and riding: the watch's `alive: N fixes,
+  M redrew` lines. This shows what the steady heading and the redraw trims
+  actually save.
+- [ ] **Time per frame** on the FR255, with anti-aliasing and street joints
+  on and off: the `alive` lines' frame times, from one build as it is and one
+  with `setAntiAlias(false)` and no joints. The simulator's profiler
+  (`monkeyc -k`) counts the bytecodes, which the watchdog limits. This
+  decides the anti-aliasing and joint ideas below.
+- [ ] **Seconds per KB over the watch link:** the phone's `link:` lines.
+  Routes and the last chunk of each set are smaller than full chunks, so the
+  times show the cost of each message and of each KB; to try 4.8 and 9.6 KB
+  chunks, build with a larger `Protocol.CHUNK_BYTES`. This decides the chunk
+  size and whether a compact street encoding is worth a protocol change.
 - [ ] **Multi-band GPS** (the FR255 has no SatIQ, so it uses all systems on
   L1 and L5): its battery cost per hour, and whether it cuts false off-route
   alarms among tall buildings. Compare one-hour walks with and without "GPS
-  only", logging `Position.Info.accuracy` and the battery level before and
-  after.
-- [ ] **Delays:** the time from sharing a place to guidance, and the reroute
-  delay with the phone screen off: log a timestamp at each step. This shows
-  whether reroutes need a short wakelock.
+  only" by the `alive` lines' battery level and accuracy.
+- [ ] **Delays:** the time from sharing a place to guidance (`find:`,
+  `plan:`, `watch: route … delivered`), and the reroute delay with the phone
+  screen off (`reroute:` lines on both sides). This shows whether reroutes
+  need a short wakelock.
 
 ## Check on a test ride
 
@@ -37,6 +43,12 @@ need the real FR255 and phone, so a test walk or ride. Log no positions.
 
 ## Next
 
+- [ ] Fewer buzzes: no alert where the road runs straight and there is no
+  junction to take.
+- [ ] A data page about the destination: arrival time, distance left, and
+  what else helps.
+- [ ] Walk and public transport: can Wristnav guide a trip such as "walk
+  5 min, metro 5 stops, walk 10 min" reliably? Report first.
 - [ ] On a walk, check the pause menu: START, Resume, and Save closing the
   app and ending navigation on the phone.
 - [ ] Try GPX import on a real downloaded track: a walk in nature and one in

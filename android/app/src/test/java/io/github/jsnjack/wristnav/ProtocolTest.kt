@@ -94,6 +94,14 @@ class ProtocolTest {
     }
 
     @Test
+    fun aFullStreetChunkIsAboutThreeKilobytesOnTheLink() {
+        val chunk = Protocol.streetMessages(4, ByteArray(Protocol.CHUNK_BYTES)).single()
+        // 3,200 base64 characters, and a few bytes for the keys and numbers.
+        assertTrue(Protocol.approximateBytes(chunk) in 3200..3300)
+        assertEquals(5 + (3 + 1) + (3 + 4), Protocol.approximateBytes(mapOf("t" to "stop")))
+    }
+
+    @Test
     fun readsTheWatchMessages() {
         assertEquals(WatchMessage.Hello(3, -1), Protocol.parse(mapOf("t" to "hello", "id" to 3, "sid" to -1)))
         assertEquals(

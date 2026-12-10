@@ -3,7 +3,9 @@ package io.github.jsnjack.wristnav
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.util.Log
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.NavState
@@ -101,6 +103,8 @@ class Navigator(private val context: Context) {
         scope = scope,
         nextId = settings::nextId,
         config = { mode -> settings.values.value.session(mode) },
+        log = { Log.i(WatchLink.TAG, it) },
+        clock = SystemClock::elapsedRealtime,
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
@@ -110,6 +114,8 @@ class Navigator(private val context: Context) {
     private var job: Job? = null
     private var suggestJob: Job? = null
     private var fixJob: Job? = null
+    /** When the current search began, for the timing log; 0 when none is under way. */
+    private var findStartedMs = 0L
 
     val state: StateFlow<NavState> = session.state
     val search: StateFlow<SearchState> = mutableSearch
@@ -196,6 +202,8 @@ class Navigator(private val context: Context) {
         job?.cancel()
         suggestJob?.cancel()
         session.cancel()
+        findStartedMs = SystemClock.elapsedRealtime()
+        Log.i(WatchLink.TAG, if (pickFirst) "find: shared text" else "find: typed text")
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true)
             val input = SharedText.parse(text)
@@ -374,8 +382,11 @@ class Navigator(private val context: Context) {
      */
     private suspend fun plan(place: Place, origin: Grid? = null, early: Deferred<LatLon?>? = null) {
         mutableSearch.value = SearchState(busy = true, pin = place.position)
+        logFind("place found")
         // An early fix that found nothing already waited its 20 s.
         val start = if (early != null) early.await() else location.current()
+        logFind(if (start == null) "no phone position" else "phone position known")
+        findStartedMs = 0L
         if (start == null) {
             mutableSearch.value = SearchState(problem = SearchProblem.NO_LOCATION)
             return
@@ -383,6 +394,16 @@ class Navigator(private val context: Context) {
         mutableHere.value = start
         mutableSearch.value = SearchState()
         session.plan(start, place, settings.values.value.travelMode, origin)
+    }
+
+    /**
+     * Logs a step of finding the place, with the seconds since the search
+     * began, to measure the time from a share to guidance. Never a position.
+     */
+    private fun logFind(step: String) {
+        val began = findStartedMs
+        val after = if (began == 0L) "" else " after %.1f s".format(Locale.ROOT, (SystemClock.elapsedRealtime() - began) / 1000.0)
+        Log.i(WatchLink.TAG, "find: $step$after")
     }
 
     /** Plans a walk along [track] from the phone's position. */

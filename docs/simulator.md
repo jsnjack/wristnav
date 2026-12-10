@@ -95,7 +95,9 @@ keys, such as `launchedFromGlance`), GPS on and off, changes of fix
 accuracy (but not between usable and good, which alternate every few
 seconds), 30 s without a GPS event, the phone link, routes, street sets
 with free memory, off route, arrival, reroute requests, and every minute
-an `alive` line with that minute's GPS events. The last `alive` line
+two `alive` lines: that minute's GPS events, the battery level, and the
+fixes and frames drawn
+([navigation.md](navigation.md#measuring-a-walk)). The last `alive` line
 shows when the app stopped even when the system gives it no `onStop`. It
 never logs a position.
 

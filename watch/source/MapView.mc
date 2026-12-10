@@ -2,6 +2,7 @@ import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
 import Toybox.WatchUi;
 
 //! The street view and the data page (docs/prototypes.html).
@@ -75,6 +76,7 @@ class MapView extends WatchUi.View {
     }
 
     function onUpdate(dc as Dc) as Void {
+        var began = System.getTimer();
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
@@ -90,6 +92,8 @@ class MapView extends WatchUi.View {
         } else {
             drawMap(dc);
         }
+        // The heartbeat logs what frames cost on the watch itself.
+        _c.noteFrame(System.getTimer() - began);
     }
 
     //! Dark: white main streets and light grey small ones on black. Light:

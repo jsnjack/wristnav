@@ -16,6 +16,7 @@ import io.github.jsnjack.wristnav.watch.SendQueue
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 
 /**
  * The link to the watch app through Garmin Connect and the Connect IQ SDK
@@ -208,6 +209,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         val outgoing = queue.next() ?: return
         sending = outgoing
         outgoing.attempts++
+        outgoing.sentAtMs = SendQueue.nowMs()
         try {
             iq.sendMessage(target, app, toJava(outgoing.message)) { _, _, status -> main.post { sent(outgoing, status) } }
         } catch (e: InvalidStateException) {
@@ -223,12 +225,14 @@ class WatchLink(private val context: Context) : WatchChannel {
         if (sending !== outgoing) return
         sending = null
         val type = outgoing.message["t"]
+        val took = seconds(SendQueue.nowMs() - outgoing.sentAtMs)
         if (status == ConnectIQ.IQMessageStatus.SUCCESS) {
+            logDelivery(outgoing, took)
             outgoing.onDelivered()
             next()
             return
         }
-        Log.w(TAG, "sending '$type' failed (attempt ${outgoing.attempts}): $status")
+        Log.w(TAG, "sending '$type' failed after $took s (attempt ${outgoing.attempts}): $status")
         if (outgoing.attempts < MAX_ATTEMPTS && status != ConnectIQ.IQMessageStatus.FAILURE_MESSAGE_TOO_LARGE) {
             queue.retry(outgoing)
             main.postDelayed({ next() }, RETRY_MS)
@@ -236,6 +240,26 @@ class WatchLink(private val context: Context) : WatchChannel {
             next()
         }
     }
+
+    /**
+     * Logs how long a message took over the link and how long it waited in
+     * the queue before that, with its size, to measure seconds per KB.
+     * Street chunks and routes differ in size, so the times show both the
+     * cost of each message and the cost of each KB.
+     */
+    private fun logDelivery(item: SendQueue.Item, took: String) {
+        val message = item.message
+        val what = when (message["t"]) {
+            "streets" -> "streets ${message["sid"]} chunk ${message["seq"]} of ${message["of"]}"
+            "route" -> "route ${message["id"]}"
+            else -> message["t"]
+        }
+        val kb = "%.1f".format(Locale.ROOT, Protocol.approximateBytes(message) / 1024.0)
+        val waited = seconds(item.sentAtMs - item.queuedAtMs)
+        Log.i(TAG, "link: $what, $kb KB, delivered in $took s after $waited s in the queue (attempt ${item.attempts})")
+    }
+
+    private fun seconds(ms: Long): String = "%.1f".format(Locale.ROOT, ms / 1000.0)
 
     private fun fail(e: Exception) {
         Log.w(TAG, "Connect IQ: ${e.message}")

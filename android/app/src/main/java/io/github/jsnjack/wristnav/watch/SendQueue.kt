@@ -12,6 +12,10 @@ class SendQueue {
     /** A message, how often it was tried, and what to do once the watch has it. */
     class Item(val message: Map<String, Any>, val onDelivered: () -> Unit = {}) {
         var attempts = 0
+
+        /** When it was queued and when its last attempt began, in ms of [nowMs], for the link's timing log. */
+        val queuedAtMs = nowMs()
+        var sentAtMs = queuedAtMs
     }
 
     private val items = ArrayDeque<Item>()
@@ -68,4 +72,9 @@ class SendQueue {
 
     private fun sameChunk(a: Map<String, Any>, b: Map<String, Any>?) =
         b != null && b["t"] == "streets" && a["sid"] == b["sid"] && a["seq"] == b["seq"]
+
+    companion object {
+        /** A monotonic clock in milliseconds. */
+        fun nowMs(): Long = System.nanoTime() / 1_000_000
+    }
 }

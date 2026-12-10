@@ -158,6 +158,22 @@ object Protocol {
         }
     }
 
+    /**
+     * About how many bytes [value] takes over the watch link, for the
+     * link's timing log: text by its UTF-8 length, numbers as 4 or 8 bytes,
+     * and a few bytes of framing for each value. Connect IQ's own encoding
+     * is not documented, so this is an estimate.
+     */
+    fun approximateBytes(value: Any?): Int = when (value) {
+        null -> 1
+        is String -> 3 + value.toByteArray(Charsets.UTF_8).size
+        is Long, is Double -> 9
+        is Number, is Boolean -> 5
+        is Map<*, *> -> 5 + value.entries.sumOf { approximateBytes(it.key) + approximateBytes(it.value) }
+        is List<*> -> 5 + value.sumOf { approximateBytes(it) }
+        else -> 5
+    }
+
     fun stop(): Map<String, Any> = mapOf("t" to "stop")
 
     /** Asks the watch to send a reroute request from where it is now. */

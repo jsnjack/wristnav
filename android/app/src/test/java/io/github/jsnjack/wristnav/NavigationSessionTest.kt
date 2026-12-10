@@ -103,8 +103,13 @@ class NavigationSessionTest {
     ) {
         val watch = RecordingWatch()
         val delays = ArrayList<Int>()
+        val logged = ArrayList<String>()
+        var clock = 0L
         private var id = 100
-        val session = NavigationSession(router, streets, watch, scope, { id++ }, retryDelay = { delays.add(it) })
+        val session = NavigationSession(
+            router, streets, watch, scope, { id++ },
+            retryDelay = { delays.add(it) }, log = { logged.add(it) }, clock = { clock },
+        )
         val state: NavState get() = session.state.value
 
         suspend fun planned(): Harness {
@@ -143,6 +148,28 @@ class NavigationSessionTest {
         assertEquals(listOf("route", "streets"), h.watch.types())
         assertEquals(1, h.watch.opened)
         assertEquals(h.watch.sent[1]["sid"], h.watch.sent[0]["sid"])
+    }
+
+    @Test
+    fun theTimingLogTimesEachStepButNamesNoPosition() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(provider = Provider.BROUTER), Fixtures.lRoute()), scope = scope).planned()
+        h.clock = 10_000
+        h.session.send()
+        h.clock = 12_500
+        h.watch.deliver()
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 85))
+        h.clock = 16_000
+        h.watch.deliver()
+        val log = h.logged.joinToString("\n")
+        assertTrue(log, log.contains("plan: BROUTER, 0.4 km"))
+        assertTrue(log, log.contains("send: walk started"))
+        assertTrue(log, log.contains("delivered 2.5 s after the walk started"))
+        assertTrue(log, log.contains("street set 101 complete 2.5 s after the walk started"))
+        assertTrue(log, log.contains("reroute: asked by the watch"))
+        assertTrue(log, log.contains("delivered 3.5 s after the reroute request"))
+        // Neither the origin's degrees nor any other coordinates.
+        assertTrue(log, Regex("""\d+\.\d{3,}""").find(log) == null)
+        assertTrue(log, !log.contains(Fixtures.ORIGIN.lat.toString().take(5)))
     }
 
     @Test

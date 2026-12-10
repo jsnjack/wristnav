@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** A destination. */
 data class Place(val name: String, val position: LatLon, val address: String? = null)
@@ -93,6 +94,10 @@ class NavigationSession(
     private val nextId: () -> Int,
     private val config: (TravelMode) -> SessionConfig = { SessionConfig(WatchConfig(mode = it)) },
     private val retryDelay: suspend (attempt: Int) -> Unit = { delay(minOf(15_000L shl minOf(it, 5), 300_000L)) },
+    /** Writes one line of the timing log (docs/navigation.md, "Measuring a walk"); never a position. */
+    private val log: (String) -> Unit = {},
+    /** A monotonic clock in milliseconds, for the timing log. */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val mutableState = MutableStateFlow(NavState())
     val state: StateFlow<NavState> = mutableState
@@ -113,6 +118,9 @@ class NavigationSession(
     private val heldChunks = HashSet<Int>()
     private var rerouting = false
     private var planCount = 0
+    /** When the walk started or the watch last asked for a reroute, and which, for the timing log. */
+    private var waitingSince = 0L
+    private var waitingFor = ""
 
     /** The street download in progress or waiting to retry; tests join it. */
     var streetsJob: Job? = null
@@ -134,13 +142,16 @@ class NavigationSession(
         if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
         reset()
         val plan = ++planCount
+        val began = clock()
         mutableState.value = NavState(Phase.PLANNING, place, mode = mode)
         val route = try {
             router.route(start, place.position, null, mode).timedFor(mode)
         } catch (e: RouteException) {
+            log("plan: no route after ${since(began)} s, ${e.reason}")
             if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = mode)
             return false
         }
+        log("plan: ${describe(route)} in ${since(began)} s")
         if (plan != planCount) return false
         return preview(place, route, mode, origin)
     }
@@ -156,6 +167,7 @@ class NavigationSession(
         if (phase == Phase.NAVIGATING) watch.send(Protocol.stop())
         reset()
         val plan = ++planCount
+        val began = clock()
         val points = withContext(Dispatchers.Default) { TrackRoute.prepare(file.points) }
         val place = Place(file.name ?: TRACK_NAME, points.last())
         mutableState.value = NavState(Phase.PLANNING, place, mode = mode, isTrack = true)
@@ -179,6 +191,7 @@ class NavigationSession(
         if (plan != planCount) return false
         val turns = withContext(Dispatchers.Default) { TrackRoute.bends(onGrid) }
         val route = TrackRoute.join(points, turns, index, leadIn, mode, startGrid)
+        log("plan: track, ${describe(route)}, lead-in ${leadIn?.provider ?: "none"}, in ${since(began)} s")
         // Before preview, whose street download needs to know it is for a track.
         track = TrackWalk(points, turns, index, leadIn)
         if (preview(place, route, mode, origin, isTrack = true)) return true
@@ -214,6 +227,8 @@ class NavigationSession(
     fun send() {
         if (phase != Phase.PREVIEW) return
         mutableState.update { it.copy(phase = Phase.NAVIGATING, problem = null) }
+        waitFor("the walk started")
+        log("send: walk started")
         sendRoute()
         if (streetsBytes != null) sendStreets()
         watch.openApp()
@@ -230,6 +245,7 @@ class NavigationSession(
                     message.partialStreetsId == streetsId -> heldChunks.addAll(message.heldChunks)
                 }
                 mutableState.update { it.copy(delivery = it.delivery.copy(route = hasRoute, chunks = heldChunks.size)) }
+                log("watch: hello, route ${if (hasRoute) "held" else "missing"}, ${heldChunks.size} of ${mutableState.value.delivery.of} street chunks")
                 if (!hasRoute) sendRoute()
                 if (streetsBytes != null && message.streetsId != streetsId) {
                     // Chunks of this set that reached the watch before its hello need not travel again.
@@ -247,7 +263,9 @@ class NavigationSession(
 
     /** Asks the watch for its position, which comes back as a reroute request. */
     fun rerouteNow() {
-        if (phase == Phase.NAVIGATING) watch.send(Protocol.locate())
+        if (phase != Phase.NAVIGATING) return
+        log("reroute: asked on the phone")
+        watch.send(Protocol.locate())
     }
 
     /**
@@ -270,6 +288,8 @@ class NavigationSession(
         val place = mutableState.value.place ?: return
         val currentGrid = grid ?: return
         rerouting = true
+        waitFor("the reroute request")
+        log("reroute: asked by the watch")
         try {
             val walk = track
             val found = if (walk != null) {
@@ -278,6 +298,7 @@ class NavigationSession(
                 router.route(request.position, place.position, request.heading, mode).timedFor(mode)
             }
             val route = withContext(Dispatchers.Default) { named(found, currentGrid) }
+            log("reroute: ${describe(route)} in ${since(waitingSince)} s")
             if (phase != Phase.NAVIGATING) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
             routeId = nextId()
@@ -287,9 +308,11 @@ class NavigationSession(
             sendRoute()
             if (streetsJob?.isActive != true && !covers(route)) loadStreets()
         } catch (e: RouteException) {
+            log("reroute: no route after ${since(waitingSince)} s, ${e.reason}")
             val problem = if (e.reason == RouteException.Reason.NETWORK) Problem.NO_NETWORK else Problem.REROUTE_FAILED
             mutableState.update { it.copy(problem = problem) }
         } catch (e: TooFarException) {
+            log("reroute: the route leaves the walk's grid")
             mutableState.update { it.copy(problem = Problem.TOO_FAR) }
         } finally {
             rerouting = false
@@ -329,6 +352,7 @@ class NavigationSession(
                 mutableState.update { it.copy(streets = StreetsStatus.LOADING) }
                 val radius = config(mode).streetRadius
                 val forTrack = track != null
+                val began = clock()
                 val result = try {
                     val data = streetSource.fetch(route.points, radius)
                     withContext(Dispatchers.Default) {
@@ -344,6 +368,7 @@ class NavigationSession(
                 }
                 if (phase != Phase.PREVIEW && phase != Phase.NAVIGATING) return@launch
                 if (result == null) {
+                    log("streets: download failed after ${since(began)} s (attempt ${attempt + 1})")
                     mutableState.update { it.copy(streets = StreetsStatus.FAILED) }
                     retryDelay(attempt++)
                     continue
@@ -357,6 +382,7 @@ class NavigationSession(
                 heldChunks.clear()
                 nameTurns()
                 val chunks = Protocol.streetMessages(streetsId, bytes).size
+                log("streets: set $streetsId, ${kilobytes(bytes.size)} KB in $chunks chunks, ready in ${since(began)} s")
                 mutableState.update {
                     it.copy(
                         streets = StreetsStatus.READY,
@@ -434,6 +460,7 @@ class NavigationSession(
         val route = watchRoute ?: return
         val id = routeId
         watch.send(Protocol.routeMessage(id, streetsId, currentGrid, route, place.name, config(mode).watch)) {
+            log("watch: route $id delivered ${since(waitingSince)} s after $waitingFor")
             if (id == routeId) mutableState.update { it.copy(delivery = it.delivery.copy(route = true)) }
         }
     }
@@ -446,10 +473,28 @@ class NavigationSession(
             watch.send(chunk) {
                 if (id == streetsId && heldChunks.add(chunk["seq"] as Int)) {
                     mutableState.update { it.copy(delivery = it.delivery.copy(chunks = heldChunks.size)) }
+                    if (heldChunks.size == mutableState.value.delivery.of) {
+                        log("watch: street set $id complete ${since(waitingSince)} s after $waitingFor")
+                    }
                 }
             }
         }
     }
+
+    private fun waitFor(what: String) {
+        waitingSince = clock()
+        waitingFor = what
+    }
+
+    /** Seconds since [ms] on [clock], with one decimal. */
+    private fun since(ms: Long): String = "%.1f".format(Locale.ROOT, (clock() - ms) / 1000.0)
+
+    private fun kilobytes(bytes: Int): String = "%.1f".format(Locale.ROOT, bytes / 1024.0)
+
+    /** A route for the timing log: who planned it and its size, but no position. */
+    private fun describe(route: WalkRoute): String =
+        "${route.provider ?: "no router"}, ${"%.1f".format(Locale.ROOT, route.distanceMetres / 1000)} km, " +
+            "${route.points.size} points, ${route.turnCount} turns"
 
     private fun finish() {
         reset()

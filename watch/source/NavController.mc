@@ -170,6 +170,15 @@ class NavController {
     private var _gpsAccuracy as Number = -1;
     private var _lastGpsEventMs as Number = 0;
     private var _checks as Number = 0;
+    // For the heartbeat's measurements: fixes since it and how many of them
+    // redrew, the frames drawn, their total and longest time in ms, and when
+    // the last reroute request went (System.getTimer).
+    private var _fixes as Number = 0;
+    private var _fixRedraws as Number = 0;
+    private var _frames as Number = 0;
+    private var _frameMs as Number = 0;
+    private var _frameMaxMs as Number = 0;
+    private var _rerouteAskedMs as Number = 0;
     //! Timer ticks since start-up; the GPS ring turns with them.
     public var ticks as Number = 0;
     // When the last fix came (System.getTimer), whether the screen shows GPS
@@ -575,12 +584,30 @@ class NavController {
     //! Logs once a minute that the app is alive, with how many GPS events
     //! came in that minute and the accuracy the watch itself reports, which
     //! tells a sky without satellites from events that do not reach the app.
+    //! The battery level, the fixes that redrew the screen and the time
+    //! each frame took measure what GPS and drawing cost (docs/simulator.md).
     private function logHeartbeat() as Void {
         var stats = System.getSystemStats();
         Log.line("alive: gps " + (gpsOn ? "on" : "off") + ", " + _gpsEvents + " events, accuracy " + _gpsAccuracy
             + ", watch accuracy " + Position.getInfo().accuracy + ", fix " + hasFix + ", recording " + recorder.isRecording()
-            + ", free " + stats.freeMemory / 1024 + " KB");
+            + ", free " + stats.freeMemory / 1024 + " KB, battery " + stats.battery.format("%.1f") + "%");
+        Log.line("alive: " + _fixes + " fixes, " + _fixRedraws + " redrew; " + _frames + " frames, "
+            + (_frames > 0 ? _frameMs / _frames : 0) + " ms average, " + _frameMaxMs + " ms longest");
         _gpsEvents = 0;
+        _fixes = 0;
+        _fixRedraws = 0;
+        _frames = 0;
+        _frameMs = 0;
+        _frameMaxMs = 0;
+    }
+
+    //! Counts a frame MapView drew in ms milliseconds, for the heartbeat.
+    function noteFrame(ms as Number) as Void {
+        _frames++;
+        _frameMs += ms;
+        if (ms > _frameMaxMs) {
+            _frameMaxMs = ms;
+        }
     }
 
     //! Logs a change of GPS accuracy, and counts the event. Usable and good
@@ -636,8 +663,11 @@ class NavController {
         }
         var degrees = location.toDegrees();
         var speed = info.speed;
-        updatePosition(degrees[0].toDouble(), degrees[1].toDouble(), info.heading,
-            speed == null ? 0.0f : speed, now());
+        _fixes++;
+        if (updatePosition(degrees[0].toDouble(), degrees[1].toDouble(), info.heading,
+                speed == null ? 0.0f : speed, now())) {
+            _fixRedraws++;
+        }
     }
 
     //! Moves the walker to a position given in degrees; the demo build calls
@@ -841,7 +871,8 @@ class NavController {
             return;
         }
         Log.line("route: " + route.id + ", " + route.xs.size() + " points, " + route.turns.size() + " turns"
-            + (announce ? "" : ", restored"));
+            + (announce ? "" : ", restored")
+            + (rerouting ? ", " + (System.getTimer() - _rerouteAskedMs) / 1000 + " s after the reroute request" : ""));
         var config = message["cfg"];
         if (config instanceof Array && config.size() >= 4) {
             guidance.offRouteMetres = (config[0] as Number).toFloat();
@@ -1121,6 +1152,7 @@ class NavController {
         _lastRerouteAt = time;
         reroutesUnanswered++;
         rerouting = true;
+        _rerouteAskedMs = System.getTimer();
         Log.line("reroute: asked, " + reroutesUnanswered + " unanswered");
         var degrees = grid.toDegrees(x, y);
         var bearing = Math.toDegrees(heading).toNumber();

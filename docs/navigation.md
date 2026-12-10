@@ -193,6 +193,41 @@ The phone does no periodic work: it reads its position only when it plans,
 sends to the watch only when there is something new, and retries a failed
 street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
 
+### Measuring a walk
+
+Both apps log what a test walk or ride needs to measure the cost of GPS,
+drawing and the watch link, and the delays the walker waits through. No
+line holds a position.
+
+On the watch (`WRISTNAV.TXT`, [simulator.md](simulator.md#crashes-on-the-watch)),
+every minute:
+
+- `alive: gps on, …, battery 87.5%`: the battery level, to compare an
+  hour with and without "GPS only", next to the fix accuracy.
+- `alive: 60 fixes, 22 redrew; 25 frames, 41 ms average, 120 ms longest`:
+  how many fixes redrew the screen, and the time `MapView.onUpdate` took on
+  the watch itself, where simulator timings mean nothing.
+
+A route that answers a reroute request says `…, 6 s after the reroute request`.
+
+On the phone (`adb logcat -s Wristnav`, with the time of each line):
+
+- `find: …`, `plan: …`, `streets: …`: the steps from a share or search to
+  the preview, with seconds since the search began, the router and its
+  time, and the street set's size.
+- `send: walk started`, then `watch: route 12 delivered 3.1 s after the walk
+  started` and `watch: street set 13 complete …`; the same after `reroute:
+  asked by the watch`, which shows how long a reroute takes with the screen
+  off.
+- `link: streets 13 chunk 2 of 7, 3.2 KB, delivered in 2.4 s after 0.3 s in
+  the queue`: one line for each message the watch received. Routes and the
+  last, shorter chunk of a set differ in size, so these times give both the
+  cost of each message and the cost of each KB.
+
+Android keeps one small log buffer for all apps together, so raise its
+size before a long walk (`adb logcat -G 16M`) and save the lines soon after
+(`adb logcat -d -s Wristnav > walk.log`).
+
 ## The session on the phone (`NavigationSession.kt`)
 
 | Phase | Entered by | Leaves to |
