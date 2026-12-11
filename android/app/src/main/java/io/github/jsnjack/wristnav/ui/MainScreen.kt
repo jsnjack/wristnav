@@ -403,15 +403,18 @@ private fun SearchField(
             if (query.isNotEmpty()) {
                 IconButton(onClick = onClear) { Icon(Icons.Default.Close, stringResource(R.string.clear)) }
             } else {
-                MoreMenu(onImport, onHistory, onSettings)
+                IconButton(onClick = onHistory) {
+                    Icon(AppIcons.History, stringResource(R.string.history), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                MoreMenu(onImport, onSettings)
             }
         }
     }
 }
 
-/** The search bar's menu: Import GPX track, which picks a file, History and Settings. */
+/** The search bar's menu: Import GPX track, which picks a file, and Settings. */
 @Composable
-private fun MoreMenu(onImport: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) {
+private fun MoreMenu(onImport: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -424,14 +427,6 @@ private fun MoreMenu(onImport: () -> Unit, onHistory: () -> Unit, onSettings: ()
                 onClick = {
                     open = false
                     onImport()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.history)) },
-                leadingIcon = { Icon(AppIcons.History, null) },
-                onClick = {
-                    open = false
-                    onHistory()
                 },
             )
             DropdownMenuItem(

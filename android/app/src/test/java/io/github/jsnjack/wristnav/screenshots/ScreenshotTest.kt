@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -169,6 +170,17 @@ class ScreenshotTest {
     @Test
     fun journey() = capture("9-journey") {
         JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+    }
+
+    @Test
+    fun journeyMap() {
+        // A tap on the journey's map shows it full screen.
+        compose.setContent {
+            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+        }
+        compose.onNodeWithContentDescription("Full screen").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("9-journey-map"))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.github.jsnjack.wristnav.ui
 
 import android.text.format.DateFormat
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,14 +12,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -70,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -417,14 +426,25 @@ private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float,
 /**
  * One journey: the map with the route as planned (dashed), the way walked
  * and where the walker left the route, then when, the watch's numbers, what
- * happened on the way, and Go there, Same way and GPX. ⋮ holds Delete.
+ * happened on the way, and Go there, Same way and GPX. ⋮ holds Delete. A tap
+ * on the map shows it full screen, where it pans and zooms; Back returns.
  * [map] draws the map into the space it is given.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: @Composable (MapModel, PaddingValues) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
+    var fullMap by rememberSaveable(journey.id) { mutableStateOf(false) }
     val recorded = journey.recorded
+    val rides = journey.rides.filter { it.alight < journey.planned.size }
+        .map { MapRide(journey.planned.subList(it.board, it.alight + 1), it.colour) }
+    val marks = journey.events.mapNotNull { event -> event.position.takeIf { event.kind == JourneyEvent.Kind.REROUTE } }
+    val model = MapModel(destination = journey.destination.position, rides = rides, planned = journey.planned, walked = journey.walked, marks = marks)
+    if (fullMap) {
+        BackHandler { fullMap = false }
+        FullMap(model, map) { fullMap = false }
+        return
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -439,12 +459,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            val rides = journey.rides.filter { it.alight < journey.planned.size }
-                .map { MapRide(journey.planned.subList(it.board, it.alight + 1), it.colour) }
-            val marks = journey.events.mapNotNull { event -> event.position.takeIf { event.kind == JourneyEvent.Kind.REROUTE } }
-            Box(Modifier.fillMaxWidth().height(280.dp)) {
-                map(MapModel(destination = journey.destination.position, rides = rides, planned = journey.planned, walked = journey.walked, marks = marks), PaddingValues(0.dp))
-            }
+            MapPreview(model, map) { fullMap = true }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(modeIcon(journey.mode), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -491,6 +506,61 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
         }
     }
 }
+
+/**
+ * A journey's map on its page. A layer over it takes every touch, so a drag
+ * scrolls the page instead of the map and a pinch never half-zooms it; a tap
+ * calls [onOpen].
+ */
+@Composable
+private fun MapPreview(model: MapModel, map: @Composable (MapModel, PaddingValues) -> Unit, onOpen: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(280.dp)) {
+        map(model, PaddingValues(0.dp))
+        Box(Modifier.matchParentSize().clickable(onClick = onOpen)) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(12.dp).size(40.dp)
+                    .shadow(4.dp, CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AppIcons.Fullscreen, stringResource(R.string.full_screen), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/**
+ * A journey's map over the whole screen, edge to edge, with a back button
+ * over its top corner; the route fits between that and the navigation bar.
+ */
+@Composable
+private fun FullMap(model: MapModel, map: @Composable (MapModel, PaddingValues) -> Unit, onClose: () -> Unit) {
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    Box(Modifier.fillMaxSize()) {
+        map(
+            model,
+            PaddingValues(
+                start = safe.calculateStartPadding(direction),
+                top = safe.calculateTopPadding() + BACK_MARGIN + BACK_SIZE,
+                end = safe.calculateEndPadding(direction),
+                bottom = safe.calculateBottomPadding(),
+            ),
+        )
+        Surface(
+            onClick = onClose,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 6.dp,
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(BACK_MARGIN).size(BACK_SIZE),
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+        }
+    }
+}
+
+private val BACK_MARGIN = 12.dp
+private val BACK_SIZE = 48.dp
 
 /** A number on a journey's page: its value, a unit in smaller type, and what it is. */
 private data class Stat(val value: String, val unit: String?, val label: String)
@@ -574,13 +644,16 @@ private fun TripSplit(walkingSeconds: Long, walkingMetres: Double, aboardSeconds
     }
 }
 
-/** What happened when: sent, reroutes, arrival, and how the walk ended on the watch. */
+/**
+ * What happened when: sent, new destinations, arrival, and how the walk
+ * ended on the watch. Reroutes show on the map and in the numbers instead.
+ */
 @Composable
 private fun Timeline(journey: Journey, zone: ZoneId) {
     val recorded = journey.recorded
     val lines = ArrayList<Pair<Instant, String>>()
     for (event in journey.events) {
-        lines.add(event.at to eventText(event))
+        eventText(event)?.let { lines.add(event.at to it) }
     }
     val arrived = recorded?.arrived
     if (arrived != null && journey.events.none { it.kind == JourneyEvent.Kind.ARRIVED }) {
@@ -605,11 +678,12 @@ private fun Timeline(journey: Journey, zone: ZoneId) {
     }
 }
 
+/** The timeline's line for [event]; null for a reroute, which it leaves out. */
 @Composable
-private fun eventText(event: JourneyEvent): String = when (event.kind) {
+private fun eventText(event: JourneyEvent): String? = when (event.kind) {
     JourneyEvent.Kind.SENT -> event.provider?.let { stringResource(R.string.event_sent_by, providerName(it)) } ?: stringResource(R.string.event_sent)
     JourneyEvent.Kind.NEW_DESTINATION -> stringResource(R.string.event_new_destination, event.name.orEmpty())
-    JourneyEvent.Kind.REROUTE -> stringResource(R.string.event_reroute, Units.distance(event.metres ?: 0.0))
+    JourneyEvent.Kind.REROUTE -> null
     JourneyEvent.Kind.ARRIVED -> stringResource(R.string.event_arrived)
     JourneyEvent.Kind.STOPPED -> stringResource(R.string.event_stopped)
 }

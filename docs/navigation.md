@@ -358,8 +358,8 @@ The map shows the walker (blue dot), the route (magenta, as on the watch) and
 the destination pin, and fits the route between the search bar and the panel.
 Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
-then cancels a preview. The ⋮ menu in the search bar holds **Import GPX
-track**, **History** and **Settings**.
+then cancels a preview. The search bar has a **History** button, and its ⋮
+menu holds **Import GPX track** and **Settings**.
 
 The place's card in TRIPS and both PREVIEWs has a star before its close
 button, to save the place as a favourite ([sharing.md](sharing.md),
@@ -443,7 +443,7 @@ the one before (last week from its first day up to today's weekday).
 | Screen | Shows |
 |--------|-------|
 | History | **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters; tapped again, all show), then every journey, newest first, under its month: the shape of the way walked (the planned route until the watch reports; rides dashed), the destination, mode, day and time, distance and time. ⋮ holds **Delete all**, which asks first |
-| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, and a red ring where the walker left the route; the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; the timeline; **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
+| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, and a red ring where the walker left the route. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; the timeline (sent, new destinations, arrival, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
 
 During a walk Go there and Same way wait like a share: the phone asks
 whether the new walk replaces the current one.

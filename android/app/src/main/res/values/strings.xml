@@ -177,6 +177,7 @@
     <string name="transit_attribution">Public transport by Transitous</string>
 
     <string name="history">History</string>
+    <string name="full_screen">Full screen</string>
     <string name="history_empty">Each walk, ride and trip shows here once you end it on the watch.</string>
     <string name="history_week">This week</string>
     <string name="history_walking">Walking</string>
@@ -211,7 +212,6 @@
     <string name="event_sent">Sent to the watch</string>
     <string name="event_sent_by">Sent to the watch · %1$s</string>
     <string name="event_new_destination">New destination: %1$s</string>
-    <string name="event_reroute">Off route · new route %1$s</string>
     <string name="event_arrived">Arrived</string>
     <string name="event_stopped">Stopped on the phone</string>
     <string name="event_ended">Ended on the watch</string>
