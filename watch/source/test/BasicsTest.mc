@@ -208,18 +208,35 @@ function streetsLeaveOutPathsThenMinorStreetsOverBudget(logger as Logger) as Boo
 (:test)
 function trackSkipsSmallStepsAndThins(logger as Logger) as Boolean {
     var track = new Track();
-    track.add(0.0f, 0.0f);
-    track.add(3.0f, 0.0f);
+    track.add(0.0f, 0.0f, 1000);
+    track.add(3.0f, 0.0f, 1005);
     Test.assertEqual(track.xs.size(), 1);
+    Test.assertEqual(track.ts[0], 1000);
     for (var i = 1; i <= 400; i++) {
-        track.add(0.0f, i * 10.0f);
+        track.add(0.0f, i * 10.0f, 1000 + i * 7);
     }
-    // 401 points thin to the newest and every other one before it.
+    // 401 points thin to the newest and every other one before it, times too.
     Test.assertEqual(track.xs.size(), 201);
+    Test.assertEqual(track.ts.size(), 201);
     Test.assertEqual(track.ys[200], 4000.0f);
     Test.assertEqual(track.ys[199], 3980.0f);
+    Test.assertEqual(track.ts[200], 1000 + 400 * 7);
+    Test.assertEqual(track.ts[199], 1000 + 398 * 7);
     track.clear();
-    return track.xs.size() == 0;
+    return track.xs.size() == 0 && track.ts.size() == 0;
+}
+
+(:test)
+function codecWritesSecondsSinceAStart(logger as Logger) as Boolean {
+    Test.assertEqual(Codec.seconds([] as Array<Number>, 0), "");
+    // Before the start counts as 0, past 18 hours as 65535.
+    var bytes = Codec.fromBase64(Codec.seconds([90, 100, 130, 1100, 100 + 70000] as Array<Number>, 100));
+    Test.assertEqual(bytes.size(), 10);
+    Test.assertEqual(Codec.int16(bytes, 0), 0);
+    Test.assertEqual(Codec.int16(bytes, 2), 0);
+    Test.assertEqual(Codec.int16(bytes, 4), 30);
+    Test.assertEqual(Codec.int16(bytes, 6), 1000);
+    return bytes[8] == 0xFF && bytes[9] == 0xFF;
 }
 
 (:test)

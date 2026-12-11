@@ -41,6 +41,26 @@ module Codec {
         return toBase64(bytes);
     }
 
+    //! Base64 of the times as big-endian uint16 seconds since from, kept
+    //! within 0 and 65535 (18 hours): "trkt" for the track's points.
+    function seconds(ts as Array<Number>, from as Number) as String {
+        if (ts.size() == 0) {
+            return "";
+        }
+        var bytes = new [ts.size() * 2]b;
+        for (var i = 0; i < ts.size(); i++) {
+            var v = ts[i] - from;
+            if (v < 0) {
+                v = 0;
+            } else if (v > 65535) {
+                v = 65535;
+            }
+            bytes[i * 2] = (v >> 8) & 0xFF;
+            bytes[i * 2 + 1] = v & 0xFF;
+        }
+        return toBase64(bytes);
+    }
+
     //! Writes a rounded value, kept within the int16 range, at offset.
     function putInt16(bytes as ByteArray, offset as Number, value as Float) as Void {
         var v = Math.round(value).toNumber();

@@ -113,10 +113,10 @@ and main streets on top whatever the order.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). A walk whose summary the phone has not had yet rides along as `sum` and `trk` (since 0.19). |
+| `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). A walk whose summary the phone has not had yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `arrived` | `id` | The walker is within 20 m of the end. |
-| `stop` | `sum`, `trk` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded and `trk` the way walked (since 0.19; before, `stop` had no keys). The watch shows the walk's summary page until a button is pressed, or for 10 s after this reached the phone. |
+| `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after this reached the phone. |
 
 ### The walk's summary
 
@@ -141,6 +141,15 @@ History (docs/navigation.md, "History"). Times are seconds since 1970.
 `trk` is the watch's track of the walk, at most 400 points thinned evenly,
 as base64 of big-endian int16 `x, y` pairs on that grid, like a route's
 `pts`. Both hold positions, so neither side logs them.
+
+`trkt` holds one time for each point of `trk`: base64 of big-endian uint16
+seconds since `start`, from 0 (also for points kept from before the
+recording) to 65535 (18 hours and later). The watch keeps a point only 8 m
+from the one before, so a stop adds no point: it shows as a long time
+between two points, which History reads as the walker stopping
+([navigation.md](navigation.md#history-history-uihistoryuikt)). A phone
+older than 0.20 ignores it; a `trkt` whose count differs from `trk`'s counts
+as missing.
 
 When the walk ends, the watch keeps the `stop` message in its storage, sends
 it if the phone is in reach, and tries again every 15 s while the summary

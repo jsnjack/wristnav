@@ -93,7 +93,9 @@ import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
+import io.github.jsnjack.wristnav.history.JourneyStop
 import io.github.jsnjack.wristnav.history.Period
+import io.github.jsnjack.wristnav.history.Stops
 import io.github.jsnjack.wristnav.history.Totals
 import io.github.jsnjack.wristnav.nav.Units
 import io.github.jsnjack.wristnav.route.Provider
@@ -439,7 +441,11 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
     val rides = journey.rides.filter { it.alight < journey.planned.size }
         .map { MapRide(journey.planned.subList(it.board, it.alight + 1), it.colour) }
     val marks = journey.events.mapNotNull { event -> event.position.takeIf { event.kind == JourneyEvent.Kind.REROUTE } }
-    val model = MapModel(destination = journey.destination.position, rides = rides, planned = journey.planned, walked = journey.walked, marks = marks)
+    val stops = remember(journey) { Stops.of(journey) }
+    val model = MapModel(
+        destination = journey.destination.position, rides = rides, planned = journey.planned, walked = journey.walked,
+        marks = marks, stops = stops.map { it.position },
+    )
     if (fullMap) {
         BackHandler { fullMap = false }
         FullMap(model, map) { fullMap = false }
@@ -473,7 +479,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                     Text("$day, $times", style = MaterialTheme.typography.titleMedium)
                 }
                 Numbers(journey)
-                Timeline(journey, zone)
+                Timeline(journey, stops, zone)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { actions.goThere(journey) }, modifier = Modifier.weight(1f).height(48.dp)) {
                         Text(stringResource(R.string.history_go_there), maxLines = 1)
@@ -645,15 +651,18 @@ private fun TripSplit(walkingSeconds: Long, walkingMetres: Double, aboardSeconds
 }
 
 /**
- * What happened when: sent, new destinations, arrival, and how the walk
- * ended on the watch. Reroutes show on the map and in the numbers instead.
+ * What happened when: sent, new destinations, [stops], arrival, and how the
+ * walk ended on the watch. Reroutes show on the map and in the numbers instead.
  */
 @Composable
-private fun Timeline(journey: Journey, zone: ZoneId) {
+private fun Timeline(journey: Journey, stops: List<JourneyStop>, zone: ZoneId) {
     val recorded = journey.recorded
     val lines = ArrayList<Pair<Instant, String>>()
     for (event in journey.events) {
         eventText(event)?.let { lines.add(event.at to it) }
+    }
+    for (stop in stops) {
+        lines.add(stop.at to stringResource(R.string.event_stop, Units.duration(stop.seconds.toDouble())))
     }
     val arrived = recorded?.arrived
     if (arrived != null && journey.events.none { it.kind == JourneyEvent.Kind.ARRIVED }) {

@@ -88,6 +88,9 @@ val WalkedColor = Color(0xFF0088E0)
 /** Where the walker left the route, in History. */
 val RerouteColor = Color(0xFFD32F2F)
 
+/** Where the walker stopped, in History: amber, apart from the reroutes' red. */
+val StopColor = Color(0xFFF9A825)
+
 @Composable
 fun WristnavTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)

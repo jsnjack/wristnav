@@ -39,7 +39,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     NavController.mc       owns all state: GPS, phone messages, guidance, reroute requests, storage, the walk's summary
     Guidance.mc            route matching, turn alerts, off-route and arrival, rides on public transport (pure logic)
     Route.mc Streets.mc    decode the phone's messages; Codec.mc base64 and int16, Geo.mc the grid
-    Track.mc               the walked path, thinned to 400 points
+    Track.mc               the walked path with its times, thinned to 400 points
     MapView.mc Draw.mc     the map page, data page and waiting page; arrows, flag, icons
     NavDelegate.mc         buttons and the pause menu
     Recorder.mc Buzz.mc    activity recording and vibration patterns
@@ -59,7 +59,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
     nav/                   NavigationSession: plan, send, hello, reroute, street retries; HistoryLog
-    history/               History: Journey, HistoryBook (one JSON file each), Totals; the watch's summary completes a journey
+    history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops; the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi
     Navigator.kt           wires session, watch link, location, search; one per process

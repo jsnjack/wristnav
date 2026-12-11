@@ -28,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.jsnjack.wristnav.SearchState
 import io.github.jsnjack.wristnav.SettingsValues
 import io.github.jsnjack.wristnav.WatchLink
+import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.Journey
@@ -56,6 +57,7 @@ import io.github.jsnjack.wristnav.transit.TripRoute
 import io.github.jsnjack.wristnav.ui.MainUi
 import io.github.jsnjack.wristnav.ui.MapModel
 import io.github.jsnjack.wristnav.ui.RerouteColor
+import io.github.jsnjack.wristnav.ui.StopColor
 import io.github.jsnjack.wristnav.ui.RouteColor
 import io.github.jsnjack.wristnav.ui.WalkedColor
 import io.github.jsnjack.wristnav.watch.WatchSummary
@@ -204,7 +206,7 @@ class ScreenshotTest {
         val vondel = loop(LatLon(52.3580, 4.8686), 600.0)
         val oost = loop(LatLon(52.3600, 4.9350), 900.0)
         return listOf(
-            made("2026-12-10T16:32:00Z", TravelMode.WALK, centraal, walk, listOf(detour), 14, 1050.0, reroutes = listOf(walk.points[14])),
+            made("2026-12-10T16:32:00Z", TravelMode.WALK, centraal, walk, listOf(detour), 14, 1050.0, reroutes = listOf(walk.points[14]), stopAt = 30),
             made("2026-12-09T08:05:00Z", TravelMode.TRANSIT, Place("Noorderpark", LatLon(52.3893, 4.9255)), trip, tripWalks, 14, 1020.0, aboard = 1260),
             made("2026-12-07T10:15:00Z", TravelMode.CYCLE, Place("Vondelpark", LatLon(52.3580, 4.8686)), route(vondel), listOf(vondel), 22, 5400.0),
             made("2026-12-05T18:40:00Z", TravelMode.CYCLE, Place("Sportfondsenbad Oost", LatLon(52.3580, 4.9300)), route(oost), listOf(oost), 35, 8900.0),
@@ -223,6 +225,7 @@ class ScreenshotTest {
         aboard: Long = 0,
         reroutes: List<LatLon> = emptyList(),
         isTrack: Boolean = false,
+        stopAt: Int? = null,
     ): Journey {
         val start = Instant.parse(at)
         val sent = start.minusSeconds(40)
@@ -235,7 +238,16 @@ class ScreenshotTest {
             start, end, metres, minutes * 60, aboard, 104 + minutes.toInt() % 9, 138, 3, end.minusSeconds(30),
             mode == TravelMode.CYCLE, keptOnGarmin = minutes > 40, listOf(start),
         )
-        return Journey(sent.toEpochMilli(), sent, mode, place, planned, route.distanceMetres, rides, route.provider, isTrack, listOf(1), events, recorded, walked)
+        // The watch's times at 1.3 m/s, with 4 minutes standing at point [stopAt] of the first part.
+        var clock = start
+        val times = walked.mapIndexed { part, points ->
+            points.mapIndexed { i, p ->
+                if (i > 0) clock = clock.plusSeconds((Geometry.metres(points[i - 1], p) / 1.3).toLong().coerceAtLeast(1))
+                if (part == 0 && i - 1 == stopAt) clock = clock.plusSeconds(240)
+                clock
+            }
+        }
+        return Journey(sent.toEpochMilli(), sent, mode, place, planned, route.distanceMetres, rides, route.provider, isTrack, listOf(1), events, recorded, walked, times)
     }
 
     /** A round ride of [radius] metres about [centre]. */
@@ -412,6 +424,10 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
         }
         for (mark in model.marks) {
             drawCircle(RerouteColor, 24f, at(mark), style = Stroke(width = 8f))
+        }
+        for (stop in model.stops) {
+            drawCircle(Color.White, 21f, at(stop))
+            drawCircle(StopColor, 16f, at(stop))
         }
         model.here?.let {
             drawCircle(Color.White, 25f, at(it))

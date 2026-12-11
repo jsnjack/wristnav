@@ -23,7 +23,9 @@ import java.time.Instant
 /**
  * A journey as JSON, one file each (FileJourneyStore): times in
  * milliseconds since 1970, routes and the way walked as encoded polylines
- * with six decimals, about 5 KB a journey.
+ * with six decimals, about 5 KB a journey. The times the way walked was
+ * reached go in "walkedAt", part by part: the first in seconds since 1970,
+ * then the seconds from each point to the next, about 1.5 KB more.
  */
 object JourneyJson {
     private const val PRECISION = 6
@@ -56,6 +58,8 @@ object JourneyJson {
         put("events", buildJsonArray { j.events.forEach { add(event(it)) } })
         j.recorded?.let { put("recorded", recorded(it)) }
         put("walked", buildJsonArray { j.walked.forEach { add(JsonPrimitive(Polyline.encode(it, PRECISION))) } })
+        val times = j.walkedTimes
+        if (times.any { it.isNotEmpty() }) put("walkedAt", buildJsonArray { times.forEach { add(seconds(it)) } })
     }.toString()
 
     /** What [encode] wrote; null when it is not a journey. */
@@ -66,6 +70,9 @@ object JourneyJson {
             return null
         }
         val destination = place(o["destination"] as? JsonObject) ?: return null
+        val walked = o.array("walked").map { (it as? JsonPrimitive)?.contentOrNull?.let(::points).orEmpty() }
+        val walkedAt = o.array("walkedAt").map { times(it as? JsonArray) }
+        val kept = walked.indices.filter { walked[it].size >= 2 }
         return Journey(
             id = o.long("id") ?: return null,
             sent = Instant.ofEpochMilli(o.long("sent") ?: return null),
@@ -82,7 +89,8 @@ object JourneyJson {
             routeIds = o.array("routes").mapNotNull { (it as? JsonPrimitive)?.intOrNull },
             events = o.array("events").mapNotNull { event(it as? JsonObject) },
             recorded = recorded(o["recorded"] as? JsonObject),
-            walked = o.array("walked").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.let(::points) }.filter { it.size >= 2 },
+            walked = kept.map { walked[it] },
+            walkedAt = kept.map { walkedAt.getOrNull(it).orEmpty() },
         )
     }
 
@@ -156,6 +164,21 @@ object JourneyJson {
             keptOnGarmin = (o["garmin"] as? JsonPrimitive)?.booleanOrNull == true,
             recordings = o.array("recordings").mapNotNull { (it as? JsonPrimitive)?.longOrNull?.let(Instant::ofEpochMilli) }.ifEmpty { listOf(start) },
         )
+    }
+
+    /** A part's times: the first in seconds since 1970, then the seconds since the one before. */
+    private fun seconds(times: List<Instant>) = buildJsonArray {
+        times.forEachIndexed { i, at -> add(JsonPrimitive(if (i == 0) at.epochSecond else at.epochSecond - times[i - 1].epochSecond)) }
+    }
+
+    /** What [seconds] wrote; empty when any of it is not a number. */
+    private fun times(array: JsonArray?): List<Instant> {
+        val numbers = array.orEmpty().map { (it as? JsonPrimitive)?.longOrNull ?: return emptyList() }
+        var second = 0L
+        return numbers.mapIndexed { i, n ->
+            second = if (i == 0) n else second + n
+            Instant.ofEpochSecond(second)
+        }
     }
 
     private fun points(encoded: String): List<LatLon> = try {

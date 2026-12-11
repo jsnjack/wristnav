@@ -214,6 +214,7 @@
     <string name="event_new_destination">New destination: %1$s</string>
     <string name="event_arrived">Arrived</string>
     <string name="event_stopped">Stopped on the phone</string>
+    <string name="event_stop">Stopped for %1$s</string>
     <string name="event_ended">Ended on the watch</string>
     <string name="event_saved">Saved to Garmin</string>
 </resources>

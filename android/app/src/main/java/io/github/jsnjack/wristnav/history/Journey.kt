@@ -34,7 +34,25 @@ data class Journey(
     val recorded: Recorded? = null,
     /** The way walked, in parts: a ride on public transport or a restart leaves a gap. */
     val walked: List<List<LatLon>> = emptyList(),
+    /** When each point of [walked] was reached, part by part; read it through [timesOf]. */
+    val walkedAt: List<List<Instant>> = emptyList(),
 ) {
+    /** The times of [walked]'s part [index]; empty when the watch sent none (before 0.20). */
+    fun timesOf(index: Int): List<Instant> = walkedAt.getOrNull(index)?.takeIf { it.size == walked[index].size }.orEmpty()
+
+    /** [walkedAt] with one entry for each part of [walked], empty where it has no times. */
+    val walkedTimes: List<List<Instant>> get() = walked.indices.map(::timesOf)
+
+    /** This journey with [track] walked after what it has, split where it jumps, with its times [at] when there is one for each point. */
+    fun walkedOn(track: List<LatLon>, at: List<Instant>): Journey {
+        val ranges = partRanges(track)
+        val timed = at.size == track.size
+        return copy(
+            walked = walked + ranges.map { track.slice(it) },
+            walkedAt = walkedTimes + ranges.map { if (timed) at.slice(it) else emptyList() },
+        )
+    }
+
     /** The recorded time on foot: all of a walk's, and a trip's walks. */
     val walkingSeconds: Long get() = if (riddenByBike) 0 else recorded?.timerSeconds ?: 0
 
@@ -59,18 +77,19 @@ data class Journey(
         const val GAP_METRES = 500.0
 
         /** Splits a track where it jumps, as over a ride on public transport, which the watch leaves out. */
-        fun parts(track: List<LatLon>): List<List<LatLon>> {
-            val parts = ArrayList<List<LatLon>>()
-            var current = ArrayList<LatLon>()
-            for (point in track) {
-                if (current.isNotEmpty() && Geometry.metres(current.last(), point) > GAP_METRES) {
-                    parts.add(current)
-                    current = ArrayList()
+        fun parts(track: List<LatLon>): List<List<LatLon>> = partRanges(track).map { track.slice(it) }
+
+        /** The indices of each of [parts], leaving out lone points. */
+        private fun partRanges(track: List<LatLon>): List<IntRange> {
+            val ranges = ArrayList<IntRange>()
+            var first = 0
+            for (i in 1..track.size) {
+                if (i == track.size || Geometry.metres(track[i - 1], track[i]) > GAP_METRES) {
+                    if (i - first >= 2) ranges.add(first until i)
+                    first = i
                 }
-                current.add(point)
             }
-            if (current.isNotEmpty()) parts.add(current)
-            return parts.filter { it.size >= 2 }
+            return ranges
         }
     }
 }

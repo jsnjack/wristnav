@@ -11,6 +11,7 @@ import io.github.jsnjack.wristnav.history.JourneyJson
 import io.github.jsnjack.wristnav.history.JourneyStore
 import io.github.jsnjack.wristnav.history.Period
 import io.github.jsnjack.wristnav.history.Recorded
+import io.github.jsnjack.wristnav.history.Stops
 import io.github.jsnjack.wristnav.history.Totals
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.Provider
@@ -70,6 +71,7 @@ class HistoryTest {
         metres: Double = 2310.0,
         heartRate: Int? = 112,
         track: List<LatLon> = listOf(at(0.0, 0.0), at(0.0, 100.0), at(200.0, 200.0)),
+        trackAt: List<Instant> = emptyList(),
         aboard: Long = 0,
         ride: Boolean = false,
     ) = WatchSummary(
@@ -87,6 +89,7 @@ class HistoryTest {
         ride = ride,
         keptOnGarmin = false,
         track = track,
+        trackAt = trackAt,
     )
 
     @Test
@@ -227,12 +230,62 @@ class HistoryTest {
     }
 
     @Test
+    fun theTrackTimesFollowItsParts() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.TRANSIT, Fixtures.lRoute(), isTrack = false)
+        val walk = listOf(at(0.0, 0.0), at(0.0, 100.0))
+        val later = listOf(at(3000.0, 100.0), at(3000.0, 200.0))
+        val times = (0..4).map { t0.plusSeconds(60L * it) }
+        // A lone point between two jumps is left out, and so is its time.
+        val done = b.book.ended(summary(listOf(5), track = walk + at(9000.0, 0.0) + later, trackAt = times))!!
+        assertEquals(listOf(walk, later), done.walked)
+        assertEquals(listOf(times.subList(0, 2), times.subList(3, 5)), done.walkedTimes)
+
+        // A second recording from a watch app without times adds a part with none.
+        val second = b.book.ended(summary(listOf(5), start = t0.plusSeconds(4000), track = walk))!!
+        assertEquals(3, second.walked.size)
+        assertEquals(listOf(times.subList(0, 2), times.subList(3, 5), emptyList()), second.walkedTimes)
+    }
+
+    @Test
+    fun aStopIsSlowBetweenMoving() {
+        // 20 m between points at 1.25 m/s, as the watch keeps them on a straight street.
+        val points = (0..40).map { at(0.0, it * 20.0) }
+        val gaps = LongArray(40) { 16L }
+        gaps[0] = 300 // waiting for GPS at the start
+        gaps[10] = 316 // 5 minutes standing
+        gaps[20] = 46 // half a minute at traffic lights
+        gaps[39] = 600 // standing at the end before ending the walk
+        val times = gaps.runningFold(t0) { at, gap -> at.plusSeconds(gap) }
+        val journey = Journey(1, t0, TravelMode.WALK, cafe, walked = listOf(points), walkedAt = listOf(times))
+        val stop = Stops.of(journey).single()
+        assertEquals(times[10], stop.at)
+        assertEquals(points[10], stop.position)
+        assertEquals(300L, stop.seconds)
+
+        // GPS wanders while the walker stands: slow stretches in a row are one stop.
+        val wander = gaps.copyOf().apply {
+            this[10] = 100
+            this[11] = 120
+            this[12] = 112
+        }
+        val wandered = Stops.of(journey.copy(walkedAt = listOf(wander.runningFold(t0) { at, gap -> at.plusSeconds(gap) }))).single()
+        assertEquals(times[10], wandered.at)
+        assertEquals(332L - 48, wandered.seconds)
+
+        // Without times, or times that do not match the points, there are none.
+        assertTrue(Stops.of(journey.copy(walkedAt = emptyList())).isEmpty())
+        assertTrue(Stops.of(journey.copy(walkedAt = listOf(times.drop(1)))).isEmpty())
+    }
+
+    @Test
     fun aJourneySurvivesTheFileStore() = runBlocking {
         val store = FileJourneyStore(folder.root)
         val first = Book(MemoryStore())
         first.book.sent(5, station, TravelMode.TRANSIT, Fixtures.lRoute(), isTrack = true)
         first.book.rerouted(5, 6, Fixtures.lRoute(), at(30.0, 100.0))
-        val journey = first.book.ended(summary(listOf(5, 6), aboard = 900))!!
+        val times = listOf(t0, t0.plusSeconds(80), t0.plusSeconds(400))
+        val journey = first.book.ended(summary(listOf(5, 6), trackAt = times, aboard = 900))!!
         store.save(journey)
         // Another app version's file, or one cut short, is left out.
         folder.newFile("2.json").writeText("{\"id\": 2")
@@ -253,6 +306,7 @@ class HistoryTest {
         assertEquals(journey.planned.size, back.planned.size)
         journey.planned.zip(back.planned).forEach { (a, z) -> assertClose(a, z) }
         journey.walked.flatten().zip(back.walked.flatten()).forEach { (a, z) -> assertClose(a, z) }
+        assertEquals(listOf(times), back.walkedTimes)
         assertEquals(900L, back.transitSeconds)
 
         store.delete(journey.id)

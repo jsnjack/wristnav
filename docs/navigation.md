@@ -433,6 +433,17 @@ counts once. A recording the phone has no journey for (its data cleared)
 gets one of its own, named after the watch's destination, when it has a
 track.
 
+Since 0.20 the way walked comes with the time each point was reached
+(`trkt`, [protocol.md](protocol.md#the-walks-summary)), kept with the
+journey as `walkedAt`. The watch keeps a point only 8 m from the one before,
+so a stop, paused or standing, shows as a stretch between two points much
+slower than the walk's usual speed (`Stops`): below 40% of the median speed
+over its stretches. Slow stretches in a row are one stop, which counts when
+it took a minute longer than its distance takes at the usual speed, and only
+with moving before and after it, so waiting for GPS at the start and
+standing at the end are no stops. Walks from before 0.20 have no times and
+show no stops.
+
 The times split into walking, cycling and public transport: a walk's timer
 is walking, a ride's is cycling (also a walk the watch recorded as a ride),
 and a public transport trip counts its walks as walking and the time aboard
@@ -443,7 +454,7 @@ the one before (last week from its first day up to today's weekday).
 | Screen | Shows |
 |--------|-------|
 | History | **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters; tapped again, all show), then every journey, newest first, under its month: the shape of the way walked (the planned route until the watch reports; rides dashed), the destination, mode, day and time, distance and time. ⋮ holds **Delete all**, which asks first |
-| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, and a red ring where the walker left the route. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; the timeline (sent, new destinations, arrival, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
+| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
 
 During a walk Go there and Same way wait like a share: the phone asks
 whether the new walk replaces the current one.

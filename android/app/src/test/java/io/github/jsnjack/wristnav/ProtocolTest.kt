@@ -138,7 +138,9 @@ class ProtocolTest {
             "dist" to 2310.5, "timer" to 1864, "aboard" to 0, "hr" to 112, "hrmax" to 141, "asc" to 4,
             "arr" to 1_765_216_900, "ride" to 0, "garmin" to 1, "lat0" to Fixtures.ORIGIN.lat, "lon0" to Fixtures.ORIGIN.lon,
         )
-        val stop = Protocol.parse(mapOf("t" to "stop", "sum" to sum, "trk" to track)) as WatchMessage.Stop
+        // Reached 0 and 65,535 s (18 h) after the start: uint16 seconds, as the watch's Codec.seconds writes them.
+        val times = Base64.getEncoder().encodeToString(byteArrayOf(0, 0, -1, -1))
+        val stop = Protocol.parse(mapOf("t" to "stop", "sum" to sum, "trk" to track, "trkt" to times)) as WatchMessage.Stop
         val summary = stop.summary!!
         assertEquals(listOf(7, 8), summary.routeIds)
         assertEquals("Cafe", summary.destination)
@@ -155,11 +157,17 @@ class ProtocolTest {
         assertEquals(2, summary.track.size)
         assertEquals(at(0.0, 10.0).lat, summary.track[0].lat, 1e-9)
         assertEquals(at(-20.0, 190.0).lon, summary.track[1].lon, 1e-9)
+        assertEquals(listOf(summary.start, summary.start.plusSeconds(65_535)), summary.trackAt)
         // Positions stay out of the log.
         assertFalse(summary.toString().contains(summary.track[0].lat.toString()))
 
-        val hello = Protocol.parse(mapOf("t" to "hello", "id" to 8, "sid" to -1, "sum" to sum, "trk" to track)) as WatchMessage.Hello
+        val hello = Protocol.parse(mapOf("t" to "hello", "id" to 8, "sid" to -1, "sum" to sum, "trk" to track, "trkt" to times)) as WatchMessage.Hello
         assertEquals(summary, hello.summary)
+
+        // A watch app before 0.20 sends no times; times that do not match the points count as none.
+        assertTrue((Protocol.parse(mapOf("t" to "stop", "sum" to sum, "trk" to track)) as WatchMessage.Stop).summary!!.trackAt.isEmpty())
+        val one = Base64.getEncoder().encodeToString(byteArrayOf(0, 5))
+        assertTrue((Protocol.parse(mapOf("t" to "stop", "sum" to sum, "trk" to track, "trkt" to one)) as WatchMessage.Stop).summary!!.trackAt.isEmpty())
 
         // A watch with no heart rate, no fix and no track sends zeros and -1.
         val bare = sum + mapOf("hr" to 0, "hrmax" to 0, "asc" to -1, "arr" to 0) - setOf("lat0", "lon0")

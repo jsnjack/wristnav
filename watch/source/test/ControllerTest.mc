@@ -564,8 +564,9 @@ function controllerPausesTheRecordingForARide(logger as Logger) as Boolean {
 }
 
 //! Ending the walk sends the phone its summary: the routes it followed, its
-//! destination and arrival, and the way walked on the walk's grid. Every
-//! hello carries a summary the phone does not have yet, until it has it.
+//! destination and arrival, and the way walked on the walk's grid with when
+//! each point was reached. Every hello carries a summary the phone does not
+//! have yet, until it has it.
 (:test)
 function controllerSummarisesTheWalkForThePhone(logger as Logger) as Boolean {
     var c = new NavController();
@@ -574,6 +575,8 @@ function controllerSummarisesTheWalkForThePhone(logger as Logger) as Boolean {
     var grid = c.projection as Geo.Projection;
     var walk = [[0, 10, 1], [0, 60, 40], [0, 120, 80], [0, 190, 130]];
     for (var i = 0; i < walk.size(); i++) {
+        // The wall clock moves on with the walk.
+        c.clockShift = walk[i][2] as Number;
         var p = grid.toDegrees(walk[i][0].toFloat(), walk[i][1].toFloat());
         c.updatePosition(p[0], p[1], null, 1.4f, walk[i][2]);
         if (i == 1) {
@@ -602,6 +605,12 @@ function controllerSummarisesTheWalkForThePhone(logger as Logger) as Boolean {
     Test.assertEqual(Codec.int16(trk, 0), 0);
     Test.assertEqual(Codec.int16(trk, 2), 10);
     Test.assertEqual(Codec.int16(trk, 14), 190);
+    // The real clock may tick during the test, so the times are checked to the second.
+    var trkt = Codec.fromBase64(hello["trkt"] as String);
+    Test.assertEqual(trkt.size(), 8);
+    var walked = Codec.int16(trkt, 6) - Codec.int16(trkt, 0);
+    Test.assert(walked >= 128 && walked <= 130);
+    Test.assert(Codec.int16(trkt, 0) <= 2);
     Test.assert(Application.Storage.getValue("summary") instanceof Dictionary);
     Test.assert(!c.summarySent);
 

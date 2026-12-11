@@ -588,9 +588,10 @@ class NavController {
     }
 
     //! The "stop" message that ends the walk (docs/protocol.md): "sum", the
-    //! recording's numbers and the routes it followed, and "trk", the way
-    //! walked on the walk's grid. Built while the activity still has its
-    //! numbers, before the recording ends.
+    //! recording's numbers and the routes it followed, "trk", the way walked
+    //! on the walk's grid, and "trkt", when each of its points was reached.
+    //! Built while the activity still has its numbers, before the recording
+    //! ends.
     function summaryMessage(garmin as Boolean) as Dictionary {
         var info = Activity.getActivityInfo();
         var distance = 0;
@@ -638,6 +639,7 @@ class NavController {
             sum["lat0"] = grid.lat0;
             sum["lon0"] = grid.lon0;
             message["trk"] = Codec.points(track.xs, track.ys);
+            message["trkt"] = Codec.seconds(track.ts, _walkStart);
         }
         return message;
     }
@@ -1007,7 +1009,7 @@ class NavController {
         _lastFixTime = time;
         // The walked path leaves out the rides.
         if (guidance.ridePhase < RidePhase.ABOARD) {
-            track.add(x, y);
+            track.add(x, y, epochNow());
         }
         guidance.speed = speed;
         var event = guidance.update(x, y, time);
@@ -1593,6 +1595,9 @@ class NavController {
             hello["sum"] = unsent["sum"];
             if (unsent.hasKey("trk")) {
                 hello["trk"] = unsent["trk"];
+            }
+            if (unsent.hasKey("trkt")) {
+                hello["trkt"] = unsent["trkt"];
             }
         }
         return hello;

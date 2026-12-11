@@ -151,7 +151,7 @@ class HistoryBook(
         val done = if (recorded === joined.recorded) {
             joined
         } else {
-            joined.copy(recorded = recorded, walked = joined.walked + Journey.parts(summary.track))
+            joined.copy(recorded = recorded).walkedOn(summary.track, summary.trackAt)
         }
         list.add(done)
         done
@@ -232,6 +232,7 @@ class HistoryBook(
             },
             recorded = earlier.recorded ?: later.recorded,
             walked = earlier.walked + later.walked,
+            walkedAt = earlier.walkedTimes + later.walkedTimes,
         )
 
         /** A journey for a recording the phone has no journey of; null without a position to name it by. */

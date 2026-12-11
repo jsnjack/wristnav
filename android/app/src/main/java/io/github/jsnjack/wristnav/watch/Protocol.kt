@@ -86,8 +86,8 @@ sealed interface WatchMessage {
 }
 
 /**
- * What the watch recorded of a walk, ride or trip that ended there ("sum"
- * and "trk", docs/protocol.md). It holds positions, so it is never logged:
+ * What the watch recorded of a walk, ride or trip that ended there ("sum",
+ * "trk" and "trkt", docs/protocol.md). It holds positions, so it is never logged:
  * [toString] leaves them out.
  */
 data class WatchSummary(
@@ -115,6 +115,8 @@ data class WatchSummary(
     val keptOnGarmin: Boolean,
     /** The way walked, up to 400 points; empty when the watch had none. */
     val track: List<LatLon>,
+    /** When each point of [track] was reached; empty from a watch app before 0.20. */
+    val trackAt: List<Instant> = emptyList(),
 ) {
     override fun toString() = "WatchSummary(routes=$routeIds, ${track.size} track points)"
 }
@@ -279,7 +281,7 @@ object Protocol {
         }
     }
 
-    /** The summary in a message's "sum" and "trk"; null when there is none or it is unreadable. */
+    /** The summary in a message's "sum", "trk" and "trkt"; null when there is none or it is unreadable. */
     private fun summary(map: Map<*, *>): WatchSummary? {
         val sum = map["sum"] as? Map<*, *> ?: return null
         fun long(key: String) = (sum[key] as? Number)?.toLong()
@@ -289,6 +291,7 @@ object Protocol {
         val lat0 = (sum["lat0"] as? Number)?.toDouble()
         val lon0 = (sum["lon0"] as? Number)?.toDouble()
         val origin = if (lat0 != null && lon0 != null) LatLon(lat0, lon0).takeIf { it.isValid } else null
+        val track = origin?.let { track(map["trk"] as? String, Grid(it)) }.orEmpty()
         return WatchSummary(
             routeIds = (sum["ids"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() },
             destination = sum["dest"] as? String ?: "",
@@ -303,8 +306,19 @@ object Protocol {
             arrived = long("arr")?.takeIf { it > 0 }?.let(Instant::ofEpochSecond),
             ride = int("ride") == 1,
             keptOnGarmin = int("garmin") == 1,
-            track = origin?.let { track(map["trk"] as? String, Grid(it)) }.orEmpty(),
+            track = track,
+            trackAt = times(map["trkt"] as? String, Instant.ofEpochSecond(start)).takeIf { it.size == track.size }.orEmpty(),
         )
+    }
+
+    /** The track's times: base64 of uint16 seconds since [start]. */
+    private fun times(text: String?, start: Instant): List<Instant> {
+        val bytes = try {
+            Base64.getDecoder().decode(text ?: return emptyList())
+        } catch (e: IllegalArgumentException) {
+            return emptyList()
+        }
+        return (0 until bytes.size / 2).map { i -> start.plusSeconds(int16(bytes, i * 2).toLong() and 0xFFFF) }
     }
 
     /** The way walked: base64 of int16 pairs on the walk's [grid], as the route's "pts". */

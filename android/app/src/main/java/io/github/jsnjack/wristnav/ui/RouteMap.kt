@@ -50,8 +50,8 @@ import org.maplibre.geojson.Point
 /**
  * What the map shows: the route, the destination and the walker, and the
  * route's rides on public transport. A journey in History shows instead
- * the route as [planned] (dashed), the way [walked] in parts, and [marks]
- * where the walker left the route.
+ * the route as [planned] (dashed), the way [walked] in parts, [marks]
+ * where the walker left the route and [stops] where they stopped.
  */
 data class MapModel(
     val route: List<LatLon>? = null,
@@ -61,6 +61,7 @@ data class MapModel(
     val planned: List<LatLon>? = null,
     val walked: List<List<LatLon>> = emptyList(),
     val marks: List<LatLon> = emptyList(),
+    val stops: List<LatLon> = emptyList(),
 ) {
     /** Everything the camera fits on screen. */
     val lines: List<LatLon>
@@ -164,6 +165,7 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
         loaded.getSourceAs<GeoJsonSource>(PLANNED)?.setGeoJson(lines(listOfNotNull(model.planned)))
         loaded.getSourceAs<GeoJsonSource>(WALKED)?.setGeoJson(lines(model.walked))
         loaded.getSourceAs<GeoJsonSource>(MARKS)?.setGeoJson(FeatureCollection.fromFeatures(model.marks.map { Feature.fromGeometry(point(it)) }))
+        loaded.getSourceAs<GeoJsonSource>(STOPS)?.setGeoJson(FeatureCollection.fromFeatures(model.stops.map { Feature.fromGeometry(point(it)) }))
         val rides = model.rides.filter { it.points.size >= 2 }.map { ride ->
             Feature.fromGeometry(LineString.fromLngLats(ride.points.map(::point))).apply {
                 addStringProperty(COLOUR, "#%06x".format((ride.colour ?: RIDE_GREY) and 0xFFFFFF))
@@ -207,6 +209,7 @@ private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource(PLANNED))
     style.addSource(GeoJsonSource(WALKED))
     style.addSource(GeoJsonSource(MARKS))
+    style.addSource(GeoJsonSource(STOPS))
     style.addSource(GeoJsonSource(RIDES))
     style.addSource(GeoJsonSource(DESTINATION))
     style.addSource(GeoJsonSource(HERE))
@@ -253,6 +256,14 @@ private fun addLayers(style: Style) {
     for (layer in listOf(casing, line, planned, rides, walked)) {
         if (labels != null) style.addLayerBelow(layer, labels) else style.addLayer(layer)
     }
+    style.addLayer(
+        CircleLayer(STOPS, STOPS).withProperties(
+            PropertyFactory.circleRadius(6f),
+            PropertyFactory.circleColor(StopColor.toArgb()),
+            PropertyFactory.circleStrokeColor(Color.White.toArgb()),
+            PropertyFactory.circleStrokeWidth(2f),
+        ),
+    )
     style.addLayer(
         CircleLayer(MARKS, MARKS).withProperties(
             PropertyFactory.circleRadius(9f),
@@ -325,6 +336,7 @@ private const val ROUTE = "route"
 private const val PLANNED = "planned"
 private const val WALKED = "walked"
 private const val MARKS = "marks"
+private const val STOPS = "stops"
 private const val RIDES = "rides"
 private const val COLOUR = "colour"
 
