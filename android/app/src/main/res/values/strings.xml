@@ -66,7 +66,9 @@
     <string name="delivery_map">The route is on the watch. Sending the map…</string>
     <string name="delivery_done">The route and the map are on the watch</string>
     <string name="streets_failed">Couldn’t load the street map for the watch; retrying.</string>
-    <string name="send_to_watch">Send to watch</string>
+    <string name="send_walk_to_watch">Send walk to watch</string>
+    <string name="send_ride_to_watch">Send ride to watch</string>
+    <string name="send_trip_to_watch">Send trip to watch</string>
 
     <string name="on_watch_label">ON YOUR WATCH</string>
     <string name="action_reroute_now">Reroute now</string>
@@ -200,6 +202,14 @@
     <string name="history_delete_all">Delete all</string>
     <string name="history_delete_all_title">Delete all of History?</string>
     <string name="history_delete_text">Garmin Connect keeps what was saved to Garmin.</string>
+    <string name="history_change_to_walk">Change to walk</string>
+    <string name="history_change_to_ride">Change to ride</string>
+    <string name="history_change_to_walk_title">Change to walk?</string>
+    <string name="history_change_to_ride_title">Change to ride?</string>
+    <string name="history_change_to_walk_text">Garmin Connect keeps it as a ride; change it there too.</string>
+    <string name="history_change_to_ride_text">Garmin Connect keeps it as a walk; change it there too.</string>
+    <string name="history_change">Change</string>
+    <string name="slow_ride">%1$s km/h is a walking speed</string>
     <string name="stat_time">time</string>
     <string name="stat_elapsed">elapsed time</string>
     <string name="stat_avg_pace">avg pace</string>

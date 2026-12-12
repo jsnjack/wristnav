@@ -157,6 +157,18 @@ class HistoryBook(
         done
     }
 
+    /**
+     * Journey [id] was a walk after all, or a bike ride ([mode]), whatever
+     * was sent and recorded: its totals, numbers and filter follow. A public
+     * transport trip stays one.
+     */
+    suspend fun changeMode(id: Long, mode: TravelMode) = edit { list -> changeMode(list, mode) { it.id == id } }
+
+    /** [changeMode] for the journey whose recording began at [start], as the watch's summary names it. */
+    suspend fun changeModeOfRecording(start: Instant, mode: TravelMode) = edit { list ->
+        changeMode(list, mode) { start in it.recorded?.recordings.orEmpty() }
+    }
+
     suspend fun delete(id: Long) = edit { list -> list.removeAll { it.id == id } }
 
     suspend fun deleteAll() = edit { list -> list.clear() }
@@ -165,6 +177,14 @@ class HistoryBook(
         update(list, routeId) { journey ->
             if (journey.events.any { it.kind == kind }) journey else journey.copy(events = journey.events + JourneyEvent(clock(), kind))
         }
+    }
+
+    /** Sets the first journey [which] picks to [mode], with the watch's ride flag. */
+    private fun changeMode(list: MutableList<Journey>, mode: TravelMode, which: (Journey) -> Boolean) {
+        val index = list.indexOfFirst(which)
+        val journey = list.getOrNull(index) ?: return
+        if (journey.mode == TravelMode.TRANSIT || mode == TravelMode.TRANSIT || journey.mode == mode) return
+        list[index] = journey.copy(mode = mode, recorded = journey.recorded?.copy(ride = mode == TravelMode.CYCLE))
     }
 
     /** Replaces the newest journey that sent [routeId] with [change] of it. */

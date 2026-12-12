@@ -446,10 +446,15 @@ class NavController {
         }
     }
 
-    //! "walk" or "ride": the recording, or the route when nothing records yet.
+    //! True when the recording is a ride, or the route is one when nothing
+    //! records yet: what History and Garmin will count it as.
+    function recordsRide() as Boolean {
+        return recorder.hasSession() ? recorder.isRide() : riding;
+    }
+
+    //! "walk" or "ride", as recordsRide.
     function activityWord() as String {
-        var ride = recorder.hasSession() ? recorder.isRide() : riding;
-        return ride ? "ride" : "walk";
+        return recordsRide() ? "ride" : "walk";
     }
 
     //! The version of this build, the same as the phone app's from the same
@@ -1221,7 +1226,8 @@ class NavController {
         }
         storeRoute(message);
         if (announce) {
-            showToast(wasOff ? "New route " + Format.difference(extra) : "Route received");
+            // The mode, so a walk sent as a ride shows at the start (docs/navigation.md).
+            showToast(wasOff ? "New route " + Format.difference(extra) : "Route received: " + activityWord());
             Buzz.short();
         }
     }

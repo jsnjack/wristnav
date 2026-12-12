@@ -59,6 +59,7 @@ import io.github.jsnjack.wristnav.ui.MapModel
 import io.github.jsnjack.wristnav.ui.RerouteColor
 import io.github.jsnjack.wristnav.ui.StopColor
 import io.github.jsnjack.wristnav.ui.RouteColor
+import io.github.jsnjack.wristnav.ui.routeColor
 import io.github.jsnjack.wristnav.ui.WalkedColor
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import io.github.jsnjack.wristnav.ui.SettingsScreen
@@ -160,6 +161,16 @@ class ScreenshotTest {
     }
 
     @Test
+    fun arrivedSlowRide() = capture("5-arrived-slow-ride") {
+        // A walk sent as a ride: 2.3 km in 31 minutes is a walking speed.
+        val ended = WatchSummary(
+            listOf(1), "Amsterdam Centraal", Instant.parse("2026-12-10T16:32:00Z"), Instant.parse("2026-12-10T17:03:30Z"),
+            2310.0, 1864, 0, 112, 141, 3, Instant.parse("2026-12-10T17:03:00Z"), ride = true, keptOnGarmin = false, track = emptyList(),
+        )
+        Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.ARRIVED, ended = ended, mode = TravelMode.CYCLE)) })
+    }
+
+    @Test
     fun history() = capture("9-history") { HistoryScreen(journeys(), today, amsterdam, object : HistoryActions {}) }
 
     @Test
@@ -183,6 +194,25 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("Full screen").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage(file("9-journey-map"))
+    }
+
+    @Test
+    fun journeyMenu() {
+        // ⋮ on a walk: Change to ride, for a walk sent as a ride or the other way round, and Delete.
+        compose.setContent {
+            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+        }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("9-journey-menu"))
+    }
+
+    @Test
+    fun journeySlowRide() = capture("9-journey-slow-ride") {
+        // Today's walk, sent as a ride.
+        val walk = journeys().first()
+        val ride = walk.copy(mode = TravelMode.CYCLE, recorded = walk.recorded!!.copy(ride = true))
+        JourneyScreen(ride, amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
     }
 
     @Test
@@ -407,7 +437,7 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
                 route.drop(1).forEach { lineTo(at(it).x, at(it).y) }
             }
             drawPath(path, Color.White, style = Stroke(width = 26f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path, RouteColor, style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, routeColor(model.ride), style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         fun line(points: List<LatLon>) = Path().apply {
             moveTo(at(points.first()).x, at(points.first()).y)
@@ -443,9 +473,9 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
                     lineTo(tip.x + 20f, tip.y - 32f)
                     close()
                 },
-                RouteColor,
+                routeColor(model.ride),
             )
-            drawCircle(RouteColor, 28f, tip.copy(y = tip.y - 50f))
+            drawCircle(routeColor(model.ride), 28f, tip.copy(y = tip.y - 50f))
             drawCircle(Color.White, 11f, tip.copy(y = tip.y - 50f))
         }
     }

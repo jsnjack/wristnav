@@ -87,7 +87,11 @@ ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
 the phone ("Back to route: 40 m", with a dashed line to the route). The top
 line shows the distance and time left, or "Finding GPS…", "GPS lost" or, off route, "No phone link". Beside it a
 phone icon shows only when the phone is out of reach, and a dot only while a
-walk is recorded (red while the timer runs, grey when paused).
+walk is recorded (red while the timer runs, grey when paused). In the bottom
+left corner, across from the scale bar, a walker or a bike shows what the
+recording counts as (`MapView.drawMode`, `NavController.recordsRide`), and
+the first route's toast names it ("Route received: walk" or "Route
+received: ride"), so a walk sent as a ride shows at the start.
 
 The time left starts at the mode's average with stops (4.5 km/h walking,
 15 km/h cycling, as on the phone) and then follows the walker's own: the
@@ -349,13 +353,14 @@ content follows the phase:
 | IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), a problem if the last plan failed, and the watch when it needs attention |
 | PLANNING | the place, the switch and "Finding a route…" (or "Finding trips…") with a spinner |
 | TRIPS | the place; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves; **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
-| PREVIEW of a trip | **All trips**, the trip's times and legs, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), a failed street download, the watch when it needs attention, **Send to watch** |
-| PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; a failed street download; the watch when it needs attention; **Send to watch** |
+| PREVIEW of a trip | **All trips**, the trip's times and legs, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), a failed street download, the watch when it needs attention, **Send trip to watch** |
+| PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; a failed street download; the watch when it needs attention; **Send walk to watch** (**Send ride to watch** for a bike), so the last tap names the mode the watch records |
 | NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), a failed street download, what reached the watch ("The route is on the watch. Sending the map…" with a bar for the street chunks, `NavState.delivery`), a failed reroute, the watch when it needs attention, **Reroute now** and **Stop** |
-| ARRIVED | "You have arrived" and **Done**; once the walk ends on the watch, also its distance, time and avg pace (avg speed for a ride), with **History** beside **Done** |
+| ARRIVED | "You have arrived" and **Done**; once the walk ends on the watch, also its distance, time and avg pace (avg speed for a ride), with **History** beside **Done**; a ride at a walking speed adds "4.5 km/h is a walking speed" and **Change to walk** (see History) |
 
-The map shows the walker (blue dot), the route (magenta, as on the watch) and
-the destination pin, and fits the route between the search bar and the panel.
+The map shows the walker (blue dot), the route (magenta, as on the watch;
+blue for a bike, History's cycling colour, so a route planned for the wrong
+mode shows before it is sent) and the destination pin in the route's colour, and fits the route between the search bar and the panel.
 Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
 then cancels a preview. The search bar has a **History** button, and its ⋮
@@ -447,14 +452,19 @@ show no stops.
 The times split into walking, cycling and public transport: a walk's timer
 is walking, a ride's is cycling (also a walk the watch recorded as a ride),
 and a public transport trip counts its walks as walking and the time aboard
-as public transport (`Totals`). The totals cover the calendar week (from
+as public transport (`Totals`). A walk sent as a ride, or the other way
+round, is corrected on its page (`HistoryBook.changeMode`), which sets the
+mode and the watch's ride flag together. A ride slower than 8 km/h on the
+timer over 5 minutes or more (`Journey.slowForARide`: a city ride averages
+12–20 km/h with its stops, a walk 4–6) was most likely a walk: its page and
+the arrival card say "4.5 km/h is a walking speed" with **Change to walk**. The totals cover the calendar week (from
 the locale's first day), month or year, and compare with the same days of
 the one before (last week from its first day up to today's weekday).
 
 | Screen | Shows |
 |--------|-------|
 | History | **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters; tapped again, all show), then every journey, newest first, under its month: the shape of the way walked (the planned route until the watch reports; rides dashed), the destination, mode, day and time, distance and time. ⋮ holds **Delete all**, which asks first |
-| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
+| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; for a ride at a walking speed, "4.5 km/h is a walking speed" and **Change to walk**; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Change to walk** (**Change to ride** for a walk; not for a trip), for a walk sent as a ride or the other way round, which moves its time to walking or cycling and asks first only when it was saved to Garmin, since Garmin Connect keeps its own copy; and **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
 
 During a walk Go there and Same way wait like a share: the phone asks
 whether the new walk replaces the current one.

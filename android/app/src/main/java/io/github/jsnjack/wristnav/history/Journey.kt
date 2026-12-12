@@ -70,11 +70,28 @@ data class Journey(
 
     private val riddenByBike: Boolean get() = mode == TravelMode.CYCLE || recorded?.ride == true
 
+    /** A ride recorded at a walking speed: most likely a walk sent as a ride ([slowForARide]). */
+    val looksLikeAWalk: Boolean
+        get() = riddenByBike && mode != TravelMode.TRANSIT && recorded?.let { slowForARide(it.distanceMetres, it.timerSeconds) } == true
+
     override fun toString() = "Journey($id, $mode, ${routeIds.size} routes, ${if (recorded == null) "not recorded" else "recorded"})"
 
     companion object {
         /** Consecutive track points farther apart than this belong to different parts of the way walked. */
         const val GAP_METRES = 500.0
+
+        /**
+         * A city ride averages 12–20 km/h on the timer, stops at lights
+         * included, and a walk 4–6: a ride below this was most likely a walk.
+         */
+        const val SLOW_RIDE_KMH = 8.0
+
+        /** A shorter ride, as a test round the block, is never called slow. */
+        const val SLOW_RIDE_SECONDS = 300L
+
+        /** True when [metres] in [timerSeconds] on a bike is a walking speed. */
+        fun slowForARide(metres: Double, timerSeconds: Long): Boolean =
+            timerSeconds >= SLOW_RIDE_SECONDS && metres * 3.6 / timerSeconds < SLOW_RIDE_KMH
 
         /** Splits a track where it jumps, as over a ride on public transport, which the watch leaves out. */
         fun parts(track: List<LatLon>): List<List<LatLon>> = partRanges(track).map { track.slice(it) }

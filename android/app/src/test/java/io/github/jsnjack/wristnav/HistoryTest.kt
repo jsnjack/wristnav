@@ -22,6 +22,7 @@ import io.github.jsnjack.wristnav.watch.WatchSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -199,6 +200,59 @@ class HistoryTest {
         b.book.deleteAll()
         assertTrue(b.journeys.isEmpty())
         assertTrue(b.store.files.isEmpty())
+    }
+
+    @Test
+    fun aRideChangedToAWalkCountsAsWalkingAndStaysSo() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.CYCLE, Fixtures.lRoute(), isTrack = false)
+        b.book.ended(summary(listOf(5), ride = true))
+        val id = b.journeys.single().id
+        assertEquals(1800L, b.journeys.single().cyclingSeconds)
+
+        b.book.changeMode(id, TravelMode.WALK)
+        val walk = b.journeys.single()
+        assertEquals(TravelMode.WALK, walk.mode)
+        assertEquals(1800L, walk.walkingSeconds)
+        assertEquals(2310.0, walk.walkingMetres, 0.0)
+        assertEquals(0L, walk.cyclingSeconds)
+        assertTrue(JourneyFilter.WALK.matches(walk))
+        assertEquals(walk, b.store.files[id])
+
+        // The watch repeats its summary until the phone has it: a repeat changes nothing.
+        b.book.ended(summary(listOf(5), ride = true))
+        assertEquals(walk, b.journeys.single())
+
+        b.book.changeMode(id, TravelMode.CYCLE)
+        assertEquals(1800L, b.journeys.single().cyclingSeconds)
+    }
+
+    @Test
+    fun aRideAtWalkingSpeedLooksLikeAWalk() = runBlocking {
+        // 2310 m in 30 minutes is 4.6 km/h.
+        assertTrue(Journey.slowForARide(2310.0, 1800))
+        assertFalse(Journey.slowForARide(7500.0, 1800))
+        // A test round the block is too short to tell.
+        assertFalse(Journey.slowForARide(200.0, 240))
+
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.CYCLE, Fixtures.lRoute(), isTrack = false)
+        assertFalse(b.journeys.single().looksLikeAWalk)
+        b.book.ended(summary(listOf(5), ride = true))
+        assertTrue(b.journeys.single().looksLikeAWalk)
+
+        // Change to walk on the arrival card names the recording, not the journey.
+        b.book.changeModeOfRecording(t0.plusSeconds(20), TravelMode.WALK)
+        assertEquals(TravelMode.WALK, b.journeys.single().mode)
+        assertFalse(b.journeys.single().looksLikeAWalk)
+    }
+
+    @Test
+    fun aPublicTransportTripKeepsItsMode() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.TRANSIT, Fixtures.lRoute(), isTrack = false)
+        b.book.changeMode(b.journeys.single().id, TravelMode.CYCLE)
+        assertEquals(TravelMode.TRANSIT, b.journeys.single().mode)
     }
 
     @Test

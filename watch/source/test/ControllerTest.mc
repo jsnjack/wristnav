@@ -12,7 +12,7 @@ function controllerFollowsPhoneMessages(logger as Logger) as Boolean {
         [[1, TurnCode.RIGHT, "Lindenstraat"], [2, TurnCode.ARRIVE, ""]]));
     Test.assert(c.guidance.route != null);
     Test.assert(c.projection != null);
-    Test.assertEqual(c.currentToast() as String, "Route received");
+    Test.assertEqual(c.currentToast() as String, "Route received: walk");
 
     // Each chunk holds whole streets and shows as it arrives, in any order;
     // the hello names the set only once all of it is in.
@@ -201,6 +201,7 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     ride["cfg"] = [30, 5, 120, 1, 1, 1];
     c.onMessage(ride);
     Test.assert(c.riding);
+    Test.assertEqual(c.currentToast() as String, "Route received: ride");
     // The sixth value asks for GPS alone; a phone before 0.10 sends none.
     Test.assert(c.gpsOnly);
     Test.assertEqual(c.guidance.alertMetres, 120.0f);
@@ -218,6 +219,7 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     Test.assertEqual(c.guidance.turnNowMetres, 12.0f);
     // The recording started as a ride, and stays one.
     Test.assertEqual(c.activityWord(), "ride");
+    Test.assert(c.recordsRide());
     c.stopNavigation(false);
     Application.Storage.deleteValue("zoom.ride");
     return true;

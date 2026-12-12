@@ -62,6 +62,8 @@ data class MapModel(
     val walked: List<List<LatLon>> = emptyList(),
     val marks: List<LatLon> = emptyList(),
     val stops: List<LatLon> = emptyList(),
+    /** [route] is for a bike: it and the pin are blue rather than magenta. */
+    val ride: Boolean = false,
 ) {
     /** Everything the camera fits on screen. */
     val lines: List<LatLon>
@@ -174,6 +176,8 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
         loaded.getSourceAs<GeoJsonSource>(RIDES)?.setGeoJson(FeatureCollection.fromFeatures(rides))
         loaded.getSourceAs<GeoJsonSource>(DESTINATION)?.setGeoJson(model.destination.toFeatures())
         loaded.getSourceAs<GeoJsonSource>(HERE)?.setGeoJson(model.here.toFeatures())
+        loaded.getLayerAs<LineLayer>(ROUTE)?.setProperties(PropertyFactory.lineColor(routeColor(model.ride).toArgb()))
+        loaded.getLayerAs<SymbolLayer>(DESTINATION)?.setProperties(PropertyFactory.iconImage(if (model.ride) PIN_RIDE else PIN))
     }
 
     // Moves the camera only when what it should show changes, not on every redraw.
@@ -213,7 +217,8 @@ private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource(RIDES))
     style.addSource(GeoJsonSource(DESTINATION))
     style.addSource(GeoJsonSource(HERE))
-    style.addImage(PIN, pinBitmap())
+    style.addImage(PIN, pinBitmap(RouteColor))
+    style.addImage(PIN_RIDE, pinBitmap(CyclingColor))
     // The route goes over the buildings and under the street names, so both
     // stay readable. Liberty draws one-way arrows (a symbol layer) below its
     // buildings, so the first symbol layer after the buildings is the place.
@@ -290,8 +295,8 @@ private fun addLayers(style: Style) {
     )
 }
 
-/** A map pin in the route's magenta with a white dot, drawn once. */
-private fun pinBitmap(): Bitmap {
+/** A map pin in [color], the route's, with a white dot, drawn once. */
+private fun pinBitmap(color: Color): Bitmap {
     val width = 64
     val height = 84
     val bitmap = createBitmap(width, height)
@@ -312,7 +317,7 @@ private fun pinBitmap(): Bitmap {
     paint.strokeWidth = 6f
     canvas.drawPath(pin, paint)
     paint.style = Paint.Style.FILL
-    paint.color = RouteColor.toArgb()
+    paint.color = color.toArgb()
     canvas.drawPath(pin, paint)
     paint.color = android.graphics.Color.WHITE
     canvas.drawCircle(cx, cy, r * 0.38f, paint)
@@ -345,6 +350,7 @@ private const val RIDE_GREY = 0x607D8B
 private const val DESTINATION = "destination"
 private const val HERE = "here"
 private const val PIN = "pin"
+private const val PIN_RIDE = "pin-ride"
 private const val MARGIN_DP = 24
 private const val PIN_DP = 36
 private const val PLACE_ZOOM = 15.0

@@ -79,6 +79,15 @@ private val Dark = darkColorScheme(
 /** The route on the map: the watch's magenta, so both screens show the same line. */
 val RouteColor = Color(0xFFD100D1)
 
+/**
+ * A bike route on the map, and the time cycling in History: blue, so a
+ * route planned for the wrong mode shows before it goes to the watch.
+ */
+val CyclingColor = Color(0xFF1A73E8)
+
+/** The route's colour on the map: magenta, or blue for a bike. */
+fun routeColor(ride: Boolean): Color = if (ride) CyclingColor else RouteColor
+
 /** The walker's position: the blue dot every map app uses. */
 val HereColor = Color(0xFF1A73E8)
 

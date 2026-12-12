@@ -121,6 +121,9 @@ interface HistoryActions {
 
     fun delete(journey: Journey) {}
 
+    /** Corrects a walk recorded as a ride, or the other way round. */
+    fun changeMode(journey: Journey, mode: TravelMode) {}
+
     fun deleteAll() {}
 
     /** Plans the way to the journey's destination from where the walker is. */
@@ -135,7 +138,6 @@ interface HistoryActions {
 
 /** The time on foot, by bike and aboard public transport: one colour each, in the totals and the bars. */
 private val WalkingColor @Composable get() = MaterialTheme.colorScheme.primary
-private val CyclingColor = Color(0xFF1A73E8)
 private val TransitColor = Color(0xFFE37400)
 
 /**
@@ -160,7 +162,7 @@ fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actio
                 },
                 actions = {
                     if (journeys.isNotEmpty()) {
-                        Menu(stringResource(R.string.history_delete_all)) { confirm = true }
+                        Menu(MenuItem(stringResource(R.string.history_delete_all), Icons.Default.Delete) { confirm = true })
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -211,7 +213,7 @@ fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actio
         }
     }
     if (confirm) {
-        Confirm(stringResource(R.string.history_delete_all_title), stringResource(R.string.history_delete_text), { confirm = false }) {
+        Confirm(stringResource(R.string.history_delete_all_title), stringResource(R.string.history_delete_text), stringResource(R.string.history_delete), { confirm = false }) {
             confirm = false
             actions.deleteAll()
         }
@@ -428,7 +430,8 @@ private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float,
 /**
  * One journey: the map with the route as planned (dashed), the way walked
  * and where the walker left the route, then when, the watch's numbers, what
- * happened on the way, and Go there, Same way and GPX. ⋮ holds Delete. A tap
+ * happened on the way, and Go there, Same way and GPX. ⋮ holds Change to
+ * walk (or ride), unless it is a public transport trip, and Delete. A tap
  * on the map shows it full screen, where it pans and zooms; Back returns.
  * [map] draws the map into the space it is given.
  */
@@ -436,8 +439,11 @@ private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float,
 @Composable
 fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: @Composable (MapModel, PaddingValues) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
+    var changeTo by remember { mutableStateOf<TravelMode?>(null) }
     var fullMap by rememberSaveable(journey.id) { mutableStateOf(false) }
     val recorded = journey.recorded
+    // Garmin Connect has its own copy, which the phone cannot change: ask first.
+    val change = { mode: TravelMode -> if (recorded?.keptOnGarmin == true) changeTo = mode else actions.changeMode(journey, mode) }
     val rides = journey.rides.filter { it.alight < journey.planned.size }
         .map { MapRide(journey.planned.subList(it.board, it.alight + 1), it.colour) }
     val marks = journey.events.mapNotNull { event -> event.position.takeIf { event.kind == JourneyEvent.Kind.REROUTE } }
@@ -459,7 +465,18 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                 navigationIcon = {
                     IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 },
-                actions = { Menu(stringResource(R.string.history_delete)) { confirm = true } },
+                actions = {
+                    val other = when (journey.mode) {
+                        TravelMode.WALK -> TravelMode.CYCLE
+                        TravelMode.CYCLE -> TravelMode.WALK
+                        TravelMode.TRANSIT -> null
+                    }
+                    val changeItem = other?.let { mode ->
+                        val label = if (mode == TravelMode.WALK) R.string.history_change_to_walk else R.string.history_change_to_ride
+                        MenuItem(stringResource(label), modeIcon(mode)) { change(mode) }
+                    }
+                    Menu(*listOfNotNull(changeItem, MenuItem(stringResource(R.string.history_delete), Icons.Default.Delete) { confirm = true }).toTypedArray())
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
@@ -479,6 +496,9 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                     Text("$day, $times", style = MaterialTheme.typography.titleMedium)
                 }
                 Numbers(journey)
+                if (journey.looksLikeAWalk && recorded != null) {
+                    SlowRideNote(recorded.distanceMetres, recorded.timerSeconds) { change(TravelMode.WALK) }
+                }
                 Timeline(journey, stops, zone)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { actions.goThere(journey) }, modifier = Modifier.weight(1f).height(48.dp)) {
@@ -505,10 +525,47 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
         Confirm(
             stringResource(R.string.history_delete_title),
             if (recorded?.keptOnGarmin == true) stringResource(R.string.history_delete_text) else null,
+            stringResource(R.string.history_delete),
             { confirm = false },
         ) {
             confirm = false
             actions.delete(journey)
+        }
+    }
+    changeTo?.let { mode ->
+        ChangeModeDialog(mode, { changeTo = null }) {
+            changeTo = null
+            actions.changeMode(journey, mode)
+        }
+    }
+}
+
+/** Asks before changing a walk or ride saved to Garmin, whose copy there keeps the old mode. */
+@Composable
+internal fun ChangeModeDialog(mode: TravelMode, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val walk = mode == TravelMode.WALK
+    Confirm(
+        stringResource(if (walk) R.string.history_change_to_walk_title else R.string.history_change_to_ride_title),
+        stringResource(if (walk) R.string.history_change_to_walk_text else R.string.history_change_to_ride_text),
+        stringResource(R.string.history_change),
+        onDismiss,
+        onConfirm,
+    )
+}
+
+/**
+ * A ride at a walking speed (Journey.slowForARide): its average speed and
+ * Change to walk, on a journey's page and the arrival card.
+ */
+@Composable
+internal fun SlowRideNote(metres: Double, timerSeconds: Long, onChange: () -> Unit) {
+    val speed = Units.speed(metres, timerSeconds) ?: return
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+            Icon(AppIcons.Walk, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.slow_ride, speed), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = onChange) { Text(stringResource(R.string.history_change_to_walk)) }
         }
     }
 }
@@ -706,32 +763,37 @@ private fun providerName(provider: Provider): String = stringResource(
     },
 )
 
-/** ⋮ with one item. */
+/** One choice in a ⋮ menu. */
+private class MenuItem(val label: String, val icon: ImageVector, val onClick: () -> Unit)
+
+/** ⋮ with [items]. */
 @Composable
-private fun Menu(label: String, onClick: () -> Unit) {
+private fun Menu(vararg items: MenuItem) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more_options)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(label) },
-                leadingIcon = { Icon(Icons.Default.Delete, null) },
-                onClick = {
-                    open = false
-                    onClick()
-                },
-            )
+            for (item in items) {
+                DropdownMenuItem(
+                    text = { Text(item.label) },
+                    leadingIcon = { Icon(item.icon, null) },
+                    onClick = {
+                        open = false
+                        item.onClick()
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun Confirm(title: String, text: String?, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun Confirm(title: String, text: String?, confirmLabel: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = text?.let { { Text(it) } },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.history_delete)) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

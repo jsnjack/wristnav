@@ -180,6 +180,41 @@ module Draw {
         dc.fillRectangle(left + w - pen * 3, top + h, pen * 2, size - h);
     }
 
+    //! A walker striding to the right, centred on (cx, cy), 18 px high: the
+    //! map's sign for a walk.
+    function walker(dc as Dc, cx as Number, cy as Number, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx + 1, cy - 7, 2);
+        dc.setPenWidth(3);
+        dc.drawLine(cx, cy - 4, cx - 1, cy + 2);
+        dc.setPenWidth(2);
+        dc.drawLine(cx - 1, cy + 2, cx - 4, cy + 9);
+        dc.drawLine(cx - 1, cy + 2, cx + 1, cy + 5);
+        dc.drawLine(cx + 1, cy + 5, cx + 3, cy + 9);
+        dc.drawLine(cx - 4, cy + 1, cx - 1, cy - 3);
+        dc.drawLine(cx - 1, cy - 3, cx + 4, cy - 1);
+        dc.setPenWidth(1);
+    }
+
+    //! A bike seen from the side, centred on (cx, cy), 24 px wide: the
+    //! map's sign for a ride.
+    function bike(dc as Dc, cx as Number, cy as Number, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawCircle(cx - 7, cy + 3, 5);
+        dc.drawCircle(cx + 7, cy + 3, 5);
+        // Frame: rear wheel, seat, pedals, head tube, front wheel.
+        dc.drawLine(cx - 7, cy + 3, cx - 2, cy - 4);
+        dc.drawLine(cx - 2, cy - 4, cx, cy + 3);
+        dc.drawLine(cx, cy + 3, cx - 7, cy + 3);
+        dc.drawLine(cx - 2, cy - 4, cx + 4, cy - 4);
+        dc.drawLine(cx + 4, cy - 4, cx, cy + 3);
+        dc.drawLine(cx + 4, cy - 4, cx + 7, cy + 3);
+        dc.drawLine(cx - 4, cy - 6, cx, cy - 6);
+        dc.drawLine(cx + 3, cy - 7, cx + 6, cy - 7);
+        dc.setPenWidth(1);
+    }
+
     //! Black or white, whichever reads better on a colour given as 0xRRGGBB.
     function inkOn(color as Number) as Number {
         var luma = ((color >> 16) & 0xFF) * 299 + ((color >> 8) & 0xFF) * 587 + (color & 0xFF) * 114;

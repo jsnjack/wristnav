@@ -389,7 +389,10 @@ class NavigationSession(
         if (summary != null) {
             log("watch: walk ended, ${summary.routeIds.size} routes, ${summary.track.size} track points")
             history.ended(summary)
-            if (phase == Phase.ARRIVED && routeId in summary.routeIds) mutableState.update { it.copy(ended = summary) }
+            if (phase == Phase.ARRIVED && routeId in summary.routeIds) {
+                // A repeat keeps the card as it is, also after Change to walk.
+                mutableState.update { if (it.ended?.start == summary.start) it else it.copy(ended = summary) }
+            }
         }
         if (phase != Phase.NAVIGATING) return
         when (message) {
@@ -434,6 +437,9 @@ class NavigationSession(
         stop()
         return old
     }
+
+    /** The walk that ended on the watch was a walk, not the ride it was sent as: the arrival card shows its pace. */
+    fun endedAsWalk() = mutableState.update { it.copy(mode = TravelMode.WALK, ended = it.ended?.copy(ride = false)) }
 
     /** Ends navigation on the phone, and on the watch when it was navigating. */
     fun stop() {

@@ -94,6 +94,7 @@ import io.github.jsnjack.wristnav.SearchState
 import io.github.jsnjack.wristnav.WatchLink
 import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
@@ -171,6 +172,9 @@ interface MainActions {
     /** Opens History: every walk, ride and trip. */
     fun history() {}
 
+    /** The walk that just ended on the watch was sent as a ride: count it as a walk. */
+    fun changeToWalk() {}
+
     /** Saves a favourite; a new Home or Work replaces the old one. */
     fun saveFavourite(favourite: Favourite) {}
 
@@ -227,7 +231,9 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
         }
         val route = ui.nav.route
         val rides = route?.rides.orEmpty().map { MapRide(route!!.points.subList(it.board, it.alight + 1), it.colour) }
-        map(MapModel(route?.points, ui.search.pin ?: ui.nav.place?.position, ui.here, rides), padding, onPick)
+        // A route keeps the mode it was planned for; a place alone shows the mode the next route takes.
+        val ride = (if (route != null) ui.nav.mode else ui.mode) == TravelMode.CYCLE
+        map(MapModel(route?.points, ui.search.pin ?: ui.nav.place?.position, ui.here, rides, ride = ride), padding, onPick)
 
         Column(
             Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -323,7 +329,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                         }
                     }
                     Phase.NAVIGATING -> Navigating(ui, actions::reroute, actions::stop)
-                    Phase.ARRIVED -> Arrived(ui.nav, actions::history) {
+                    Phase.ARRIVED -> Arrived(ui.nav, actions::history, actions::changeToWalk) {
                         query = ""
                         actions.cancel()
                     }
@@ -601,7 +607,7 @@ private fun TripPreview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) 
     Attribution()
     StreetsProblem(ui.nav.streets)
     WatchStatus(ui.watch)
-    SendButton(actions::send)
+    SendButton(TravelMode.TRANSIT, actions::send)
 }
 
 @Composable
@@ -619,11 +625,12 @@ private fun Preview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
     }
     StreetsProblem(ui.nav.streets)
     WatchStatus(ui.watch)
-    SendButton(actions::send)
+    SendButton(ui.nav.mode, actions::send)
 }
 
+/** Send walk, ride or trip to watch: the last thing tapped names the mode the watch records. */
 @Composable
-private fun SendButton(onSend: () -> Unit) {
+private fun SendButton(mode: TravelMode, onSend: () -> Unit) {
     Button(
         onClick = onSend,
         modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -631,7 +638,12 @@ private fun SendButton(onSend: () -> Unit) {
     ) {
         Icon(AppIcons.Watch, null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.send_to_watch), style = MaterialTheme.typography.titleMedium)
+        val label = when (mode) {
+            TravelMode.WALK -> R.string.send_walk_to_watch
+            TravelMode.CYCLE -> R.string.send_ride_to_watch
+            TravelMode.TRANSIT -> R.string.send_trip_to_watch
+        }
+        Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -688,7 +700,7 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onStop: () -> Unit) {
  * numbers show, with a way into History.
  */
 @Composable
-private fun Arrived(nav: NavState, onHistory: () -> Unit, onDone: () -> Unit) {
+private fun Arrived(nav: NavState, onHistory: () -> Unit, onChangeToWalk: () -> Unit, onDone: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.width(14.dp))
@@ -703,6 +715,16 @@ private fun Arrived(nav: NavState, onHistory: () -> Unit, onDone: () -> Unit) {
         return
     }
     EndedNumbers(ended.distanceMetres, ended.timerSeconds, ended.ride)
+    if (ended.ride && Journey.slowForARide(ended.distanceMetres, ended.timerSeconds)) {
+        var confirm by remember { mutableStateOf(false) }
+        SlowRideNote(ended.distanceMetres, ended.timerSeconds) { if (ended.keptOnGarmin) confirm = true else onChangeToWalk() }
+        if (confirm) {
+            ChangeModeDialog(TravelMode.WALK, { confirm = false }) {
+                confirm = false
+                onChangeToWalk()
+            }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = onHistory, modifier = Modifier.weight(1f).height(52.dp)) {
             Icon(AppIcons.History, null, modifier = Modifier.size(18.dp))

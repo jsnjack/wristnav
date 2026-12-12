@@ -331,6 +331,7 @@ class MapView extends WatchUi.View {
         }
         drawWalker(dc);
         drawScaleBar(dc);
+        drawMode(dc);
         if (_c.gpsSearching()) {
             drawGpsRing(dc);
         }
@@ -655,6 +656,20 @@ class MapView extends WatchUi.View {
         dc.drawLine(right, y - 4, right, y);
         dc.setPenWidth(1);
         dc.drawText(right, y - 21, Graphics.FONT_XTINY, metres.format("%d") + " m", Graphics.TEXT_JUSTIFY_RIGHT);
+    }
+
+    //! A walker or a bike in the bottom left corner, across from the scale
+    //! bar: what the recording counts as, so a walk sent as a ride shows.
+    private function drawMode(dc as Dc) as Void {
+        var cx = 40;
+        var cy = 172;
+        dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(cx - 16, cy - 12, 32, 24);
+        if (_c.recordsRide()) {
+            Draw.bike(dc, cx, cy, _fg);
+        } else {
+            Draw.walker(dc, cx, cy, _fg);
+        }
     }
 
     //! The turn panel at the bottom: the next turn's sign and distance, with

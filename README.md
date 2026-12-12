@@ -2,9 +2,9 @@
 
 Walking and cycling navigation on a Garmin Forerunner 255, made for walks in
 town and out in nature, and for rides on a city bike in town. Share a place
-from Google Maps to the Wristnav app on your phone, tap **Send to watch**, and
-the watch shows a heading-up street map with the route, buzzes before each
-turn, and finds a new route when you leave it.
+from Google Maps to the Wristnav app on your phone, tap **Send walk to watch**
+(or **Send ride to watch**), and the watch shows a heading-up street map with
+the route, buzzes before each turn, and finds a new route when you leave it.
 
 The phone plans: it finds the place, gets a walking or cycling route and the streets
 around it, all from free OpenStreetMap services that need no account or key.
@@ -68,7 +68,7 @@ To remove it, delete `wristnav.prg` from `GARMIN/Apps`.
    If Play Protect warns about an unknown app, choose to install anyway.
 3. Allow location when Wristnav asks (it is used to start the route where you
    are, only while the app is open), and allow notifications when you first
-   tap Send to watch (they show the navigation and its Stop button). The app
+   send a route to the watch (they show the navigation and its Stop button). The app
    needs no Bluetooth permission, because it talks to Garmin Connect.
 4. Recommended on Samsung phones: Settings → Apps → Wristnav → Battery →
    **Unrestricted**, so One UI doesn't stop the app during a long walk.

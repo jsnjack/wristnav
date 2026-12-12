@@ -142,7 +142,7 @@
 
 <h2 id="phone-prototype">Phone prototype</h2>
 
-<p>The phone app has a map with a panel, Settings and History. The usual path takes two taps: <b>Share</b> in Google Maps, then <b>Send to watch</b>.</p>
+<p>The phone app has a map with a panel, Settings and History. The usual path takes two taps: <b>Share</b> in Google Maps, then <b>Send walk to watch</b>.</p>
 
 <div class="phones">
   <div class="phone-col">
@@ -174,10 +174,10 @@
       <div class="map tall" data-map="route"></div>
       <div class="pad">
         <div class="title">1.3 km · 16 min walk · 3 turns</div>
-        <span class="cta">Send to watch</span>
+        <span class="cta">Send walk to watch</span>
       </div>
     </div>
-    <div class="cap"><b>2.</b> The route is calculated right away. You can also type a destination in the search box; beside it are History and a ⋮ menu with Import GPX track and Settings. The panel shows only what you can act on: the watch appears only when it is not connected.</div>
+    <div class="cap"><b>2.</b> The route is calculated right away. You can also type a destination in the search box; beside it are History and a ⋮ menu with Import GPX track and Settings. The panel shows only what you can act on: the watch appears only when it is not connected. The button names the mode (Send ride to watch for a bike), and a bike route is blue, so a walk is not sent as a ride.</div>
   </div>
 
   <div class="phone-col">
@@ -231,7 +231,7 @@
         <div class="small">Earlier · Later · Public transport by Transitous</div>
       </div>
     </div>
-    <div class="cap"><b>5.</b> Public transport lists trips as Google Maps does, with when to leave or arrive and the options; a tapped trip shows its steps and <b>Send to watch</b>.</div>
+    <div class="cap"><b>5.</b> Public transport lists trips as Google Maps does, with when to leave or arrive and the options; a tapped trip shows its steps and <b>Send trip to watch</b>.</div>
   </div>
 
   <div class="phone-col">
@@ -245,7 +245,7 @@
         <div class="acts"><span>History</span><span class="on">Done</span></div>
       </div>
     </div>
-    <div class="cap"><b>6.</b> Once the walk ends on the watch, the arrival card shows its numbers, with a way into History.</div>
+    <div class="cap"><b>6.</b> Once the walk ends on the watch, the arrival card shows its numbers, with a way into History. A ride at a walking speed (under 8 km/h) adds Change to walk.</div>
   </div>
 
   <div class="phone-col">
@@ -287,7 +287,7 @@
         <div class="acts"><span class="on">Go there</span><span>Same way</span><span>GPX</span></div>
       </div>
     </div>
-    <div class="cap"><b>8.</b> A walk: the route as planned (dashed), the way walked, where it left the route and where it stopped, the watch's numbers as Garmin Connect names them, and the timeline with its stops (without reroutes, which the map and numbers show); a tap on the map shows it full screen for panning and zooming; a public transport trip first shows its time walking against its time aboard. Go there plans to the same place from here, Same way plans the way walked as a track, GPX shares it. ⋮ holds Delete.</div>
+    <div class="cap"><b>8.</b> A walk: the route as planned (dashed), the way walked, where it left the route and where it stopped, the watch's numbers as Garmin Connect names them, and the timeline with its stops (without reroutes, which the map and numbers show); a tap on the map shows it full screen for panning and zooming; a public transport trip first shows its time walking against its time aboard. Go there plans to the same place from here, Same way plans the way walked as a track, GPX shares it. ⋮ holds Change to walk (or ride), for a walk sent as a ride, and Delete; a ride at a walking speed also offers Change to walk below its numbers.</div>
   </div>
 </div>
 
@@ -425,7 +425,7 @@ sequenceDiagram
     nav: { label: 'Map', title: 'Street view while walking', pos: [0, 300], hdg: 0,
       track: [[0, 0], [0, 300]], ahead: [[0, 300], ...A_REST], marks: [[0, 400], [300, 400], [300, 650]],
       banner: 'guide', turn: ['right', '100 m', 'Lindenstraat'], bottom: '1.0 km · 12 min', phone: true,
-      text: 'The streets and footpaths around the route, with main roads thicker and footpaths dashed. The magenta line is the route ahead, the blue dots are where you have been, and the arrow is you. The map turns so that the direction you walk points up. The panel at the bottom shows the next turn; the top shows the distance and time left, with a phone icon only when the phone is out of reach, which only rerouting needs. Press UP and DOWN to zoom.' },
+      text: 'The streets and footpaths around the route, with main roads thicker and footpaths dashed. The magenta line is the route ahead, the blue dots are where you have been, and the arrow is you. The map turns so that the direction you walk points up. The panel at the bottom shows the next turn; the top shows the distance and time left, with a phone icon only when the phone is out of reach, which only rerouting needs. The walker in the bottom left corner says the watch records a walk (a bike for a ride); the first route\'s toast names it too. Press UP and DOWN to zoom.' },
     turn: { label: 'Turn coming', title: 'Turn coming: the second street on the right', pos: [0, 350], hdg: 0, junction: 50,
       track: [[0, 0], [0, 350]], ahead: [[0, 350], ...A_REST], marks: [[0, 400], [300, 400]], vib: true,
       banner: 'guide', turn: ['right', '50 m', 'Lindenstraat'], bottom: '980 m · 12 min', phone: true,
@@ -545,6 +545,12 @@ sequenceDiagram
     ctx.fillStyle = T.bg; ctx.fillRect(x1 - px - 4, y0 - 20, px + 8, 24);
     line([[x1 - px, y0 - 4], [x1 - px, y0], [x1, y0], [x1, y0 - 4]], T.fg, 2);
     text(meters + ' m', x1, y0 - 7, 12, T.fg, { align: 'right' });
+    // what the recording counts as, bottom left: a walker (a bike for a ride)
+    ctx.fillStyle = T.bg; ctx.fillRect(24, 160, 32, 24);
+    ctx.fillStyle = T.fg; ctx.beginPath(); ctx.arc(41, 165, 2, 0, 7); ctx.fill();
+    line([[40, 168], [39, 174]], T.fg, 3);
+    line([[39, 174], [36, 181]], T.fg, 2); line([[39, 174], [41, 177], [43, 181]], T.fg, 2);
+    line([[36, 173], [39, 169], [44, 171]], T.fg, 2);
     if (st.vib) { vib(22, 96, T); vib(238, 96, T); }
     // GPS ring while the watch looks for satellites
     if (st.gps) {

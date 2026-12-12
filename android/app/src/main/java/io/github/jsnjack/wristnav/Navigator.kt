@@ -581,6 +581,18 @@ class Navigator(private val context: Context) {
         mutableSearch.value = SearchState()
     }
 
+    /** Corrects a journey sent as a walk that was a ride, or the other way round. */
+    fun changeMode(journey: Journey, mode: TravelMode) {
+        scope.launch { history.changeMode(journey.id, mode) }
+    }
+
+    /** The walk that just ended on the watch was sent as a ride: History and the arrival card count it as a walk. */
+    fun changeEndedToWalk() {
+        val ended = session.state.value.ended ?: return
+        session.endedAsWalk()
+        scope.launch { history.changeModeOfRecording(ended.start, TravelMode.WALK) }
+    }
+
     fun deleteJourney(journey: Journey) {
         scope.launch { history.delete(journey.id) }
     }

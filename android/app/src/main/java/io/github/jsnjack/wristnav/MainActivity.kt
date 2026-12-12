@@ -108,6 +108,8 @@ class MainActivity : ComponentActivity() {
         override fun history() {
             showHistory.value = true
         }
+
+        override fun changeToWalk() = navigator.changeEndedToWalk()
     }
 
     private val historyActions = object : HistoryActions {
@@ -123,6 +125,8 @@ class MainActivity : ComponentActivity() {
             openJourney.value = null
             navigator.deleteJourney(journey)
         }
+
+        override fun changeMode(journey: Journey, mode: TravelMode) = navigator.changeMode(journey, mode)
 
         override fun deleteAll() = navigator.deleteHistory()
 

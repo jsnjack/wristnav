@@ -456,6 +456,20 @@ class NavigationSessionTest {
     }
 
     @Test
+    fun changeToWalkOnTheArrivalCardOutlastsARepeatedSummary() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        h.session.onWatchMessage(WatchMessage.Arrived(h.lastRouteId() as Int))
+        val ride = summary(listOf(h.lastRouteId() as Int)).copy(ride = true)
+        h.session.onWatchMessage(WatchMessage.Stop(ride))
+        h.session.endedAsWalk()
+        assertEquals(false, h.state.ended?.ride)
+        // The watch repeats the summary with its next hello.
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1, "0.19.0", summary = ride))
+        assertEquals(false, h.state.ended?.ride)
+    }
+
+    @Test
     fun aSummaryGoesToHistoryWhateverThePhoneShows() = test { scope ->
         val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope)
         // A walk that ended while the phone was away rides along with the hello.
