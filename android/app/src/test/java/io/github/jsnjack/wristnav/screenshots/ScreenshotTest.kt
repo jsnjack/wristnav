@@ -69,6 +69,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Instant
@@ -208,6 +209,25 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("More options").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage(file("9-journey-menu"))
+    }
+
+    @Test
+    fun journeyRename() {
+        // ⋮ › Rename: the journey's own name, which History shows instead of the destination's.
+        compose.setContent {
+            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+        }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.waitForIdle()
+        // The focused field's cursor blinks for ever, so Compose never idles on
+        // its own: the clock stops, and the click and the frames run by hand.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Rename").performClick()
+        repeat(10) {
+            ShadowLooper.idleMainLooper()
+            compose.mainClock.advanceTimeByFrame()
+        }
+        compose.onRoot().captureRoboImage(file("9-journey-rename"))
     }
 
     @Test

@@ -38,7 +38,12 @@ data class Journey(
     val walked: List<List<LatLon>> = emptyList(),
     /** When each point of [walked] was reached, part by part; read it through [timesOf]. */
     val walkedAt: List<List<Instant>> = emptyList(),
+    /** The name the walker gave it in History; null for the destination's. */
+    val title: String? = null,
 ) {
+    /** What History calls it: the walker's name for it, or the destination's. */
+    val name: String get() = title ?: destination.name
+
     /** The times of [walked]'s part [index]; empty when the watch sent none (before 0.20). */
     fun timesOf(index: Int): List<Instant> = walkedAt.getOrNull(index)?.takeIf { it.size == walked[index].size }.orEmpty()
 

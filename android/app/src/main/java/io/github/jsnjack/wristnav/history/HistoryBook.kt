@@ -170,6 +170,12 @@ class HistoryBook(
         changeMode(list, mode) { start in it.recorded?.recordings.orEmpty() }
     }
 
+    /** Gives a journey its own [title]; blank gives it the destination's name back. */
+    suspend fun rename(id: Long, title: String) = edit { list ->
+        val index = list.indexOfFirst { it.id == id }
+        if (index >= 0) list[index] = list[index].copy(title = title.trim().takeIf { it.isNotEmpty() && it != list[index].destination.name })
+    }
+
     suspend fun delete(id: Long) = edit { list -> list.removeAll { it.id == id } }
 
     suspend fun deleteAll() = edit { list -> list.clear() }
@@ -254,6 +260,7 @@ class HistoryBook(
             recorded = earlier.recorded ?: later.recorded,
             walked = earlier.walked + later.walked,
             walkedAt = earlier.walkedTimes + later.walkedTimes,
+            title = later.title ?: earlier.title,
         )
 
         /** A journey for a recording the phone has no journey of; null without a position to name it by. */

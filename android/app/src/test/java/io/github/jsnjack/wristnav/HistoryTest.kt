@@ -335,15 +335,31 @@ class HistoryTest {
     }
 
     @Test
-    fun aJourneyKeepsThePhonesTime() = runBlocking {
+    fun aJourneyKeepsThePhonesTimeAndItsOwnName() = runBlocking {
         val b = Book()
         // The L route: 400 m at 5 km/h.
         b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        val id = b.journeys.single().id
         assertEquals(288.0, b.journeys.single().plannedSeconds, 1e-9)
+
+        b.book.rename(id, "  Coffee with Ana ")
+        assertEquals("Coffee with Ana", b.journeys.single().name)
+        assertEquals(cafe, b.journeys.single().destination)
+        // The destination's own name, or a blank one, gives that name back.
+        b.book.rename(id, cafe.name)
+        assertNull(b.journeys.single().title)
+        b.book.rename(id, "Ana")
+        b.book.rename(id, " ")
+        assertNull(b.journeys.single().title)
+        assertEquals(cafe.name, b.journeys.single().name)
+
+        b.book.rename(id, "Ana")
         val back = JourneyJson.decode(JourneyJson.encode(b.journeys.single()))!!
+        assertEquals("Ana", back.title)
         assertEquals(288.0, back.plannedSeconds, 1e-9)
-        // A journey from before 0.22 has none.
+        // A journey from before 0.22 has neither.
         val old = JourneyJson.decode(JourneyJson.encode(Journey(1, t0, TravelMode.WALK, cafe)))!!
+        assertNull(old.title)
         assertEquals(0.0, old.plannedSeconds, 0.0)
     }
 

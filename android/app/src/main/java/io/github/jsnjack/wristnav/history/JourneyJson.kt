@@ -38,6 +38,7 @@ object JourneyJson {
         put("planned", JsonPrimitive(Polyline.encode(j.planned, PRECISION)))
         put("plannedMetres", JsonPrimitive(j.plannedMetres))
         if (j.plannedSeconds > 0) put("plannedSeconds", JsonPrimitive(j.plannedSeconds))
+        j.title?.let { put("title", JsonPrimitive(it)) }
         put(
             "rides",
             buildJsonArray {
@@ -93,6 +94,7 @@ object JourneyJson {
             recorded = recorded(o["recorded"] as? JsonObject),
             walked = kept.map { walked[it] },
             walkedAt = kept.map { walkedAt.getOrNull(it).orEmpty() },
+            title = o.string("title"),
         )
     }
 

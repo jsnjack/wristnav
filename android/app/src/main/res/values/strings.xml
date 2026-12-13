@@ -193,6 +193,8 @@
     <string name="history_before_month">Same days last month: %1$s</string>
     <string name="history_before_year">Same days last year: %1$s</string>
     <string name="history_activities">Activities</string>
+    <string name="history_rename">Rename</string>
+    <string name="history_name">Name</string>
     <string name="history_speed">Speed</string>
     <string name="history_speed_estimate">estimate %1$s km/h</string>
     <string name="history_gpx">GPX</string>

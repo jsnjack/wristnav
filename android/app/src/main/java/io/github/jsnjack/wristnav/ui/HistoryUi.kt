@@ -32,10 +32,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -48,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -58,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +72,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -82,8 +89,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -121,6 +132,9 @@ interface HistoryActions {
     fun back() {}
 
     fun open(journey: Journey) {}
+
+    /** Gives a journey its own name; blank gives it the destination's back. */
+    fun rename(journey: Journey, title: String) {}
 
     fun delete(journey: Journey) {}
 
@@ -361,7 +375,7 @@ private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpe
     ) {
         WayShape(journey, Modifier.size(56.dp))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(journey.destination.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(journey.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(modeIcon(journey.mode), null, tint = muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -434,14 +448,16 @@ private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float,
  * One journey: the map with the route as planned (dashed), the way walked
  * and where the walker left the route, then when, the watch's numbers, the
  * speed over time, what happened on the way, and Go there, Same way and
- * GPX. ⋮ holds Change to walk (or ride), unless it is a public transport
- * trip, and Delete. A tap on the map shows it full screen, where it pans
- * and zooms; Back returns. [map] draws the map into the space it is given.
+ * GPX. ⋮ holds Rename, Change to walk (or ride), unless it is a public
+ * transport trip, and Delete. A tap on the map shows it full screen, where
+ * it pans and zooms; Back returns. [map] draws the map into the space it
+ * is given.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: @Composable (MapModel, PaddingValues) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     var changeTo by remember { mutableStateOf<TravelMode?>(null) }
     var fullMap by rememberSaveable(journey.id) { mutableStateOf(false) }
     val recorded = journey.recorded
@@ -464,7 +480,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text(journey.destination.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(journey.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 },
@@ -478,7 +494,8 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                         val label = if (mode == TravelMode.WALK) R.string.history_change_to_walk else R.string.history_change_to_ride
                         MenuItem(stringResource(label), modeIcon(mode)) { change(mode) }
                     }
-                    Menu(*listOfNotNull(changeItem, MenuItem(stringResource(R.string.history_delete), Icons.Default.Delete) { confirm = true }).toTypedArray())
+                    val rename = MenuItem(stringResource(R.string.history_rename), Icons.Default.Edit) { renaming = true }
+                    Menu(*listOfNotNull(rename, changeItem, MenuItem(stringResource(R.string.history_delete), Icons.Default.Delete) { confirm = true }).toTypedArray())
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
@@ -536,12 +553,43 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
             actions.delete(journey)
         }
     }
+    if (renaming) {
+        RenameDialog(journey.name, { renaming = false }) { title ->
+            renaming = false
+            actions.rename(journey, title)
+        }
+    }
     changeTo?.let { mode ->
         ChangeModeDialog(mode, { changeTo = null }) {
             changeTo = null
             actions.changeMode(journey, mode)
         }
     }
+}
+
+/** A journey's own name, which History shows instead of the destination's; blank gives that back. */
+@Composable
+private fun RenameDialog(name: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.history_rename)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text(stringResource(R.string.history_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(text.text) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(text.text) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+    LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 /**

@@ -593,6 +593,11 @@ class Navigator(private val context: Context) {
         scope.launch { history.changeModeOfRecording(ended.start, TravelMode.WALK) }
     }
 
+    /** Gives a journey its own name in History; blank gives it the destination's back. */
+    fun renameJourney(journey: Journey, title: String) {
+        scope.launch { history.rename(journey.id, title) }
+    }
+
     fun deleteJourney(journey: Journey) {
         scope.launch { history.delete(journey.id) }
     }
@@ -601,13 +606,13 @@ class Navigator(private val context: Context) {
         scope.launch { history.deleteAll() }
     }
 
-    /** Plans the way to a journey's destination from here, like a place picked from the list. */
-    fun goThere(journey: Journey) = open(Shared.Destination(journey.destination))
+    /** Plans the way to a journey's destination from here, like a place picked from the list, by the journey's name. */
+    fun goThere(journey: Journey) = open(Shared.Destination(journey.destination.copy(name = journey.name)))
 
     /** Plans the way walked again, as a track; during a walk it waits like any share. */
     fun sameWay(journey: Journey) {
         val points = journey.walked.flatten()
-        if (points.size >= 2) open(Shared.File(Track(journey.destination.name, points)))
+        if (points.size >= 2) open(Shared.File(Track(journey.name, points)))
     }
 
     /**
@@ -619,8 +624,8 @@ class Navigator(private val context: Context) {
         val file = withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "gpx").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
-            val name = journey.destination.name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().take(60).ifEmpty { "wristnav" }
-            File(dir, "$name.gpx").apply { writeText(Gpx.write(journey.destination.name, journey.walked)) }
+            val name = journey.name.replace(Regex("[^\\p{L}\\p{N} ._-]"), "").trim().take(60).ifEmpty { "wristnav" }
+            File(dir, "$name.gpx").apply { writeText(Gpx.write(journey.name, journey.walked)) }
         }
         return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     }

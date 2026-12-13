@@ -121,6 +121,8 @@ class MainActivity : ComponentActivity() {
             openJourney.value = journey.id
         }
 
+        override fun rename(journey: Journey, title: String) = navigator.renameJourney(journey, title)
+
         override fun delete(journey: Journey) {
             openJourney.value = null
             navigator.deleteJourney(journey)
