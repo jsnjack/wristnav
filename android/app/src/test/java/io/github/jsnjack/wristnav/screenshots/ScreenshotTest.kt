@@ -271,16 +271,22 @@ class ScreenshotTest {
             start, end, metres, minutes * 60, aboard, 104 + minutes.toInt() % 9, 138, 3, end.minusSeconds(30),
             mode == TravelMode.CYCLE, keptOnGarmin = minutes > 40, listOf(start),
         )
-        // The watch's times at 1.3 m/s, with 4 minutes standing at point [stopAt] of the first part.
+        // The watch's times at an even speed over the timer, with 4 minutes standing at point [stopAt] of the first part.
+        val standing = if (stopAt != null) 240L else 0L
+        val length = walked.sumOf { points -> points.zipWithNext { a, b -> Geometry.metres(a, b) }.sum() }
+        val speed = length / (minutes * 60 - standing)
         var clock = start
         val times = walked.mapIndexed { part, points ->
             points.mapIndexed { i, p ->
-                if (i > 0) clock = clock.plusSeconds((Geometry.metres(points[i - 1], p) / 1.3).toLong().coerceAtLeast(1))
+                if (i > 0) clock = clock.plusSeconds((Geometry.metres(points[i - 1], p) / speed).toLong().coerceAtLeast(1))
                 if (part == 0 && i - 1 == stopAt) clock = clock.plusSeconds(240)
                 clock
             }
         }
-        return Journey(sent.toEpochMilli(), sent, mode, place, planned, route.distanceMetres, rides, route.provider, isTrack, listOf(1), events, recorded, walked, times)
+        return Journey(
+            sent.toEpochMilli(), sent, mode, place, planned, route.distanceMetres, route.timedFor(mode).durationSeconds, rides, route.provider, isTrack,
+            listOf(1), events, recorded, walked, times,
+        )
     }
 
     /** A round ride of [radius] metres about [centre]. */

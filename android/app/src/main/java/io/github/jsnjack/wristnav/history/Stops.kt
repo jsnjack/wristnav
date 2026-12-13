@@ -28,21 +28,8 @@ object Stops {
 
     /** The stops in the order walked; none for a journey without times. */
     fun of(journey: Journey): List<JourneyStop> {
-        val parts = journey.walked.indices.map { index ->
-            val points = journey.walked[index]
-            val times = journey.timesOf(index)
-            if (times.isEmpty()) {
-                emptyList()
-            } else {
-                (0 until points.size - 1).map { i ->
-                    Stretch(points[i], times[i], Geometry.metres(points[i], points[i + 1]), Duration.between(times[i], times[i + 1]).seconds)
-                }
-            }
-        }
-        val speeds = parts.flatten().filter { it.seconds > 0 }.map { it.metres / it.seconds }.sorted()
-        if (speeds.isEmpty()) return emptyList()
-        val usual = speeds[speeds.size / 2]
-        if (usual <= 0) return emptyList()
+        val parts = stretches(journey)
+        val usual = usualSpeed(parts) ?: return emptyList()
         val stops = ArrayList<JourneyStop>()
         for (part in parts) {
             var moved = false
@@ -64,6 +51,36 @@ object Stops {
             }
         }
         return stops
+    }
+
+    /**
+     * When the walker set off: the start of the first stretch at a moving
+     * speed, after any wait for GPS or at the door; null without times.
+     */
+    fun setOff(journey: Journey): Instant? {
+        val parts = stretches(journey)
+        val usual = usualSpeed(parts) ?: return null
+        return parts.flatten().firstOrNull { it.seconds > 0 && it.metres / it.seconds >= SLOW * usual }?.at
+    }
+
+    /** Each part's stretches; none for a part without times. */
+    private fun stretches(journey: Journey): List<List<Stretch>> = journey.walked.indices.map { index ->
+        val points = journey.walked[index]
+        val times = journey.timesOf(index)
+        if (times.isEmpty()) {
+            emptyList()
+        } else {
+            (0 until points.size - 1).map { i ->
+                Stretch(points[i], times[i], Geometry.metres(points[i], points[i + 1]), Duration.between(times[i], times[i + 1]).seconds)
+            }
+        }
+    }
+
+    /** The walk's usual speed in metres per second, the median over its stretches; null without one. */
+    private fun usualSpeed(parts: List<List<Stretch>>): Double? {
+        val speeds = parts.flatten().filter { it.seconds > 0 }.map { it.metres / it.seconds }.sorted()
+        if (speeds.isEmpty()) return null
+        return speeds[speeds.size / 2].takeIf { it > 0 }
     }
 
     /** From one point of the way walked to the next. */

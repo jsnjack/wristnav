@@ -2,6 +2,7 @@ package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.Estimate
 import io.github.jsnjack.wristnav.history.FileJourneyStore
 import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.Journey
@@ -330,6 +331,57 @@ class HistoryTest {
         // Without times, or times that do not match the points, there are none.
         assertTrue(Stops.of(journey.copy(walkedAt = emptyList())).isEmpty())
         assertTrue(Stops.of(journey.copy(walkedAt = listOf(times.drop(1)))).isEmpty())
+    }
+
+    @Test
+    fun aJourneyKeepsThePhonesTime() = runBlocking {
+        val b = Book()
+        // The L route: 400 m at 5 km/h.
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        assertEquals(288.0, b.journeys.single().plannedSeconds, 1e-9)
+        val back = JourneyJson.decode(JourneyJson.encode(b.journeys.single()))!!
+        assertEquals(288.0, back.plannedSeconds, 1e-9)
+        // A journey from before 0.22 has none.
+        val old = JourneyJson.decode(JourneyJson.encode(Journey(1, t0, TravelMode.WALK, cafe)))!!
+        assertEquals(0.0, old.plannedSeconds, 0.0)
+    }
+
+    @Test
+    fun theEstimatedArrivalCountsFromSettingOff() {
+        // 20 m between points at 1.25 m/s, after 5 minutes at the door.
+        val points = (0..40).map { at(0.0, it * 20.0) }
+        val gaps = LongArray(40) { 16L }.apply { this[0] = 300 }
+        val times = gaps.runningFold(t0) { at, gap -> at.plusSeconds(gap) }
+        val arrived = times.last()
+        val recorded = Recorded(t0, arrived.plusSeconds(60), 800.0, 984, 0, null, null, null, arrived, false, false, listOf(t0))
+        val walk = Journey(
+            1, t0, TravelMode.WALK, cafe, plannedMetres = 800.0, plannedSeconds = 640.0, recorded = recorded,
+            walked = listOf(points), walkedAt = listOf(times),
+        )
+        assertEquals(times[1], Stops.setOff(walk))
+        assertEquals(times[1].plusSeconds(640), walk.estimatedArrival)
+
+        // 39 stretches of 16 s: 624 s from setting off, 16 s before the estimate.
+        val line = Estimate.line(walk)!!
+        assertEquals(
+            "estimate: mode=walk ride=false track=false provider=- planned=800m estimate=640s walked=800m timer=984s " +
+                "setOff=300 arrived=624 late=-16 stops=0s reroutes=0",
+            line,
+        )
+        assertEquals("arrived=- late=-", Regex("arrived=\\S+ late=\\S+").find(Estimate.line(walk.copy(recorded = recorded.copy(arrived = null)))!!)!!.value)
+
+        // A new destination sent on the way counts from when it was sent.
+        val later = t0.plusSeconds(500)
+        val joined = walk.copy(events = listOf(JourneyEvent(later, JourneyEvent.Kind.NEW_DESTINATION, name = "Station")))
+        assertEquals(later.plusSeconds(640), joined.estimatedArrival)
+
+        // None for a trip, whose timetable decides, before 0.22, without an arrival, or without times.
+        assertNull(walk.copy(mode = TravelMode.TRANSIT).estimatedArrival)
+        assertNull(Estimate.line(walk.copy(mode = TravelMode.TRANSIT)))
+        assertNull(walk.copy(plannedSeconds = 0.0).estimatedArrival)
+        assertNull(Estimate.line(walk.copy(plannedSeconds = 0.0)))
+        assertNull(walk.copy(recorded = recorded.copy(arrived = null)).estimatedArrival)
+        assertNull(walk.copy(walkedAt = emptyList()).estimatedArrival)
     }
 
     @Test

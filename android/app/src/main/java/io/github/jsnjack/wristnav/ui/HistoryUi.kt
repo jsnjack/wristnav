@@ -714,16 +714,18 @@ private fun TripSplit(walkingSeconds: Long, walkingMetres: Double, aboardSeconds
 @Composable
 private fun Timeline(journey: Journey, stops: List<JourneyStop>, zone: ZoneId) {
     val recorded = journey.recorded
+    val arrivedText = journey.estimatedArrival?.let { stringResource(R.string.event_arrived_estimate, timeOfDay(it, zone)) }
+        ?: stringResource(R.string.event_arrived)
     val lines = ArrayList<Pair<Instant, String>>()
     for (event in journey.events) {
-        eventText(event)?.let { lines.add(event.at to it) }
+        eventText(event, arrivedText)?.let { lines.add(event.at to it) }
     }
     for (stop in stops) {
         lines.add(stop.at to stringResource(R.string.event_stop, Units.duration(stop.seconds.toDouble())))
     }
     val arrived = recorded?.arrived
     if (arrived != null && journey.events.none { it.kind == JourneyEvent.Kind.ARRIVED }) {
-        lines.add(arrived to stringResource(R.string.event_arrived))
+        lines.add(arrived to arrivedText)
     }
     if (recorded != null) {
         lines.add(recorded.end to stringResource(if (recorded.keptOnGarmin) R.string.event_saved else R.string.event_ended))
@@ -744,13 +746,13 @@ private fun Timeline(journey: Journey, stops: List<JourneyStop>, zone: ZoneId) {
     }
 }
 
-/** The timeline's line for [event]; null for a reroute, which it leaves out. */
+/** The timeline's line for [event]; null for a reroute, which it leaves out. An arrival says [arrived]. */
 @Composable
-private fun eventText(event: JourneyEvent): String? = when (event.kind) {
+private fun eventText(event: JourneyEvent, arrived: String): String? = when (event.kind) {
     JourneyEvent.Kind.SENT -> event.provider?.let { stringResource(R.string.event_sent_by, providerName(it)) } ?: stringResource(R.string.event_sent)
     JourneyEvent.Kind.NEW_DESTINATION -> stringResource(R.string.event_new_destination, event.name.orEmpty())
     JourneyEvent.Kind.REROUTE -> null
-    JourneyEvent.Kind.ARRIVED -> stringResource(R.string.event_arrived)
+    JourneyEvent.Kind.ARRIVED -> arrived
     JourneyEvent.Kind.STOPPED -> stringResource(R.string.event_stopped)
 }
 

@@ -129,7 +129,7 @@ class Navigator(private val context: Context) {
         log = { Log.i(WatchLink.TAG, it) },
         clock = SystemClock::elapsedRealtime,
         transit = TransitousPlanner(http),
-        history = HistoryRecorder(history, scope),
+        history = HistoryRecorder(history, scope) { Log.i(WatchLink.TAG, it) },
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)

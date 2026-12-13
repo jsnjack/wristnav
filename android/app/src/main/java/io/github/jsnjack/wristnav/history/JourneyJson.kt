@@ -37,6 +37,7 @@ object JourneyJson {
         put("destination", place(j.destination))
         put("planned", JsonPrimitive(Polyline.encode(j.planned, PRECISION)))
         put("plannedMetres", JsonPrimitive(j.plannedMetres))
+        if (j.plannedSeconds > 0) put("plannedSeconds", JsonPrimitive(j.plannedSeconds))
         put(
             "rides",
             buildJsonArray {
@@ -80,6 +81,7 @@ object JourneyJson {
             destination = destination,
             planned = o.string("planned")?.let(::points).orEmpty(),
             plannedMetres = o.double("plannedMetres") ?: 0.0,
+            plannedSeconds = o.double("plannedSeconds") ?: 0.0,
             rides = o.array("rides").mapNotNull { element ->
                 val ride = element as? JsonObject ?: return@mapNotNull null
                 JourneyRide(ride.int("board") ?: return@mapNotNull null, ride.int("alight") ?: return@mapNotNull null, ride.string("line").orEmpty(), ride.int("colour"))

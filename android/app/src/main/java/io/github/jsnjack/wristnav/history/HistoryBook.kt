@@ -104,6 +104,7 @@ class HistoryBook(
                 destination = place,
                 planned = planned,
                 plannedMetres = route.distanceMetres,
+                plannedSeconds = route.durationSeconds,
                 rides = rides,
                 provider = route.provider,
                 isTrack = isTrack,
@@ -272,9 +273,10 @@ class HistoryBook(
 
 /**
  * The session's History calls for [book], each run in [scope] in the order
- * made; the book's own lock keeps them one at a time.
+ * made; the book's own lock keeps them one at a time. A walk that ends
+ * writes the phone's time against its own to [log] ([Estimate]).
  */
-class HistoryRecorder(private val book: HistoryBook, private val scope: CoroutineScope) : HistoryLog {
+class HistoryRecorder(private val book: HistoryBook, private val scope: CoroutineScope, private val log: (String) -> Unit = {}) : HistoryLog {
     override fun sent(routeId: Int, place: Place, mode: TravelMode, route: WalkRoute, isTrack: Boolean) {
         scope.launch { book.sent(routeId, place, mode, route, isTrack) }
     }
@@ -292,6 +294,6 @@ class HistoryRecorder(private val book: HistoryBook, private val scope: Coroutin
     }
 
     override fun ended(summary: WatchSummary) {
-        scope.launch { book.ended(summary) }
+        scope.launch { book.ended(summary)?.let(Estimate::line)?.let(log) }
     }
 }

@@ -60,6 +60,11 @@ its length at 4.5 km/h, or the server's time where that is longer, as on a
 climb the server counts; the watch's time left starts at 4.5 km/h too
 (`Format.WALKING_SPEED`).
 
+Each walk that ends logs the phone's time against the walk's own (the
+`estimate:` line in [navigation.md](navigation.md#history-history-uihistoryuikt)),
+and each journey in History keeps it, so these speeds can be checked
+against real walks and rides.
+
 Cycling covers more ground, but the limit is the same: the watch's grid
 reaches about 32 km from the start (int16 metres, [protocol.md](protocol.md)),
 so a ride that leaves that range fails as TOO_FAR once the server has

@@ -479,10 +479,29 @@ the arrival card say "4.5 km/h is a walking speed" with **Change to walk**. The 
 the locale's first day), month or year, and compare with the same days of
 the one before (last week from its first day up to today's weekday).
 
+Since 0.22 a journey keeps the phone's time for the route at Send to watch
+(`Journey.plannedSeconds`, from `WalkRoute.timedFor`). The timeline's
+arrival then says when that time put the arrival ("Arrived · estimated
+16:45"), counted from when the walker set off (`Stops.setOff`: the first
+stretch at a moving speed, after any wait for GPS or at the door), or from
+a new destination sent on the way. A public transport trip shows none: its
+timetable decides. When a walk ends, the phone also logs the two
+(`Estimate`, `make logs`), lengths and times only, to tune the speeds that
+time a walk and a ride ([routing.md](routing.md)):
+
+```
+estimate: mode=walk ride=false track=false provider=brouter planned=970m estimate=776s walked=1050m timer=840s setOff=35 arrived=805 late=29 stops=240s reroutes=1
+```
+
+`setOff` is the seconds from the recording's start to setting off,
+`arrived` the seconds from setting off to the arrival, and `late` the
+seconds after the estimated arrival (negative when early); `-` where the
+watch saw no arrival or sent no times.
+
 | Screen | Shows |
 |--------|-------|
 | History | **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters; tapped again, all show), then every journey, newest first, under its month: the shape of the way walked (the planned route until the watch reports; rides dashed), the destination, mode, day and time, distance and time. ⋮ holds **Delete all**, which asks first |
-| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; for a ride at a walking speed, "4.5 km/h is a walking speed" and **Change to walk**; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Change to walk** (**Change to ride** for a walk; not for a trip), for a walk sent as a ride or the other way round, which moves its time to walking or cycling and asks first only when it was saved to Garmin, since Garmin Connect keeps its own copy; and **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
+| A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; for a ride at a walking speed, "4.5 km/h is a walking speed" and **Change to walk**; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival with its estimate, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Change to walk** (**Change to ride** for a walk; not for a trip), for a walk sent as a ride or the other way round, which moves its time to walking or cycling and asks first only when it was saved to Garmin, since Garmin Connect keeps its own copy; and **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
 
 During a walk Go there and Same way wait like a share: the phone asks
 whether the new walk replaces the current one.

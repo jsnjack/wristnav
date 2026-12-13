@@ -23,6 +23,8 @@ data class Journey(
     /** The route as planned at Send to watch, and its rides on public transport. */
     val planned: List<LatLon> = emptyList(),
     val plannedMetres: Double = 0.0,
+    /** The time the phone gave the route at Send to watch (WalkRoute.timedFor); 0 before 0.22. */
+    val plannedSeconds: Double = 0.0,
     val rides: List<JourneyRide> = emptyList(),
     val provider: Provider? = null,
     /** Walked along a GPX track rather than to a place. */
@@ -69,6 +71,21 @@ data class Journey(
     val began: Instant get() = recorded?.start ?: sent
 
     private val riddenByBike: Boolean get() = mode == TravelMode.CYCLE || recorded?.ride == true
+
+    /**
+     * When the phone's time for the route said the walker would arrive,
+     * counted from when they set off ([Stops.setOff]), or from a new
+     * destination sent on the way: null for a public transport trip, whose
+     * timetable decides, and without a recorded arrival or a time to count.
+     */
+    val estimatedArrival: Instant?
+        get() {
+            if (mode == TravelMode.TRANSIT || plannedSeconds <= 0 || recorded?.arrived == null) return null
+            val setOff = Stops.setOff(this) ?: return null
+            val newDestination = events.lastOrNull { it.kind == JourneyEvent.Kind.NEW_DESTINATION }?.at
+            val from = if (newDestination != null && newDestination.isAfter(setOff)) newDestination else setOff
+            return from.plusMillis((plannedSeconds * 1000).toLong())
+        }
 
     /** A ride recorded at a walking speed: most likely a walk sent as a ride ([slowForARide]). */
     val looksLikeAWalk: Boolean
