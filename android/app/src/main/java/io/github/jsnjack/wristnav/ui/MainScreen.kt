@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -124,6 +125,8 @@ data class MainUi(
     val transit: TransitOptions = TransitOptions(),
     /** Favourites and recent destinations, kept on the phone. */
     val saved: SavedPlaces = SavedPlaces(),
+    /** The newest walk, ride or trip in History, which the start panel's History row shows. */
+    val lastJourney: Journey? = null,
 )
 
 /** What the main screen's controls do; the defaults do nothing, for previews and tests. */
@@ -276,7 +279,6 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                         if (!it) savingAs = null
                     },
                     onImport = actions::importTrack,
-                    onHistory = actions::history,
                     onSettings = actions::settings,
                 )
             }
@@ -370,7 +372,6 @@ private fun SearchField(
     onClear: () -> Unit,
     onFocus: (Boolean) -> Unit,
     onImport: () -> Unit,
-    onHistory: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Surface(
@@ -409,9 +410,6 @@ private fun SearchField(
             if (query.isNotEmpty()) {
                 IconButton(onClick = onClear) { Icon(Icons.Default.Close, stringResource(R.string.clear)) }
             } else {
-                IconButton(onClick = onHistory) {
-                    Icon(AppIcons.History, stringResource(R.string.history), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 MoreMenu(onImport, onSettings)
             }
         }
@@ -566,12 +564,54 @@ private fun Start(ui: MainUi, actions: MainActions, onSet: (FavouriteKind) -> Un
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            HistoryRow(ui.lastJourney, actions::history)
         }
     }
     ui.search.problem?.takeIf { it != SearchProblem.NOT_FOUND || ui.search.suggestions.isEmpty() }
         ?.let { ProblemCard(searchProblemText(it)) }
     ui.nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
+}
+
+/**
+ * The way into History on the start panel: the last walk, ride or trip
+ * with its mode, so one sent in the wrong mode shows, or History alone
+ * before the first.
+ */
+@Composable
+private fun HistoryRow(last: Journey?, onOpen: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Icon(AppIcons.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.history), style = MaterialTheme.typography.titleMedium)
+                if (last != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(modeIcon(last.mode), null, tint = muted, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            last.destination.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        val metres = last.recorded?.distanceMetres ?: last.plannedMetres
+                        Text(" · " + Units.distance(metres), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
+                    }
+                }
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = muted)
+        }
+    }
 }
 
 @Composable

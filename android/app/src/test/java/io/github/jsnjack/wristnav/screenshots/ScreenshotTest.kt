@@ -99,7 +99,10 @@ class ScreenshotTest {
     fun start() = capture("1-start") { Main(MainUi(watch = connected, here = dam)) }
 
     @Test
-    fun startFavourites() = capture("1-start-favourites") { Main(MainUi(watch = connected, here = dam, saved = saved)) }
+    fun startFavourites() = capture("1-start-favourites") {
+        // History's row names the last walk, with its mode.
+        Main(MainUi(watch = connected, here = dam, saved = saved, lastJourney = journeys().first()))
+    }
 
     @Test
     fun savedPlaces() {

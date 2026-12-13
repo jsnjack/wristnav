@@ -350,7 +350,7 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), a problem if the last plan failed, and the watch when it needs attention |
+| IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), **History** with the last walk, ride or trip (its mode's icon, destination and distance), a problem if the last plan failed, and the watch when it needs attention |
 | PLANNING | the place, the switch and "Finding a route…" (or "Finding trips…") with a spinner |
 | TRIPS | the place; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves; **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
 | PREVIEW of a trip | **All trips**, the trip's times and legs, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), a failed street download, the watch when it needs attention, **Send trip to watch** |
@@ -363,8 +363,9 @@ blue for a bike, History's cycling colour, so a route planned for the wrong
 mode shows before it is sent) and the destination pin in the route's colour, and fits the route between the search bar and the panel.
 Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
-then cancels a preview. The search bar has a **History** button, and its ⋮
-menu holds **Import GPX track** and **Settings**.
+then cancels a preview. The search bar's ⋮ menu holds **Import GPX track**
+and **Settings**; History opens from its row on the start panel (a clock
+icon in a search bar reads as recent searches) and from the arrival card.
 
 The place's card in TRIPS and both PREVIEWs has a star before its close
 button, to save the place as a favourite ([sharing.md](sharing.md),
