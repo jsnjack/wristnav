@@ -168,25 +168,20 @@ function controllerShowsArrivalUntilBack(logger as Logger) as Boolean {
         var p = grid.toDegrees(walk[i][0].toFloat(), walk[i][1].toFloat());
         c.updatePosition(p[0], p[1], null, 1.4f, walk[i][2]);
         Test.assertEqual(c.showsArrival(), i == walk.size() - 1);
-        // GPS keeps serving the recording on the arrival page.
         Test.assert(c.gpsOn);
     }
-    // Paused there, GPS rests: nothing on the page follows the walker.
+    // Paused there, GPS stays on until the recording ends, as in Garmin's
+    // own activities.
     c.pauseRecording();
-    Test.assert(!c.gpsOn);
+    Test.assert(c.gpsOn);
     c.dismissArrival();
     Test.assert(!c.showsArrival());
-    Test.assert(c.gpsOn);
     // A new route for the same walk shows the next arrival again.
     c.onMessage(Fixtures.routeMessage(2, [[0, 190], [100, 190]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(!c.showsArrival());
     var p = grid.toDegrees(95.0f, 190.0f);
     c.updatePosition(p[0], p[1], null, 1.4f, 200);
     Test.assert(c.showsArrival());
-    Test.assert(!c.gpsOn);
-    // So does a route that arrives while it rests.
-    c.onMessage(Fixtures.routeMessage(3, [[95, 190], [300, 190]], [[1, TurnCode.ARRIVE, ""]]));
-    Test.assert(c.gpsOn);
     c.stopNavigation(false);
     Test.assert(!c.showsArrival());
     return c.gpsOn;
@@ -528,6 +523,74 @@ function controllerTakesTheColoursFromThePhone(logger as Logger) as Boolean {
     Test.assertEqual(c.colours, c.COLOURS_AUTO);
     c.stopNavigation(false);
     return true;
+}
+
+//! GPS switches on or off at most once every GPS_SETTLE_MS; a change in
+//! between waits for the timer (checkGps). After GPS went off, on and off
+//! at once, the FR255 later sent no fixes at all.
+(:test)
+function controllerSwitchesGpsAtMostOnceInTwoSeconds(logger as Logger) as Boolean {
+    var c = new NavController();
+    var t = System.getTimer();
+    c.applyGps(t);
+    Test.assert(c.gpsRunning);
+    c.setGps(false);
+    Test.assert(!c.gpsOn);
+    Test.assert(c.gpsRunning);
+    c.checkGps(t + c.GPS_SETTLE_MS - 1);
+    Test.assert(c.gpsRunning);
+    c.checkGps(t + c.GPS_SETTLE_MS);
+    Test.assert(!c.gpsRunning);
+    c.setGps(true);
+    Test.assert(!c.gpsRunning);
+    t += 2 * c.GPS_SETTLE_MS;
+    c.checkGps(t);
+    Test.assert(c.gpsRunning);
+    // Off and on again before the timer came: GPS never stopped.
+    c.setGps(false);
+    c.setGps(true);
+    c.checkGps(t + c.GPS_SETTLE_MS);
+    Test.assert(c.gpsRunning);
+    // A new choice of satellites restarts it: off, then on again.
+    c.setGpsOnly(true);
+    Test.assert(c.gpsRunning);
+    c.checkGps(t + c.GPS_SETTLE_MS);
+    Test.assert(!c.gpsRunning);
+    c.checkGps(t + 2 * c.GPS_SETTLE_MS - 1);
+    Test.assert(!c.gpsRunning);
+    c.checkGps(t + 2 * c.GPS_SETTLE_MS);
+    return c.gpsRunning;
+}
+
+//! GPS that sends no event for GPS_SILENT_MS after it starts restarts, at
+//! most every GPS_RESTART_MS; from the second such restart on, every other
+//! start asks for the system default.
+(:test)
+function controllerRestartsAGpsThatSendsNothing(logger as Logger) as Boolean {
+    var c = new NavController();
+    var t = System.getTimer();
+    c.applyGps(t);
+    c.checkGps(t + c.GPS_SILENT_MS - 1);
+    Test.assert(c.gpsRunning);
+    t += c.GPS_SILENT_MS;
+    c.checkGps(t);
+    Test.assert(!c.gpsRunning);
+    Test.assert(!c.gpsDefault());
+    c.checkGps(t + c.GPS_SETTLE_MS);
+    Test.assert(c.gpsRunning);
+    c.checkGps(t + c.GPS_RESTART_MS - 1);
+    Test.assert(c.gpsRunning);
+    t += c.GPS_RESTART_MS;
+    c.checkGps(t);
+    Test.assert(!c.gpsRunning);
+    Test.assert(c.gpsDefault());
+    c.checkGps(t + c.GPS_SETTLE_MS);
+    Test.assert(c.gpsRunning);
+    // The third asks for the satellites chosen again.
+    t += c.GPS_RESTART_MS;
+    c.checkGps(t);
+    Test.assert(!c.gpsDefault());
+    return !c.gpsRunning;
 }
 
 //! The GPS ring shows until the first fix, with or without a route.

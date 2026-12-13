@@ -208,12 +208,31 @@ Until the first fix a ring turns round the screen's edge, a quarter of it
 moving on each second (`MapView.drawGpsRing`), and the first fix buzzes once,
 as the watch's own activities do. When fixes stop for 10 s, as in a tunnel,
 the top line says "GPS lost", the walker turns grey and the ring turns
-again; the next fix redraws at once. If GPS sends nothing at all for 30 s
-after it had a fix, the app turns its location events off and on again, at
-most every 2 minutes (`NavController.restartGpsIfQuiet`); waiting for the
-first fix never restarts, since that only starts the search again. The
-timer behind this ticks every second (`NavController.tick`) and checks the
-phone every fifth tick.
+again; the next fix redraws at once. The timer behind this ticks every
+second (`NavController.tick`) and checks the phone every fifth tick.
+
+GPS runs from the app's start until the walk ends (Save or Discard), also
+while the recording is paused, as in the watch's own activities, and rests
+on the summary page. It starts before anything that can start a recording,
+the stored route or one the phone sent while the app was closed, as in the
+SDK's RecordSample. The app changes it through one place
+(`NavController.applyGps`), at most once every 2 s (`GPS_SETTLE_MS`), and
+not in the moment a recording ends: a change that comes sooner waits for a
+later tick. On 13 December 2026 the end of a ride switched GPS off, on and off
+within the same second, right after the recording was discarded. When the
+app was opened ten minutes later, the FR255 sent no location event at all,
+and the watch seemed to need a restart. A developer on Garmin's forum
+reported a similar race on the fenix 7, where waiting 1 s between
+switching off and on again helped.
+
+If GPS sends nothing at all for 30 s after it had a fix, or for 60 s before
+the first one, the app turns its location events off and, 2 s later, on
+again, at most every 2 minutes (`NavController.restartGpsIfQuiet`). A
+watch still searching may send no events either, so the wait before the
+first fix is longer. From the second restart of a GPS that sent nothing since
+it started, every other start asks for the system default (GPS alone)
+instead of the satellites chosen (`NavController.gpsDefault`), in case
+the watch cannot serve them. The log names every restart.
 
 ## Battery
 
@@ -226,9 +245,7 @@ worth the extra power there. The phone's "GPS only" setting (the sixth `cfg`
 value) asks for GPS alone, Connect IQ's default and the cheapest. A watch
 without SatIQ, such as the FR255, uses all systems on both bands (L1 and
 L5), or on L1 where it has one band; one that cannot choose gets the
-default. A changed setting restarts a running GPS. GPS rests on the arrival page while the recording is paused
-(`NavController.setGps`): nothing there follows the walker. It starts again
-with BACK to the map, START to resume, a new route, or the waiting page.
+default. A changed setting restarts a running GPS.
 
 Besides GPS, drawing the map is the app's main work, so it draws as little
 as it can (`NavController.updatePosition`, `MapView`):

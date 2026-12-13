@@ -29,6 +29,12 @@ class NavController {
     const GPS_LOST_MS = 10000;
     //! A GPS that sends nothing for GPS_GAP_MS restarts, at most this often.
     const GPS_RESTART_MS = 120000;
+    //! Before its first fix, a GPS restarts only after this long without events.
+    const GPS_SILENT_MS = 60000;
+    //! GPS switches on or off at most once in this time, and not in the
+    //! moment a recording ends: after GPS went off, on and off at once, the
+    //! FR255 later sent no fixes at all (docs/navigation.md, "GPS").
+    const GPS_SETTLE_MS = 2000;
     //! The timer's period: the GPS ring turns on each tick, and every
     //! PHONE_CHECK_MS the phone check runs.
     const TICK_MS = 1000;
@@ -118,13 +124,15 @@ class NavController {
     //! A fix on the current route's grid; gpsReady is any fix, with or without a route.
     public var hasFix as Boolean = false;
     public var gpsReady as Boolean = false;
-    //! GPS runs while something uses it: the waiting page, guidance or a
-    //! recording. It stops on the arrival page when nothing records
-    //! (docs/navigation.md, "Battery").
+    //! GPS should run: it does from start-up until the walk ends, and rests
+    //! on the summary page (docs/navigation.md, "GPS"). gpsRunning says
+    //! whether it does; applyGps brings the two together.
     public var gpsOn as Boolean = true;
+    //! Location events are on.
+    public var gpsRunning as Boolean = false;
     //! GPS alone, from the sixth "cfg" value; otherwise SatIQ (enableGps).
     public var gpsOnly as Boolean = false;
-    //! start() ran, so setGps switches the real GPS; unit tests never do.
+    //! start() ran, so applyGps switches the real GPS; unit tests never do.
     private var _gpsStarted as Boolean = false;
     //! The data page instead of the map, toggled by BACK.
     public var showData as Boolean = false;
@@ -226,6 +234,14 @@ class NavController {
     private var _lastGoodFixMs as Number = 0;
     private var _wasLost as Boolean = false;
     private var _lastRestartMs as Number = -GPS_RESTART_MS;
+    // When GPS last changed (System.getTimer): it switched on or off, or a
+    // recording, which uses GPS too, ended. A restart waiting for its turn,
+    // whether an event came since GPS started, and the restarts of a GPS
+    // that sent none.
+    private var _gpsChangedMs as Number = -GPS_SETTLE_MS;
+    private var _gpsRestart as Boolean = false;
+    private var _gpsHeard as Boolean = false;
+    private var _silentRestarts as Number = 0;
     // The scale of the last redraw after a fix: the junction view changes it.
     private var _drawnScale as Float = 0.0f;
 
@@ -236,6 +252,11 @@ class NavController {
     //! summary the phone did not get.
     function start() as Void {
         loadZoom();
+        // GPS starts before anything that can start a recording, the stored
+        // route or one the phone sent while the app was closed, as in the
+        // SDK's RecordSample.
+        _gpsStarted = true;
+        applyGps(System.getTimer());
         var unsent = Application.Storage.getValue(KEY_SUMMARY);
         if (unsent instanceof Dictionary) {
             _unsent = unsent;
@@ -243,8 +264,6 @@ class NavController {
         restore();
         updateColours();
         _link = new PhoneLink(method(:onMessage));
-        _gpsStarted = true;
-        enableGps();
         // One timer for both checks: the device allows only a few at once.
         var timer = new Timer.Timer();
         timer.start(method(:firstPhoneCheck), FIRST_HELLO_MS, false);
@@ -255,6 +274,7 @@ class NavController {
     //! Stops GPS and ends a walk that is still being recorded.
     function stop() as Void {
         Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+        gpsRunning = false;
         var timer = _phoneTimer;
         if (timer != null) {
             timer.stop();
@@ -270,32 +290,64 @@ class NavController {
         }
     }
 
-    //! Turns GPS on or off.
+    //! Turns GPS on or off, now or, within GPS_SETTLE_MS of the last
+    //! change, on a later tick (applyGps).
     function setGps(on as Boolean) as Void {
-        if (on == gpsOn) {
-            return;
-        }
         gpsOn = on;
-        if (!_gpsStarted) {
+        applyGps(System.getTimer());
+    }
+
+    //! Runs every second from tick: restarts a quiet GPS, and makes a change
+    //! that had to wait.
+    function checkGps(time as Number) as Void {
+        restartGpsIfQuiet(time);
+        applyGps(time);
+    }
+
+    //! Switches GPS on or off as gpsOn asks, or off for a restart, at most
+    //! once every GPS_SETTLE_MS: a restart switches it on again on a later
+    //! tick. Unit tests, which never call start(), change only the state.
+    function applyGps(time as Number) as Void {
+        if (time - _gpsChangedMs < GPS_SETTLE_MS) {
             return;
         }
-        if (on) {
-            enableGps();
-        } else {
-            Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
-            Log.line("gps: off");
+        if (gpsRunning && (!gpsOn || _gpsRestart)) {
+            gpsRunning = false;
+            _gpsRestart = false;
+            _gpsChangedMs = time;
+            if (_gpsStarted) {
+                Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+                Log.line("gps: off");
+            }
+        } else if (!gpsRunning && gpsOn) {
+            gpsRunning = true;
+            _gpsChangedMs = time;
+            // A gap counts from here.
+            _lastGpsEventMs = time;
+            _gpsHeard = false;
+            if (_gpsStarted) {
+                enableGps();
+            }
         }
+    }
+
+    //! True when the next start of GPS asks for the system default (GPS
+    //! alone): every other restart of a GPS that sent nothing at all, from
+    //! the second on, in case the watch cannot serve the satellites chosen.
+    function gpsDefault() as Boolean {
+        return _silentRestarts > 0 && _silentRestarts % 2 == 0;
     }
 
     //! Starts GPS with the satellites chosen on the phone: GPS alone to save
     //! battery, or SatIQ, which adds the second band only where it helps,
     //! such as among tall buildings; where the watch has no SatIQ, all
     //! systems on both bands, or on one; and the system default (GPS) where
-    //! it cannot choose (docs/navigation.md, "Battery").
+    //! it cannot choose, or after a GPS that sent nothing (gpsDefault)
+    //! (docs/navigation.md, "Battery").
     private function enableGps() as Void {
         var options = {:acquisitionType => Position.LOCATION_CONTINUOUS};
         var name = "system default";
-        if (Position has :hasConfigurationSupport) {
+        if ((Position has :hasConfigurationSupport) && !gpsDefault()) {
             var configuration = Position.CONFIGURATION_GPS;
             name = "GPS only";
             if (!gpsOnly && Position.hasConfigurationSupport(Position.CONFIGURATION_SAT_IQ)) {
@@ -313,8 +365,6 @@ class NavController {
         }
         Position.enableLocationEvents(options, method(:onPosition));
         Log.line("gps: on, " + name);
-        // A gap counts from here.
-        _lastGpsEventMs = System.getTimer();
     }
 
     //! True while GPS is on but has no fix: before the first one, or when
@@ -323,25 +373,30 @@ class NavController {
         return gpsOn && (!gpsReady || gpsLost());
     }
 
-    //! True when GPS had a fix but none came for GPS_LOST_MS, as in a tunnel.
+    //! True when GPS had a fix but none came for GPS_LOST_MS, as in a
+    //! tunnel. GPS that is off is not lost.
     function gpsLost() as Boolean {
-        return gpsReady && System.getTimer() - _lastGoodFixMs > GPS_LOST_MS;
+        return gpsOn && gpsReady && System.getTimer() - _lastGoodFixMs > GPS_LOST_MS;
     }
 
-    //! Restarts location events when GPS sends nothing for GPS_GAP_MS after
-    //! it had a fix: the watch's own GPS may have stalled. Waiting for the
-    //! first fix does not count: that can take minutes and a restart only
-    //! starts it again.
-    private function restartGpsIfQuiet() as Void {
-        var time = System.getTimer();
-        if (!gpsOn || !_gpsStarted || !gpsReady || time - _lastGpsEventMs < GPS_GAP_MS
-                || time - _lastRestartMs < GPS_RESTART_MS) {
+    //! Restarts GPS that sends nothing, at most every GPS_RESTART_MS: after
+    //! a fix for GPS_GAP_MS, as when the watch's own GPS stalled, and before
+    //! the first for GPS_SILENT_MS, since a watch still searching may send
+    //! nothing either. On 13 December 2026 the FR255 sent no event at all
+    //! after a start (docs/navigation.md, "GPS").
+    private function restartGpsIfQuiet(time as Number) as Void {
+        if (!gpsRunning || !gpsOn || _gpsRestart || time - _lastRestartMs < GPS_RESTART_MS
+                || time - _lastGpsEventMs < (gpsReady ? GPS_GAP_MS : GPS_SILENT_MS)) {
             return;
         }
-        Log.line("gps: restarting after " + (time - _lastGpsEventMs) / 1000 + " s without events");
+        if (!_gpsHeard) {
+            _silentRestarts++;
+        }
+        Log.line("gps: restarting after " + (time - _lastGpsEventMs) / 1000 + " s without events"
+            + (_gpsHeard ? "" : ", none since it started"));
         _lastRestartMs = time;
-        Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
-        enableGps();
+        _gpsRestart = true;
+        applyGps(time);
     }
 
     //! Uses GPS alone, or not, from the next start of GPS on; a running GPS
@@ -351,9 +406,9 @@ class NavController {
             return;
         }
         gpsOnly = only;
-        if (_gpsStarted && gpsOn) {
-            Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
-            enableGps();
+        if (gpsRunning) {
+            _gpsRestart = true;
+            applyGps(System.getTimer());
         }
     }
 
@@ -561,7 +616,6 @@ class NavController {
     //! BACK on the arrival page: back to the map, which follows GPS again.
     function dismissArrival() as Void {
         _arrivalDismissed = true;
-        setGps(true);
     }
 
     //! End walk or Save to Garmin in the pause menu: ends the recording,
@@ -577,6 +631,8 @@ class NavController {
         } else {
             recorder.discard();
         }
+        // The recording used GPS too: GPS goes off GPS_SETTLE_MS later.
+        _gpsChangedMs = System.getTimer();
         Log.line(garmin ? "recording: saved to Garmin" : "recording: ended");
         _ridePaused = false;
         if (guidance.route != null) {
@@ -782,7 +838,6 @@ class NavController {
         _ridePaused = false;
         Log.line("recording: paused");
         Buzz.short();
-        gpsAfterRecording();
     }
 
     //! Resume in the pause menu, or START while paused.
@@ -794,14 +849,6 @@ class NavController {
         Log.line("recording: on");
         showToast("Recording");
         Buzz.short();
-        setGps(true);
-    }
-
-    //! On the arrival page GPS serves only a recording.
-    private function gpsAfterRecording() as Void {
-        if (showsArrival() && !recorder.isRecording()) {
-            setGps(false);
-        }
     }
 
     //! The first phone check, after start-up; from then on every 5 seconds.
@@ -828,7 +875,7 @@ class NavController {
         } else if (gpsSearching() && !showData) {
             WatchUi.requestUpdate();
         }
-        restartGpsIfQuiet();
+        checkGps(System.getTimer());
         tickRide();
         if (ticks % (PHONE_CHECK_MS / TICK_MS) == 0) {
             checkPhone();
@@ -898,7 +945,7 @@ class NavController {
     //! each frame took measure what GPS and drawing cost (docs/simulator.md).
     private function logHeartbeat() as Void {
         var stats = System.getSystemStats();
-        Log.line("alive: gps " + (gpsOn ? "on" : "off") + ", " + _gpsEvents + " events, accuracy " + _gpsAccuracy
+        Log.line("alive: gps " + (gpsRunning ? "on" : "off") + ", " + _gpsEvents + " events, accuracy " + _gpsAccuracy
             + ", watch accuracy " + Position.getInfo().accuracy + ", fix " + hasFix + ", recording " + recorder.isRecording()
             + ", free " + stats.freeMemory / 1024 + " KB, battery " + stats.battery.format("%.1f") + "%");
         Log.line("alive: " + _fixes + " fixes, " + _fixRedraws + " redrew; " + _frames + " frames, "
@@ -931,6 +978,7 @@ class NavController {
             _gpsAccuracy = accuracy;
         }
         _gpsEvents++;
+        _gpsHeard = true;
         _lastGpsEventMs = System.getTimer();
     }
 
@@ -953,8 +1001,6 @@ class NavController {
         }
         projection = null;
         hasFix = false;
-        // The waiting page says when GPS is ready for the next walk.
-        setGps(true);
         Application.Storage.deleteValue(KEY_ROUTE);
         deleteStoredStreets(0);
     }
@@ -1136,6 +1182,9 @@ class NavController {
             showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");
         } else if (type.equals("stop")) {
             stopNavigation(false);
+            // The waiting page says when GPS is ready for the next walk; the
+            // summary page needs none.
+            setGps(!ended);
             showToast("Navigation ended");
         } else {
             Log.line("phone: ignored message type " + type);
@@ -1470,9 +1519,6 @@ class NavController {
             if (link != null && route != null) {
                 link.send({"t" => "arrived", "id" => route.id});
             }
-            // Nothing on the arrival page follows the walker, so GPS rests
-            // unless a recording needs it.
-            gpsAfterRecording();
         }
     }
 
