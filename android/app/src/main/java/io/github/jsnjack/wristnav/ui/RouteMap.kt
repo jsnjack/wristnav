@@ -51,7 +51,8 @@ import org.maplibre.geojson.Point
  * What the map shows: the route, the destination and the walker, and the
  * route's rides on public transport. A journey in History shows instead
  * the route as [planned] (dashed), the way [walked] in parts, [marks]
- * where the walker left the route and [stops] where they stopped.
+ * where the walker left the route and [stops] where they stopped. History
+ * itself shows its [heat] lines, fitted to [heatFocus].
  */
 data class MapModel(
     val route: List<LatLon>? = null,
@@ -64,11 +65,17 @@ data class MapModel(
     val stops: List<LatLon> = emptyList(),
     /** [route] is for a bike: it and the pin are blue rather than magenta. */
     val ride: Boolean = false,
+    val heat: List<MapHeat> = emptyList(),
+    /** The area the camera fits for [heat]; the lines themselves may reach beyond it. */
+    val heatFocus: List<LatLon> = emptyList(),
 ) {
     /** Everything the camera fits on screen. */
     val lines: List<LatLon>
-        get() = route.orEmpty() + planned.orEmpty() + walked.flatten()
+        get() = route.orEmpty() + planned.orEmpty() + walked.flatten() + heatFocus
 }
+
+/** A faint line of History's heatmap in [colour] (ARGB): a street taken often turns solid where its lines overlap. */
+data class MapHeat(val points: List<LatLon>, val colour: Int)
 
 /** A ride on public transport along the route, drawn in its line's colour (ARGB; null for none). */
 data class MapRide(val points: List<LatLon>, val colour: Int?)
@@ -112,7 +119,10 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
         }
     }
 
-    LaunchedEffect(mapView, dark) {
+    // History's heatmap goes on a grey map in the light theme, so its colours stand out against
+    // the coloured roads and the blue water; the dark map is muted already.
+    val muted = model.heat.isNotEmpty()
+    LaunchedEffect(mapView, dark, muted) {
         mapView.getMapAsync { m ->
             map = m
             m.uiSettings.isCompassEnabled = false
@@ -120,7 +130,12 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
             m.uiSettings.isTiltGesturesEnabled = false
             m.uiSettings.isLogoEnabled = false
             m.cameraPosition = CameraPosition.Builder().target(LatLng(30.0, 10.0)).zoom(1.5).build()
-            m.setStyle(Style.Builder().fromUri(if (dark) STYLE_DARK else STYLE_LIGHT)) { loaded ->
+            val uri = when {
+                dark -> STYLE_DARK
+                muted -> STYLE_MUTED
+                else -> STYLE_LIGHT
+            }
+            m.setStyle(Style.Builder().fromUri(uri)) { loaded ->
                 addLayers(loaded)
                 style = loaded
             }
@@ -174,6 +189,12 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
             }
         }
         loaded.getSourceAs<GeoJsonSource>(RIDES)?.setGeoJson(FeatureCollection.fromFeatures(rides))
+        val heat = model.heat.filter { it.points.size >= 2 }.map { line ->
+            Feature.fromGeometry(LineString.fromLngLats(line.points.map(::point))).apply {
+                addStringProperty(COLOUR, "#%06x".format(line.colour and 0xFFFFFF))
+            }
+        }
+        loaded.getSourceAs<GeoJsonSource>(HEAT)?.setGeoJson(FeatureCollection.fromFeatures(heat))
         loaded.getSourceAs<GeoJsonSource>(DESTINATION)?.setGeoJson(model.destination.toFeatures())
         loaded.getSourceAs<GeoJsonSource>(HERE)?.setGeoJson(model.here.toFeatures())
         loaded.getLayerAs<LineLayer>(ROUTE)?.setProperties(PropertyFactory.lineColor(routeColor(model.ride).toArgb()))
@@ -217,6 +238,7 @@ private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource(RIDES))
     style.addSource(GeoJsonSource(DESTINATION))
     style.addSource(GeoJsonSource(HERE))
+    style.addSource(GeoJsonSource(HEAT))
     style.addImage(PIN, pinBitmap(RouteColor))
     style.addImage(PIN_RIDE, pinBitmap(CyclingColor))
     // The route goes over the buildings and under the street names, so both
@@ -257,8 +279,25 @@ private fun addLayers(style: Style) {
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
     )
+    // History's heatmap: each line faint, with a soft edge, so overlaps build up;
+    // wider as the map zooms in, as a street is.
+    val heatEdge = LineLayer("$HEAT-edge", HEAT).withProperties(
+        PropertyFactory.lineColor(Expression.toColor(Expression.get(COLOUR))),
+        PropertyFactory.lineWidth(byZoom(10f to 8f, 14f to 12f, 17f to 22f)),
+        PropertyFactory.lineBlur(byZoom(10f to 5f, 14f to 7f, 17f to 12f)),
+        PropertyFactory.lineOpacity(HEAT_EDGE_OPACITY),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+    )
+    val heat = LineLayer(HEAT, HEAT).withProperties(
+        PropertyFactory.lineColor(Expression.toColor(Expression.get(COLOUR))),
+        PropertyFactory.lineWidth(byZoom(10f to 3f, 14f to 4.5f, 17f to 9f)),
+        PropertyFactory.lineOpacity(HEAT_OPACITY),
+        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+    )
     // A ride on public transport shows over the plan's dashes.
-    for (layer in listOf(casing, line, planned, rides, walked)) {
+    for (layer in listOf(heatEdge, heat, casing, line, planned, rides, walked)) {
         if (labels != null) style.addLayerBelow(layer, labels) else style.addLayer(layer)
     }
     style.addLayer(
@@ -294,6 +333,13 @@ private fun addLayers(style: Style) {
         ),
     )
 }
+
+/** A width that grows with the zoom between [stops] (zoom to dp). */
+private fun byZoom(vararg stops: Pair<Float, Float>): Expression = Expression.interpolate(
+    Expression.exponential(1.5f),
+    Expression.zoom(),
+    *stops.map { (zoom, width) -> Expression.stop(zoom, width) }.toTypedArray(),
+)
 
 /** A map pin in [color], the route's, with a white dot, drawn once. */
 private fun pinBitmap(color: Color): Bitmap {
@@ -337,6 +383,9 @@ private fun Int.dp() = androidx.compose.ui.unit.Dp(toFloat())
 
 private const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty"
 private const val STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
+
+/** Grey, for History's heatmap. */
+private const val STYLE_MUTED = "https://tiles.openfreemap.org/styles/positron"
 private const val ROUTE = "route"
 private const val PLANNED = "planned"
 private const val WALKED = "walked"
@@ -349,6 +398,11 @@ private const val COLOUR = "colour"
 private const val RIDE_GREY = 0x607D8B
 private const val DESTINATION = "destination"
 private const val HERE = "here"
+private const val HEAT = "heat"
+
+/** One line of the heatmap; about four on one street look solid. */
+private const val HEAT_OPACITY = 0.45f
+private const val HEAT_EDGE_OPACITY = 0.12f
 private const val PIN = "pin"
 private const val PIN_RIDE = "pin-ride"
 private const val MARGIN_DP = 24

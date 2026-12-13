@@ -193,6 +193,11 @@
     <string name="history_before_month">Same days last month: %1$s</string>
     <string name="history_before_year">Same days last year: %1$s</string>
     <string name="history_activities">Activities</string>
+    <string name="history_all_time">All time</string>
+    <plurals name="history_all_time_totals">
+        <item quantity="one">%1$d activity · %2$s · %3$s</item>
+        <item quantity="other">%1$d activities · %2$s · %3$s</item>
+    </plurals>
     <string name="history_rename">Rename</string>
     <string name="history_name">Name</string>
     <string name="history_speed">Speed</string>

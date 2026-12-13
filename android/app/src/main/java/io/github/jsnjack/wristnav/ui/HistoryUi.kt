@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -101,6 +102,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jsnjack.wristnav.R
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.HeatLine
+import io.github.jsnjack.wristnav.history.Heatmap
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
@@ -158,17 +161,35 @@ private val WalkingColor @Composable get() = MaterialTheme.colorScheme.primary
 private val TransitColor = Color(0xFFE37400)
 
 /**
- * History (docs/navigation.md, "History"): the time walking, cycling and on
- * public transport this week, month or year, with a bar a day (a month for
- * a year), then every activity, newest first, by month, filtered by mode.
+ * History (docs/navigation.md, "History"): the heatmap of every way walked
+ * with the all-time totals, the time walking, cycling and on public
+ * transport this week, month or year, with a bar a day (a month for a
+ * year), then every activity, newest first, by month. The mode filter
+ * applies to the heatmap and the list. A tap on the heatmap shows it full
+ * screen. [map] draws the map into the space it is given.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actions: HistoryActions) {
+fun HistoryScreen(
+    journeys: List<Journey>,
+    today: LocalDate,
+    zone: ZoneId,
+    actions: HistoryActions,
+    map: @Composable (MapModel, PaddingValues) -> Unit,
+) {
     var period by rememberSaveable { mutableStateOf(Period.WEEK) }
     var filter by rememberSaveable { mutableStateOf<JourneyFilter?>(null) }
+    var fullMap by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val locale = locale()
+    val shown = journeys.filter { journey -> filter?.matches(journey) ?: true }
+    val colours = HeatColours(WalkingColor.toArgb(), CyclingColor.toArgb(), TransitColor.toArgb())
+    val heat = remember(journeys, filter, colours) { heatModel(shown, colours) }
+    if (fullMap && heat != null) {
+        BackHandler { fullMap = false }
+        FullMap(heat, map) { fullMap = false }
+        return
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -188,7 +209,6 @@ fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actio
     ) { padding ->
         val firstDay = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
         val totals = remember(journeys, today, period, firstDay) { Totals.of(journeys, period, today, zone, firstDay) }
-        val shown = journeys.filter { journey -> filter?.matches(journey) ?: true }
         val months = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMyyyy"), locale)
         val side = Modifier.padding(horizontal = 16.dp)
         LazyColumn(
@@ -196,6 +216,9 @@ fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actio
             contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (heat != null) {
+                item(key = "heatmap") { AllTime(heat, shown, map, side) { fullMap = true } }
+            }
             item { PeriodCard(totals, today, locale, side) { period = it } }
             item {
                 Text(
@@ -218,12 +241,18 @@ fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actio
             }
             shown.groupBy { YearMonth.from(it.began.atZone(zone)) }.forEach { (month, list) ->
                 item(key = "month-$month") {
-                    Text(
-                        months.format(month).uppercase(locale),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = side.padding(top = 12.dp, bottom = 4.dp),
-                    )
+                    Row(side.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
+                        Text(
+                            months.format(month).uppercase(locale),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val metres = list.sumOf { it.recorded?.distanceMetres ?: 0.0 }
+                        if (metres > 0) {
+                            Text(Units.distance(metres), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
                 items(list, key = { it.id }) { journey -> JourneyRow(journey, zone, side) { actions.open(journey) } }
             }
@@ -234,6 +263,55 @@ fun HistoryScreen(journeys: List<Journey>, today: LocalDate, zone: ZoneId, actio
             confirm = false
             actions.deleteAll()
         }
+    }
+}
+
+/** The heatmap's colours (ARGB): History's walking, cycling and public transport colours. */
+private data class HeatColours(val walk: Int, val cycle: Int, val transit: Int)
+
+/** The heatmap of [journeys] as a map to draw; null when none of them has a way walked. */
+private fun heatModel(journeys: List<Journey>, colours: HeatColours): MapModel? {
+    val lines = Heatmap.lines(journeys)
+    if (lines.isEmpty()) return null
+    val heat = lines.map { line ->
+        val colour = when (line.kind) {
+            HeatLine.Kind.WALK -> colours.walk
+            HeatLine.Kind.CYCLE -> colours.cycle
+            HeatLine.Kind.TRANSIT -> colours.transit
+        }
+        MapHeat(line.points, colour)
+    }
+    return MapModel(heat = heat, heatFocus = Heatmap.focus(lines))
+}
+
+/**
+ * All time: the heatmap of every way walked, ridden and taken on public
+ * transport, in History's three colours, across the screen as on a
+ * journey's page; then how many activities, how far and how long. A tap on
+ * the map calls [onOpen].
+ */
+@Composable
+private fun AllTime(heat: MapModel, journeys: List<Journey>, map: @Composable (MapModel, PaddingValues) -> Unit, side: Modifier, onOpen: () -> Unit) {
+    val recorded = journeys.mapNotNull { it.recorded }
+    Column(Modifier.padding(bottom = 12.dp)) {
+        MapPreview(heat, map, Modifier.fillMaxWidth().height(240.dp), onOpen)
+        Text(
+            stringResource(R.string.history_all_time),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = side.padding(top = 14.dp),
+        )
+        Text(
+            pluralStringResource(
+                R.plurals.history_all_time_totals,
+                recorded.size,
+                recorded.size,
+                Units.distance(recorded.sumOf { it.distanceMetres }),
+                time(recorded.sumOf { it.timerSeconds + it.aboardSeconds }),
+            ),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = side.padding(top = 2.dp),
+        )
     }
 }
 
@@ -692,13 +770,18 @@ internal fun SlowRideNote(metres: Double, timerSeconds: Long, onChange: () -> Un
 }
 
 /**
- * A journey's map on its page. A layer over it takes every touch, so a drag
- * scrolls the page instead of the map and a pinch never half-zooms it; a tap
- * calls [onOpen].
+ * A journey's map on its page, or History's heatmap. A layer over it takes
+ * every touch, so a drag scrolls the page instead of the map and a pinch
+ * never half-zooms it; a tap calls [onOpen].
  */
 @Composable
-private fun MapPreview(model: MapModel, map: @Composable (MapModel, PaddingValues) -> Unit, onOpen: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(280.dp)) {
+private fun MapPreview(
+    model: MapModel,
+    map: @Composable (MapModel, PaddingValues) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth().height(280.dp),
+    onOpen: () -> Unit,
+) {
+    Box(modifier) {
         map(model, PaddingValues(0.dp))
         Box(Modifier.matchParentSize().clickable(onClick = onOpen)) {
             Box(

@@ -186,7 +186,9 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         saved.SaveableStateProvider("history") {
-                            HistoryScreen(journeys, LocalDate.now(zone), zone, historyActions)
+                            HistoryScreen(journeys, LocalDate.now(zone), zone, historyActions) { model, padding ->
+                                RouteMap(model, padding, null, Modifier.fillMaxSize())
+                            }
                         }
                     }
                 } else if (settingsOpen) {

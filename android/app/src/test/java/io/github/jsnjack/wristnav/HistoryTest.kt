@@ -4,11 +4,14 @@ import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.history.Estimate
 import io.github.jsnjack.wristnav.history.FileJourneyStore
+import io.github.jsnjack.wristnav.history.HeatLine
+import io.github.jsnjack.wristnav.history.Heatmap
 import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
 import io.github.jsnjack.wristnav.history.JourneyJson
+import io.github.jsnjack.wristnav.history.JourneyRide
 import io.github.jsnjack.wristnav.history.JourneyStore
 import io.github.jsnjack.wristnav.history.Period
 import io.github.jsnjack.wristnav.history.Recorded
@@ -434,6 +437,36 @@ class HistoryTest {
         // Too short for a chart, or without times.
         assertNull(Speeds.of(walk.copy(walked = listOf(points.take(5)), walkedAt = listOf(times.take(5)))))
         assertNull(Speeds.of(walk.copy(walkedAt = emptyList())))
+    }
+
+    @Test
+    fun theHeatmapDrawsWhatWasWalkedAndRidden() {
+        val points = (0..20).map { at(it * 50.0, 0.0) }
+        val walk = Journey(1, t0, TravelMode.WALK, cafe, walked = listOf(listOf(at(0.0, 0.0), at(0.0, 100.0))))
+        // Sent as a walk, recorded as a ride.
+        val ridden = walk.copy(
+            id = 2, sent = t0.plusSeconds(60),
+            recorded = Recorded(t0.plusSeconds(60), t0.plusSeconds(120), 100.0, 60, 0, null, null, null, null, true, false, listOf(t0.plusSeconds(60))),
+        )
+        val trip = Journey(
+            3, t0.plusSeconds(120), TravelMode.TRANSIT, station, planned = points, rides = listOf(JourneyRide(4, 9, "Tram 2", null)),
+            walked = listOf(points.subList(0, 5), points.subList(9, 21)),
+        )
+        // Sent, never walked: it draws nothing.
+        val unwalked = Journey(4, t0.plusSeconds(180), TravelMode.CYCLE, cafe, planned = points)
+        val lines = Heatmap.lines(listOf(unwalked, trip, ridden, walk))
+        assertEquals(
+            listOf(HeatLine.Kind.WALK, HeatLine.Kind.CYCLE, HeatLine.Kind.TRANSIT, HeatLine.Kind.WALK, HeatLine.Kind.WALK),
+            lines.map { it.kind },
+        )
+        assertEquals(points.subList(4, 10), lines[2].points)
+
+        // The map opens on where most journeys were, not on a holiday 300 km away.
+        val far = Journey(5, t0, TravelMode.WALK, cafe, walked = listOf(listOf(at(300_000.0, 0.0), at(300_000.0, 100.0))))
+        val focus = Heatmap.focus(Heatmap.lines(listOf(far, trip, ridden, walk)))
+        assertEquals(listOf(at(0.0, 0.0).lat, at(0.0, 0.0).lon), listOf(focus[0].lat, focus[0].lon))
+        assertEquals(listOf(at(0.0, 100.0).lat, points.last().lon), listOf(focus[1].lat, focus[1].lon))
+        assertTrue(Heatmap.focus(emptyList()).isEmpty())
     }
 
     @Test

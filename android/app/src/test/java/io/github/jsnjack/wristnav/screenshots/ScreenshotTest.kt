@@ -175,14 +175,27 @@ class ScreenshotTest {
     }
 
     @Test
-    fun history() = capture("9-history") { HistoryScreen(journeys(), today, amsterdam, object : HistoryActions {}) }
+    fun history() = capture("9-history") { History(journeys()) }
 
     @Test
     @Config(qualifiers = DARK)
-    fun historyDark() = capture("9-history-dark") { HistoryScreen(journeys(), today, amsterdam, object : HistoryActions {}) }
+    fun historyDark() = capture("9-history-dark") { History(journeys()) }
 
     @Test
-    fun historyEmpty() = capture("9-history-empty") { HistoryScreen(emptyList(), today, amsterdam, object : HistoryActions {}) }
+    fun historyEmpty() = capture("9-history-empty") { History(emptyList()) }
+
+    @Test
+    fun historyMap() {
+        // A tap on the heatmap shows it full screen.
+        compose.setContent { Screen { History(journeys()) } }
+        compose.onNodeWithContentDescription("Full screen").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("9-history-map"))
+    }
+
+    @Composable
+    private fun History(journeys: List<Journey>) =
+        HistoryScreen(journeys, today, amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
 
     @Test
     fun journey() = capture("9-journey") {
@@ -479,6 +492,9 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
         }
         for (ride in model.rides) {
             drawPath(line(ride.points), Color(ride.colour ?: 0xFF607D8B.toInt()), style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        for (heat in model.heat.filter { it.points.size >= 2 }) {
+            drawPath(line(heat.points), Color(heat.colour).copy(alpha = 0.35f), style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         for (part in model.walked.filter { it.size >= 2 }) {
             drawPath(line(part), WalkedColor, style = Stroke(width = 13f, cap = StrokeCap.Round, join = StrokeJoin.Round))

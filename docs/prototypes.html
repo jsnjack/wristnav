@@ -38,6 +38,9 @@
   .phone .rt { fill: none; stroke: var(--bunk-accent); stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
   .phone .me { fill: var(--bunk-accent); stroke: var(--bunk-bg); stroke-width: 10; }
   .phone .pin { fill: var(--bunk-fg); }
+  .phone .ht { fill: none; stroke: #0a8a4a; stroke-opacity: 0.35; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
+  .phone .ht.ride { stroke: #1a73e8; }
+  .phone .ht.trip { stroke: #e37400; }
   .phone .pad { padding: 8px 12px; }
   .phone .title { font-size: 15px; font-weight: 600; }
   .phone .muted { color: var(--bunk-muted); }
@@ -253,6 +256,11 @@
       <div class="status"><span>17:05</span><span>78%</span></div>
       <div class="pad">
         <div class="title">← History</div>
+      </div>
+      <div class="map" data-map="heat"></div>
+      <div class="pad">
+        <div><b>All time</b></div>
+        <div class="small">212 activities · 1,480 km · 96 h 20 min</div>
         <div class="notif" style="margin-top:6px">
           <div class="acts" style="margin-top:0"><span class="on">Week</span><span>Month</span><span>Year</span></div>
           <div><b>This week</b></div>
@@ -265,13 +273,13 @@
         </div>
         <div style="margin-top:8px"><b>Activities</b></div>
         <div class="acts"><span>Walk</span><span>Cycle</span><span>Public transport</span></div>
-        <div class="small" style="margin-top:8px"><b>DECEMBER 2026</b></div>
+        <div class="row small" style="margin-top:8px"><b>DECEMBER 2026</b><span>42.3 km</span></div>
         <div class="row"><span>〰 <b>Café De Haven</b><br><span class="muted">🚶 Thu 10 Dec · 16:47</span></span><span>1.4 km<br><span class="muted">17 min</span></span></div>
         <div class="row"><span>┅ <b>Noorderpark</b><br><span class="muted">🚌 Wed 9 Dec · 09:05</span></span><span>1.0 km<br><span class="muted">35 min</span></span></div>
         <div class="row"><span>◯ <b>Vondelpark</b><br><span class="muted">🚲 Mon 7 Dec · 11:15</span></span><span>5.4 km<br><span class="muted">22 min</span></span></div>
       </div>
     </div>
-    <div class="cap"><b>7.</b> History, from its row on the start panel or the arrival card: the week's, month's or year's time walking, cycling and on public transport (a trip's walks count as walking), with the same days of the period before; then every activity with the shape of the way walked, filtered by tapping a mode. ⋮ holds Delete all.</div>
+    <div class="cap"><b>7.</b> History, from its row on the start panel or the arrival card. On top, a heatmap of every way walked, as Beeline draws its rides: each a faint line, green on foot, blue by bike, orange on public transport, so a street taken often turns solid; a tap shows it full screen. Under it the all-time totals. Then the week's, month's or year's time walking, cycling and on public transport (a trip's walks count as walking), with the same days of the period before; then every activity with the shape of the way walked, under its month with the month's distance. Tapping a mode filters the heatmap and the list. ⋮ holds Delete all.</div>
   </div>
 
   <div class="phone-col">
@@ -696,13 +704,16 @@ sequenceDiagram
   });
 
   // Phone maps (same streets and route as the watch)
-  function mapSvg(withRoute) {
+  function mapSvg(kind) {
     const pl = (pts, cls) => '<polyline class="' + cls + '" points="' + pts.map(p => p.join(',')).join(' ') + '"/>';
+    // History's heatmap: the route walked three times, some streets ridden, one by tram.
+    const heat = STREETS.slice(0, 5).map((r, i) => pl(r.p, ['ht ride', 'ht', 'ht trip', 'ht ride', 'ht'][i])).join('') + pl(A, 'ht') + pl(A, 'ht') + pl(A, 'ht');
     return '<svg viewBox="-260 -880 1060 1060" preserveAspectRatio="xMidYMid slice"><g transform="scale(1,-1)">' +
-      STREETS.map(r => pl(r.p, 'st')).join('') + (withRoute ? pl(A, 'rt') + '<circle class="me" cx="0" cy="0" r="30"/>' : '') +
-      '<circle class="pin" cx="650" cy="750" r="38"/></g></svg>';
+      STREETS.map(r => pl(r.p, 'st')).join('') +
+      (kind === 'route' ? pl(A, 'rt') + '<circle class="me" cx="0" cy="0" r="30"/>' : '') +
+      (kind === 'heat' ? heat : '<circle class="pin" cx="650" cy="750" r="38"/>') + '</g></svg>';
   }
-  document.querySelectorAll('[data-map]').forEach(el => { el.innerHTML = mapSvg(el.dataset.map === 'route'); });
+  document.querySelectorAll('[data-map]').forEach(el => { el.innerHTML = mapSvg(el.dataset.map); });
 
   render();
 })();
