@@ -70,7 +70,8 @@ data class Journey(
     /** When it began: the recording's start, or Send to watch before the watch reported. */
     val began: Instant get() = recorded?.start ?: sent
 
-    private val riddenByBike: Boolean get() = mode == TravelMode.CYCLE || recorded?.ride == true
+    /** Ridden on a bike: sent as a ride, or recorded as one by the watch. */
+    val riddenByBike: Boolean get() = mode == TravelMode.CYCLE || recorded?.ride == true
 
     /**
      * When the phone's time for the route said the walker would arrive,

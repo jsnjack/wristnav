@@ -59,7 +59,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
     nav/                   NavigationSession: plan, send, hello, reroute, street retries; HistoryLog
-    history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Estimate; the watch's summary completes a journey
+    history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Speeds, Estimate; the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi
     Navigator.kt           wires session, watch link, location, search; one per process

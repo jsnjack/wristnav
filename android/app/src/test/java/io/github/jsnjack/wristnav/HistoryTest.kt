@@ -12,6 +12,7 @@ import io.github.jsnjack.wristnav.history.JourneyJson
 import io.github.jsnjack.wristnav.history.JourneyStore
 import io.github.jsnjack.wristnav.history.Period
 import io.github.jsnjack.wristnav.history.Recorded
+import io.github.jsnjack.wristnav.history.Speeds
 import io.github.jsnjack.wristnav.history.Stops
 import io.github.jsnjack.wristnav.history.Totals
 import io.github.jsnjack.wristnav.nav.Place
@@ -382,6 +383,41 @@ class HistoryTest {
         assertNull(Estimate.line(walk.copy(plannedSeconds = 0.0)))
         assertNull(walk.copy(recorded = recorded.copy(arrived = null)).estimatedArrival)
         assertNull(walk.copy(walkedAt = emptyList()).estimatedArrival)
+    }
+
+    @Test
+    fun theSpeedChartFollowsTheWalk() {
+        // 20 m every 16 s (4.5 km/h), with 5 minutes standing after point 20.
+        val points = (0..60).map { at(0.0, it * 20.0) }
+        val gaps = LongArray(60) { 16L }.apply { this[20] = 316 }
+        val times = gaps.runningFold(t0) { at, gap -> at.plusSeconds(gap) }
+        val walk = Journey(1, t0, TravelMode.WALK, cafe, walked = listOf(points), walkedAt = listOf(times))
+        val profile = Speeds.of(walk)!!
+        // 1,260 s in 60 slices of 21 s.
+        assertEquals(t0, profile.start)
+        assertEquals(21L, profile.sliceSeconds)
+        assertEquals(60, profile.kmh.size)
+        assertEquals(4.5, profile.kmh[2]!!, 0.01)
+        assertEquals(4.5, profile.most, 0.01)
+        // Standing from 320 s to 636 s.
+        assertTrue(profile.kmh[(320 + 150) / 21]!! < 0.5)
+
+        // The watch records no ride on public transport: a gap of 10 minutes.
+        val first = (0..10).map { at(0.0, it * 20.0) }
+        val second = (0..10).map { at(3000.0, it * 20.0) }
+        val trip = walk.copy(
+            walked = listOf(first, second),
+            walkedAt = listOf(first.indices.map { t0.plusSeconds(16L * it) }, second.indices.map { t0.plusSeconds(760 + 16L * it) }),
+        )
+        val gapped = Speeds.of(trip)!!
+        assertEquals(16L, gapped.sliceSeconds)
+        assertEquals(4.5, gapped.kmh[2]!!, 0.01)
+        assertNull(gapped.kmh[30])
+        assertEquals(4.5, gapped.kmh[50]!!, 0.01)
+
+        // Too short for a chart, or without times.
+        assertNull(Speeds.of(walk.copy(walked = listOf(points.take(5)), walkedAt = listOf(times.take(5)))))
+        assertNull(Speeds.of(walk.copy(walkedAt = emptyList())))
     }
 
     @Test

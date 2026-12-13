@@ -271,7 +271,8 @@ class ScreenshotTest {
             start, end, metres, minutes * 60, aboard, 104 + minutes.toInt() % 9, 138, 3, end.minusSeconds(30),
             mode == TravelMode.CYCLE, keptOnGarmin = minutes > 40, listOf(start),
         )
-        // The watch's times at an even speed over the timer, with 4 minutes standing at point [stopAt] of the first part.
+        // The watch's times at an even speed over the timer, with 4 minutes standing at point [stopAt] of the first part
+        // and the time [aboard] between parts.
         val standing = if (stopAt != null) 240L else 0L
         val length = walked.sumOf { points -> points.zipWithNext { a, b -> Geometry.metres(a, b) }.sum() }
         val speed = length / (minutes * 60 - standing)
@@ -279,6 +280,7 @@ class ScreenshotTest {
         val times = walked.mapIndexed { part, points ->
             points.mapIndexed { i, p ->
                 if (i > 0) clock = clock.plusSeconds((Geometry.metres(points[i - 1], p) / speed).toLong().coerceAtLeast(1))
+                if (part > 0 && i == 0) clock = clock.plusSeconds(aboard)
                 if (part == 0 && i - 1 == stopAt) clock = clock.plusSeconds(240)
                 clock
             }

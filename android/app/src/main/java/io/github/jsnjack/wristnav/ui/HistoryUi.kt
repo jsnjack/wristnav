@@ -95,6 +95,8 @@ import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
 import io.github.jsnjack.wristnav.history.JourneyStop
 import io.github.jsnjack.wristnav.history.Period
+import io.github.jsnjack.wristnav.history.SpeedProfile
+import io.github.jsnjack.wristnav.history.Speeds
 import io.github.jsnjack.wristnav.history.Stops
 import io.github.jsnjack.wristnav.history.Totals
 import io.github.jsnjack.wristnav.nav.Units
@@ -109,6 +111,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -429,11 +432,11 @@ private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float,
 
 /**
  * One journey: the map with the route as planned (dashed), the way walked
- * and where the walker left the route, then when, the watch's numbers, what
- * happened on the way, and Go there, Same way and GPX. ⋮ holds Change to
- * walk (or ride), unless it is a public transport trip, and Delete. A tap
- * on the map shows it full screen, where it pans and zooms; Back returns.
- * [map] draws the map into the space it is given.
+ * and where the walker left the route, then when, the watch's numbers, the
+ * speed over time, what happened on the way, and Go there, Same way and
+ * GPX. ⋮ holds Change to walk (or ride), unless it is a public transport
+ * trip, and Delete. A tap on the map shows it full screen, where it pans
+ * and zooms; Back returns. [map] draws the map into the space it is given.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -499,6 +502,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                 if (journey.looksLikeAWalk && recorded != null) {
                     SlowRideNote(recorded.distanceMetres, recorded.timerSeconds) { change(TravelMode.WALK) }
                 }
+                remember(journey) { Speeds.of(journey) }?.let { SpeedChart(it, journey, zone) }
                 Timeline(journey, stops, zone)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { actions.goThere(journey) }, modifier = Modifier.weight(1f).height(48.dp)) {
@@ -538,6 +542,75 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
             actions.changeMode(journey, mode)
         }
     }
+}
+
+/**
+ * A journey's speed over time ([Speeds]) in its mode's colour, with gaps
+ * where the watch recorded nothing, against the speed the phone's time for
+ * the route assumed (dashed), from the first point walked to the last.
+ */
+@Composable
+private fun SpeedChart(profile: SpeedProfile, journey: Journey, zone: ZoneId) {
+    val colour = if (journey.riddenByBike) CyclingColor else WalkingColor
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val estimate = (journey.plannedMetres / journey.plannedSeconds * 3.6).takeIf { journey.plannedSeconds > 0 && journey.mode != TravelMode.TRANSIT }
+    val top = niceTop(max(profile.most, estimate ?: 0.0))
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(stringResource(R.string.history_speed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("${top.toInt()} km/h", style = MaterialTheme.typography.labelMedium, color = muted)
+        }
+        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+            val span = Duration.between(profile.start, profile.end).seconds.toFloat()
+            val step = size.width * profile.sliceSeconds / span
+            fun y(kmh: Double) = (size.height * (1 - kmh / top)).toFloat()
+            drawLine(grid, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+            drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            // Each run of slices with a speed is one line with the area under it filled.
+            var k = 0
+            while (k < profile.kmh.size) {
+                if (profile.kmh[k] == null) {
+                    k++
+                    continue
+                }
+                val run = ArrayList<Offset>()
+                while (k < profile.kmh.size && profile.kmh[k] != null) {
+                    run.add(Offset(min(step * (k + 0.5f), size.width), y(profile.kmh[k]!!)))
+                    k++
+                }
+                val line = Path().apply {
+                    moveTo(run.first().x, run.first().y)
+                    run.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                val area = Path().apply {
+                    addPath(line)
+                    lineTo(run.last().x, size.height)
+                    lineTo(run.first().x, size.height)
+                    close()
+                }
+                drawPath(area, colour.copy(alpha = 0.18f))
+                drawPath(line, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            if (estimate != null) {
+                drawLine(muted, Offset(0f, y(estimate)), Offset(size.width, y(estimate)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+            }
+        }
+        Row {
+            Text(timeOfDay(profile.start, zone), style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.weight(1f))
+            if (estimate != null) {
+                Text(stringResource(R.string.history_speed_estimate, String.format(locale(), "%.1f", estimate)), style = MaterialTheme.typography.labelMedium, color = muted)
+                Spacer(Modifier.weight(1f))
+            }
+            Text(timeOfDay(profile.end, zone), style = MaterialTheme.typography.labelMedium, color = muted)
+        }
+    }
+}
+
+/** The chart's top: [kmh] and a little room, rounded up to 5 km/h (2 km/h for a walk's few). */
+private fun niceTop(kmh: Double): Double {
+    val step = if (kmh < 10) 2.0 else 5.0
+    return max(step, ceil(kmh * 1.1 / step) * step)
 }
 
 /** Asks before changing a walk or ride saved to Garmin, whose copy there keeps the old mode. */
