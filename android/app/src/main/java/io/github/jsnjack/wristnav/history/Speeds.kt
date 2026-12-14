@@ -3,6 +3,8 @@ package io.github.jsnjack.wristnav.history
 import io.github.jsnjack.wristnav.geo.Geometry
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -15,6 +17,12 @@ import kotlin.math.min
 data class SpeedProfile(val start: Instant, val end: Instant, val sliceSeconds: Long, val kmh: List<Double?>) {
     /** The fastest slice; 0 when there is none. */
     val most: Double get() = kmh.maxOfOrNull { it ?: 0.0 } ?: 0.0
+
+    /** The slice that holds [at], clamped to the first and the last. */
+    fun sliceAt(at: Instant): Int = (Duration.between(start, at).seconds / sliceSeconds).toInt().coerceIn(0, kmh.size - 1)
+
+    /** When slice [index] is in the middle. */
+    fun middleOf(index: Int): Instant = start.plusMillis(sliceSeconds * 1000 * index + sliceSeconds * 500)
 }
 
 /**
@@ -34,6 +42,46 @@ object Speeds {
 
     /** A shorter journey gets no chart. */
     const val MIN_SECONDS = 120L
+
+    /** Steps for the speed scale's lines, in km/h. */
+    private val SPEED_STEPS = listOf(1.0, 2.0, 5.0, 10.0, 20.0, 50.0)
+
+    /** Steps for the time axis, in minutes. */
+    private val TIME_STEPS = listOf(1L, 2L, 5L, 10L, 15L, 30L, 60L, 120L, 240L)
+
+    /**
+     * The speed scale's lines from 0 up, in km/h: round numbers, at most
+     * five steps, the top a little above [most] (0, 2, 4, 6, 8 for a walk
+     * at 6.6 km/h; 0, 10, 20, 30, 40 for a ride at 31).
+     */
+    fun scale(most: Double): List<Double> {
+        val want = max(most * 1.05, 1.0)
+        val step = SPEED_STEPS.firstOrNull { ceil(want / it) <= 5 } ?: SPEED_STEPS.last()
+        val steps = max(2, ceil(want / step).toInt())
+        return (0..steps).map { it * step }
+    }
+
+    /**
+     * Round clock times between [start] and [end] in [zone] for the time
+     * axis: every 1, 2, 5, 10, 15 or 30 minutes or hours, the smallest step
+     * that gives at most [most] of them.
+     */
+    fun timeTicks(start: Instant, end: Instant, zone: ZoneId, most: Int = 5): List<Instant> {
+        if (!end.isAfter(start)) return emptyList()
+        for (minutes in TIME_STEPS) {
+            val step = minutes * 60
+            // Round to the step in local time, as the clock shows it.
+            val offset = zone.rules.getOffset(start).totalSeconds
+            var tick = Math.floorDiv(start.epochSecond + offset, step) * step + step - offset
+            val ticks = ArrayList<Instant>()
+            while (tick < end.epochSecond) {
+                ticks.add(Instant.ofEpochSecond(tick))
+                tick += step
+            }
+            if (ticks.size <= most) return ticks
+        }
+        return emptyList()
+    }
 
     /** The profile of [journey]; null without times or for a short one. */
     fun of(journey: Journey): SpeedProfile? {

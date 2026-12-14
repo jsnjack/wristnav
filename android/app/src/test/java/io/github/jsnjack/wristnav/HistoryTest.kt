@@ -15,6 +15,7 @@ import io.github.jsnjack.wristnav.history.JourneyRide
 import io.github.jsnjack.wristnav.history.JourneyStore
 import io.github.jsnjack.wristnav.history.Period
 import io.github.jsnjack.wristnav.history.Recorded
+import io.github.jsnjack.wristnav.history.SpeedProfile
 import io.github.jsnjack.wristnav.history.Speeds
 import io.github.jsnjack.wristnav.history.Stops
 import io.github.jsnjack.wristnav.history.Totals
@@ -37,6 +38,7 @@ import org.junit.rules.TemporaryFolder
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 class HistoryTest {
@@ -437,6 +439,33 @@ class HistoryTest {
         // Too short for a chart, or without times.
         assertNull(Speeds.of(walk.copy(walked = listOf(points.take(5)), walkedAt = listOf(times.take(5)))))
         assertNull(Speeds.of(walk.copy(walkedAt = emptyList())))
+    }
+
+    @Test
+    fun theSpeedChartReadsInRoundNumbers() {
+        // Round speeds a little above the fastest, in at most five steps.
+        assertEquals(listOf(0.0, 2.0, 4.0, 6.0, 8.0), Speeds.scale(6.6))
+        assertEquals(listOf(0.0, 10.0, 20.0, 30.0, 40.0), Speeds.scale(31.0))
+        assertEquals(listOf(0.0, 5.0, 10.0, 15.0, 20.0, 25.0), Speeds.scale(22.0))
+        assertEquals(listOf(0.0, 1.0, 2.0), Speeds.scale(0.0))
+
+        // A 29-minute ride from 11:33:20 in Amsterdam: every 10 minutes, as the clock shows them.
+        val start = Instant.parse("2026-12-13T10:33:20Z")
+        val end = start.plusSeconds(29 * 60)
+        val amsterdam = Speeds.timeTicks(start, end, ZoneId.of("Europe/Amsterdam"))
+        assertEquals(listOf("10:40", "10:50", "11:00").map { Instant.parse("2026-12-13T$it:00Z") }, amsterdam)
+        // In Nepal, at 5:45 ahead of UTC, the same ride is 16:18 to 16:47.
+        val kathmandu = Speeds.timeTicks(start, end, ZoneId.of("Asia/Kathmandu"))
+        assertEquals(listOf("10:35", "10:45", "10:55").map { Instant.parse("2026-12-13T$it:00Z") }, kathmandu)
+        // A 14-minute walk: every 5 minutes.
+        assertEquals(3, Speeds.timeTicks(start, start.plusSeconds(14 * 60), ZoneId.of("Europe/Amsterdam")).size)
+
+        // A touch finds the slice that holds its moment.
+        val profile = SpeedProfile(t0, t0.plusSeconds(600), 20, List(30) { 4.5 })
+        assertEquals(0, profile.sliceAt(t0.minusSeconds(5)))
+        assertEquals(5, profile.sliceAt(t0.plusSeconds(101)))
+        assertEquals(29, profile.sliceAt(t0.plusSeconds(900)))
+        assertEquals(t0.plusSeconds(110), profile.middleOf(5))
     }
 
     @Test

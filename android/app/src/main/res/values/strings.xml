@@ -202,6 +202,8 @@
     <string name="history_name">Name</string>
     <string name="history_speed">Speed</string>
     <string name="history_speed_estimate">estimate %1$s km/h</string>
+    <string name="history_speed_max">max %1$s km/h</string>
+    <string name="history_speed_at">%1$s · %2$s km/h</string>
     <string name="history_gpx">GPX</string>
     <string name="history_go_there">Go there</string>
     <string name="history_same_way">Same way</string>

@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,18 +86,23 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -125,7 +132,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -672,28 +678,84 @@ private fun RenameDialog(name: String, onDismiss: () -> Unit, onSave: (String) -
 
 /**
  * A journey's speed over time ([Speeds]) in its mode's colour, with gaps
- * where the watch recorded nothing, against the speed the phone's time for
- * the route assumed (dashed), from the first point walked to the last.
+ * where the watch recorded nothing, on a scale of round speeds and round
+ * clock times, against the speed the phone's time for the route assumed
+ * (dashed). The top speed shows in the corner; a tap or a sideways drag on
+ * the chart marks a moment and shows its time and speed there instead (a
+ * finger that scrolls the page marks nothing).
  */
 @Composable
 private fun SpeedChart(profile: SpeedProfile, journey: Journey, zone: ZoneId) {
     val colour = if (journey.riddenByBike) CyclingColor else WalkingColor
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val grid = MaterialTheme.colorScheme.outlineVariant
+    val marker = MaterialTheme.colorScheme.onSurface
+    val surface = MaterialTheme.colorScheme.surface
+    val locale = locale()
     val estimate = (journey.plannedMetres / journey.plannedSeconds * 3.6).takeIf { journey.plannedSeconds > 0 && journey.mode != TravelMode.TRANSIT }
-    val top = niceTop(max(profile.most, estimate ?: 0.0))
+    val scale = remember(profile, estimate) { Speeds.scale(max(profile.most, estimate ?: 0.0)) }
+    val top = scale.last()
+    val ticks = remember(profile, zone) { Speeds.timeTicks(profile.start, profile.end, zone) }
+    var selected by remember(profile) { mutableStateOf<Int?>(null) }
+    val measurer = rememberTextMeasurer()
+    val label = MaterialTheme.typography.labelMedium.copy(color = muted)
+    val density = LocalDensity.current
+    // The scale's labels sit left of the chart, right-aligned to the widest.
+    val gutter = with(density) { scale.maxOf { measurer.measure(speedLabel(it), label).size.width }.toFloat() + 8.dp.toPx() }
+    val bottom = with(density) { 22.dp.toPx() }
+    val span = Duration.between(profile.start, profile.end).seconds.toFloat()
+    fun sliceAtX(x: Float, width: Float): Int {
+        val fraction = ((x - gutter) / (width - gutter)).coerceIn(0f, 1f)
+        return profile.sliceAt(profile.start.plusSeconds((fraction * span).toLong()))
+    }
+    val clocks = ticks.associateWith { timeOfDay(it, zone) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(stringResource(R.string.history_speed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text("${top.toInt()} km/h", style = MaterialTheme.typography.labelMedium, color = muted)
+            val index = selected
+            val readout = if (index == null) {
+                stringResource(R.string.history_speed_max, String.format(locale, "%.1f", profile.most))
+            } else {
+                val at = timeOfDay(profile.middleOf(index), zone)
+                profile.kmh[index]?.let { stringResource(R.string.history_speed_at, at, String.format(locale, "%.1f", it)) } ?: at
+            }
+            Text(readout, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
-        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-            val span = Duration.between(profile.start, profile.end).seconds.toFloat()
-            val step = size.width * profile.sliceSeconds / span
-            fun y(kmh: Double) = (size.height * (1 - kmh / top)).toFloat()
-            drawLine(grid, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-            drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+        Canvas(
+            Modifier.fillMaxWidth().height(150.dp).testTag("speed")
+                .pointerInput(profile, gutter) {
+                    detectTapGestures(onTap = { selected = sliceAtX(it.x, size.width.toFloat()) })
+                }
+                .pointerInput(profile, gutter) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { selected = sliceAtX(it.x, size.width.toFloat()) },
+                        onHorizontalDrag = { change, _ -> selected = sliceAtX(change.position.x, size.width.toFloat()) },
+                    )
+                },
+        ) {
+            val left = gutter
+            val chart = size.width - left
+            val height = size.height - bottom
+            fun y(kmh: Double) = (height * (1 - kmh / top)).toFloat()
+            fun x(at: Instant) = left + chart * Duration.between(profile.start, at).seconds / span
+            // The scale: a line and a label for each round speed.
+            for (kmh in scale) {
+                val lineY = y(kmh).coerceIn(0.5f, height)
+                drawLine(grid, Offset(left, lineY), Offset(size.width, lineY), 1.dp.toPx())
+                val text = measurer.measure(speedLabel(kmh), label)
+                val textY = (lineY - text.size.height / 2f).coerceIn(0f, size.height - text.size.height)
+                drawText(text, topLeft = Offset(left - 8.dp.toPx() - text.size.width, textY))
+            }
+            // The time axis: a tick and the clock time at each round time.
+            for (tick in ticks) {
+                val tickX = x(tick)
+                drawLine(grid, Offset(tickX, height), Offset(tickX, height + 4.dp.toPx()), 1.dp.toPx())
+                val text = measurer.measure(clocks.getValue(tick), label)
+                val textX = (tickX - text.size.width / 2f).coerceIn(left, size.width - text.size.width)
+                drawText(text, topLeft = Offset(textX, height + 6.dp.toPx()))
+            }
             // Each run of slices with a speed is one line with the area under it filled.
+            val step = chart * profile.sliceSeconds / span
             var k = 0
             while (k < profile.kmh.size) {
                 if (profile.kmh[k] == null) {
@@ -702,7 +764,7 @@ private fun SpeedChart(profile: SpeedProfile, journey: Journey, zone: ZoneId) {
                 }
                 val run = ArrayList<Offset>()
                 while (k < profile.kmh.size && profile.kmh[k] != null) {
-                    run.add(Offset(min(step * (k + 0.5f), size.width), y(profile.kmh[k]!!)))
+                    run.add(Offset(min(left + step * (k + 0.5f), size.width), y(profile.kmh[k]!!)))
                     k++
                 }
                 val line = Path().apply {
@@ -711,33 +773,40 @@ private fun SpeedChart(profile: SpeedProfile, journey: Journey, zone: ZoneId) {
                 }
                 val area = Path().apply {
                     addPath(line)
-                    lineTo(run.last().x, size.height)
-                    lineTo(run.first().x, size.height)
+                    lineTo(run.last().x, height)
+                    lineTo(run.first().x, height)
                     close()
                 }
                 drawPath(area, colour.copy(alpha = 0.18f))
                 drawPath(line, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             if (estimate != null) {
-                drawLine(muted, Offset(0f, y(estimate)), Offset(size.width, y(estimate)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                drawLine(muted, Offset(left, y(estimate)), Offset(size.width, y(estimate)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+            }
+            // The moment marked: a line down the chart and a dot on the speed.
+            selected?.let { index ->
+                val markX = min(left + step * (index + 0.5f), size.width)
+                drawLine(marker, Offset(markX, 0f), Offset(markX, height), 1.dp.toPx())
+                profile.kmh[index]?.let { kmh ->
+                    drawCircle(surface, 6.dp.toPx(), Offset(markX, y(kmh)))
+                    drawCircle(colour, 4.5.dp.toPx(), Offset(markX, y(kmh)))
+                }
             }
         }
-        Row {
-            Text(timeOfDay(profile.start, zone), style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.weight(1f))
-            if (estimate != null) {
-                Text(stringResource(R.string.history_speed_estimate, String.format(locale(), "%.1f", estimate)), style = MaterialTheme.typography.labelMedium, color = muted)
-                Spacer(Modifier.weight(1f))
+        if (estimate != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = with(density) { gutter.toDp() })) {
+                Canvas(Modifier.width(20.dp).height(2.dp)) {
+                    drawLine(muted, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.history_speed_estimate, String.format(locale, "%.1f", estimate)), style = MaterialTheme.typography.labelMedium, color = muted)
             }
-            Text(timeOfDay(profile.end, zone), style = MaterialTheme.typography.labelMedium, color = muted)
         }
     }
 }
 
-/** The chart's top: [kmh] and a little room, rounded up to 5 km/h (2 km/h for a walk's few). */
-private fun niceTop(kmh: Double): Double {
-    val step = if (kmh < 10) 2.0 else 5.0
-    return max(step, ceil(kmh * 1.1 / step) * step)
-}
+/** A speed on the scale: "20", or "2.5" for a step below one. */
+private fun speedLabel(kmh: Double): String = if (kmh % 1.0 == 0.0) kmh.toInt().toString() else "%.1f".format(Locale.ROOT, kmh)
 
 /** Asks before changing a walk or ride saved to Garmin, whose copy there keeps the old mode. */
 @Composable
