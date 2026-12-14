@@ -30,6 +30,12 @@ data class WatchConfig(
     val gpsOnly: Boolean = false,
     /** The seventh value; a watch app before 0.13 reads only the first six and stays dark. */
     val colours: WatchColours = WatchColours.AUTO,
+    /**
+     * The eighth value, in centimetres per second: the speed, stops included,
+     * that starts the watch's time left, as it timed the route
+     * (history.Estimate). A watch app before 0.24 starts at 4.5 or 15 km/h.
+     */
+    val speed: Double = mode.speed,
 ) {
     fun toList(): List<Int> = listOf(
         offRouteMetres,
@@ -39,6 +45,7 @@ data class WatchConfig(
         if (mode == TravelMode.CYCLE) 1 else 0,
         if (gpsOnly) 1 else 0,
         colours.code,
+        (speed * 100).roundToInt(),
     )
 }
 

@@ -93,12 +93,16 @@ recording counts as (`MapView.drawMode`, `NavController.recordsRide`), and
 the first route's toast names it ("Route received: walk" or "Route
 received: ride"), so a walk sent as a ride shows at the start.
 
-The time left starts at the mode's average with stops (4.5 km/h walking,
-15 km/h cycling, as on the phone) and then follows the walker's own: the
-recording's distance over its timer, so stops count and pauses do not,
-begun as if the walker had already gone ten minutes at that average
-(`Format.travelSpeed`). After ten minutes the two count equally; the
-estimate stays between half and twice the average.
+The time left starts at the speed the phone timed the route at: the
+walker's own average from History, or else the mode's (4.5 km/h walking,
+15 km/h cycling; see "Your own speed" under History). The phone sends it as
+the eighth `cfg` value (`NavController.usualSpeed`); a phone before 0.24
+sends none, and the watch takes the mode's. The time left then follows the
+walker's speed on this walk: the recording's distance over its timer, so
+stops count and pauses do not, begun as if the walker had already gone ten
+minutes at the speed the phone sent (`Format.travelSpeed`). After ten
+minutes the two count equally; the estimate stays between half and twice
+the speed the phone sent.
 
 The data page (BACK) is about the end of the walk: under the next-turn strip
 it shows the time of arrival, the kilometres and minutes left, and the
@@ -371,7 +375,7 @@ content follows the phase:
 | PLANNING | the place, the switch and "Finding a route…" (or "Finding trips…") with a spinner |
 | TRIPS | the place; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves; **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
 | PREVIEW of a trip | **All trips**, the trip's times and legs, its steps (walk to the stop, the line and direction, the time and platform, the stops, where to get off), a failed street download, the watch when it needs attention, **Send trip to watch** |
-| PREVIEW | the place; the switch; distance, time (at an average 4.5 km/h walking, or the server's time where longer, and 15 km/h cycling) and turns; a failed street download; the watch when it needs attention; **Send walk to watch** (**Send ride to watch** for a bike), so the last tap names the mode the watch records |
+| PREVIEW | the place; the switch; distance, time (at the walker's own average from History, or else 4.5 km/h walking and 15 km/h cycling; on foot the server's time where longer) and turns; a failed street download; the watch when it needs attention; **Send walk to watch** (**Send ride to watch** for a bike), so the last tap names the mode the watch records |
 | NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), a failed street download, what reached the watch ("The route is on the watch. Sending the map…" with a bar for the street chunks, `NavState.delivery`), a failed reroute, the watch when it needs attention, **Reroute now** and **Stop** |
 | ARRIVED | "You have arrived" and **Done**; once the walk ends on the watch, also its distance, time and avg pace (avg speed for a ride), with **History** beside **Done**; a ride at a walking speed adds "4.5 km/h is a walking speed" and **Change to walk** (see History) |
 
@@ -532,8 +536,40 @@ name, or the destination's, gives that back.
 
 | Screen | Shows |
 |--------|-------|
-| History | The heatmap across the screen (a tap shows it full screen, where it pans and zooms; BACK returns), then **All time**: activities, km and time. **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters the heatmap, All time and the list; tapped again, all show), then every journey, newest first, under its month with the month's km: the shape of the way walked (the planned route until the watch reports; rides dashed), its name, mode, day and time, distance and time. ⋮ holds **Delete all**, which asks first |
+| History | The heatmap across the screen (a tap shows it full screen, where it pans and zooms; BACK returns), then **All time**: activities, km and time, and the speeds that time new walks and rides with how many journeys taught them ("Estimates: walking 4.5 km/h · cycling 18.6 km/h from 5 rides"; see "Your own speed"). **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters the heatmap, All time and the list; tapped again, all show), then every journey, newest first, under its month with the month's km: the shape of the way walked (the planned route until the watch reports; rides dashed), its name, mode, day and time, distance and time. ⋮ holds **Delete all**, which asks first |
 | A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then, as Garmin Connect names them, distance (against the plan, except for a trip), time (not for a trip: its split shows it), avg pace or avg speed, elapsed time, elevation gain, avg and max heart rate, and reroutes when there were any; for a ride at a walking speed, "4.5 km/h is a walking speed" and **Change to walk**; **Speed**, the chart on a scale of round speeds and clock times, with the estimate's speed dashed and the top speed in its corner, or the time and speed of a moment tapped or dragged to; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival with its estimate, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Rename**, **Change to walk** (**Change to ride** for a walk; not for a trip), for a walk sent as a ride or the other way round, which moves its time to walking or cycling and asks first only when it was saved to Garmin, since Garmin Connect keeps its own copy; and **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
 
 During a walk Go there and Same way wait like a share: the phone asks
 whether the new walk replaces the current one.
+
+### Your own speed
+
+Since 0.24 the phone times new walks and rides at the walker's own average
+speed from History (`Estimate.speeds`), instead of 4.5 km/h on foot and
+15 km/h by bike, and the watch starts its time left there too. Each journey
+that arrived where it was sent gives one speed (`Estimate.sample`): the
+planned route's length over the time from setting off to the arrival, stops
+included, as the phone's time for a route counts them (without times, before
+0.20, from the recording's start). A journey does not count when it is a
+public transport trip, did not arrive, got a new destination on the way,
+took less than 5 minutes, or is a ride at a walking speed, which may have
+been a walk. A walk the watch recorded as a ride counts as a ride.
+
+Walks and rides count separately. Of the latest 20 of each, those more
+than a quarter slower or faster than the median one are left out as outliers: a
+stop for coffee, a wait for a ferry, a ride sent as a walk. The speed is the
+rest's total length over their total time, so a long journey counts for
+more. With fewer than 3 left, the mode's own speed stays; the result stays
+between half and twice it. A trip's walks are timed by its timetable, but
+the watch starts their time left at the walking speed.
+
+All time shows the speeds and how many journeys taught them ("Estimates:
+walking 4.5 km/h · cycling 18.6 km/h from 5 rides"), and the phone logs them
+when they change, lengths and times only:
+
+```
+speeds: walk=4.50km/h walks=0 walkOutliers=0 ride=18.56km/h rides=5 rideOutliers=0
+```
+
+A journey keeps the time it was sent with (`Journey.plannedSeconds`), so its
+estimated arrival in History does not change when the speeds do.

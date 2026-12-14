@@ -63,7 +63,13 @@ climb the server counts; the watch's time left starts at 4.5 km/h too
 Each walk that ends logs the phone's time against the walk's own (the
 `estimate:` line in [navigation.md](navigation.md#history-history-uihistoryuikt)),
 and each journey in History keeps it, so these speeds can be checked
-against real walks and rides.
+against real walks and rides. Since 0.24 they are only where History starts:
+once it has 3 walks (or rides) that arrived, the phone times new ones at the
+walker's own average over the latest 20, leaving out those more than a
+quarter off the median, and sends that speed to the watch to start its time
+left ([navigation.md](navigation.md#your-own-speed)). The first five rides
+across Amsterdam (5.3–9.2 km, December 2026) took 17.4–20.1 km/h from start
+to arrival, 18.6 km/h together, so a 5.3 km ride timed at 21 minutes took 18.
 
 Cycling covers more ground, but the limit is the same: the watch's grid
 reaches about 32 km from the start (int16 metres, [protocol.md](protocol.md)),
@@ -341,7 +347,8 @@ more, so an out-and-back track is joined on the leg the walker is on. More
 than 25 m from it, the routers plan a lead-in to that point; a lead-in that
 none finds is left out and the watch points the way to the track instead. A
 track more than 30 km away is TOO_FAR. The walk ends at the track's end and
-is timed at the mode's average speed (4.5 or 15 km/h).
+is timed at the walker's own average speed from History, or else the mode's
+(4.5 or 15 km/h).
 
 A track has no instructions, so `TrackRoute.bends` makes turns of its
 bends: the points that survive a 6 m Douglas–Peucker, measured 20 m before

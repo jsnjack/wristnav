@@ -525,6 +525,30 @@ function controllerTakesTheColoursFromThePhone(logger as Logger) as Boolean {
     return true;
 }
 
+//! The eighth "cfg" value, in centimetres per second, starts the time left
+//! at the walker's own speed; a phone before 0.24 sends seven values, and
+//! the watch starts at the mode's average.
+(:test)
+function controllerStartsTheTimeLeftAtThePhonesSpeed(logger as Logger) as Boolean {
+    var c = new NavController();
+    var route = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["cfg"] = [30, 5, 120, 1, 1, 0, 0, 515];
+    c.onMessage(route);
+    Test.assertEqual(c.usualSpeed, 5.15f);
+    var speed = c.travelSpeed();
+    Test.assert(speed > 5.14f && speed < 5.16f);
+    route = Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["cfg"] = [30, 5, 120, 1, 1, 0, 0];
+    c.onMessage(route);
+    Test.assertEqual(c.usualSpeed, Format.RIDING_SPEED);
+    route = Fixtures.routeMessage(3, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    route["cfg"] = [30, 10, 50, 1];
+    c.onMessage(route);
+    Test.assertEqual(c.usualSpeed, Format.WALKING_SPEED);
+    c.stopNavigation(false);
+    return true;
+}
+
 //! GPS switches on or off at most once every GPS_SETTLE_MS; a change in
 //! between waits for the timer (checkGps). After GPS went off, on and off
 //! at once, the FR255 later sent no fixes at all.

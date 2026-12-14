@@ -67,13 +67,18 @@ carries the track on into it.
   in 0.15; an older watch app ignores them, shows turns 9 and 10 as straight
   on and calls a ride off route, and the phone warns that the versions differ.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
-  reroute 1/0, mode, GPS only 1/0, colours]` from the phone's settings, with
+  reroute 1/0, mode, GPS only 1/0, colours, speed]` from the phone's settings, with
   the off-route seconds and first alert of the route's mode. Mode is 0 on foot
   and 1 by bike; it came in 0.5, and a watch app reads a four-value `cfg` from
   an older phone as a walk. GPS only came in 0.10; without it the watch uses
   SatIQ or all systems (docs/navigation.md, "Battery"). Colours are 0 Auto
   (light by day, dark at night), 1 Dark and 2 Light; they came in 0.13, and
-  without them, or with another number, the watch uses Auto.
+  without them, or with another number, the watch uses Auto. Speed is the
+  speed the phone timed the route at, in centimetres per second (515 for
+  18.5 km/h): the walker's own from History, or the mode's average
+  ([navigation.md](navigation.md#your-own-speed)). The watch starts its time
+  left there; it came in 0.24, and without it, or at 0 or less, the watch
+  starts at 4.5 or 15 km/h.
 - `data`: base64 of whole records of the street set, up to 2,400 bytes, so
   each chunk reads on its own. The first chunk of a newer `sid` replaces the
   old set, and the watch draws each chunk, in any order, as soon as it has

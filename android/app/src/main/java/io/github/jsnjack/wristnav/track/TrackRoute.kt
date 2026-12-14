@@ -142,9 +142,9 @@ object TrackRoute {
      * the [track] from point [index] to its end, with its [turns] (indices
      * into the track) from there on, a turn where the lead-in meets the
      * track, and the arrival. A ride or walk on the track is timed at
-     * [TravelMode.speed].
+     * [speed] in metres per second.
      */
-    fun join(track: List<LatLon>, turns: List<Turn>, index: Int, leadIn: WalkRoute?, mode: TravelMode, grid: Grid): WalkRoute {
+    fun join(track: List<LatLon>, turns: List<Turn>, index: Int, leadIn: WalkRoute?, speed: Double, grid: Grid): WalkRoute {
         val rest = track.subList(index, track.size)
         val head = leadIn?.points.orEmpty().let { lead ->
             if (lead.isNotEmpty() && Geometry.metres(lead.last(), rest.first()) < 2.0) lead.dropLast(1) else lead
@@ -165,7 +165,7 @@ object TrackRoute {
             points = points,
             turns = WalkRoute.withArrival(points, all),
             distanceMetres = (leadIn?.distanceMetres ?: 0.0) + trackMetres,
-            durationSeconds = (leadIn?.durationSeconds ?: 0.0) + trackMetres / mode.speed,
+            durationSeconds = (leadIn?.durationSeconds ?: 0.0) + trackMetres / speed,
             provider = leadIn?.provider,
         )
     }

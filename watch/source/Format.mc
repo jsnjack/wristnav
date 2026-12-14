@@ -6,21 +6,22 @@ module Format {
     //! Average speeds for the time left, stops included, in metres per
     //! second, as on the phone (docs/routing.md): 4.5 km/h on foot, which
     //! walks at about 5 between crossings, and 15 km/h on a city bike in
-    //! town, which rides at about 25 between traffic lights.
+    //! town, which rides at about 25 between traffic lights. The phone sends
+    //! the walker's own instead once History has it (the eighth "cfg" value).
     const WALKING_SPEED = 1.25f;
     const RIDING_SPEED = 4.17f;
     //! The time estimate starts as if the walker had already gone this many
-    //! seconds at the average speed above; their own average counts more
-    //! and more after that, as much as the average after ten minutes.
+    //! seconds at the usual speed; their own average on this walk counts
+    //! more and more after that, as much as the usual after ten minutes.
     const PRIOR_SECONDS = 600.0f;
 
     //! The speed, stops included, to time the rest of a walk or ride with,
     //! in metres per second: the walker's own average over walkedMetres in
     //! seconds of the recording's timer, begun with PRIOR_SECONDS at the
-    //! mode's average. It stays between half and twice that average, so a
-    //! long stop with the timer running cannot make the estimate absurd.
-    function travelSpeed(riding as Boolean, walkedMetres as Float, seconds as Float) as Float {
-        var usual = riding ? RIDING_SPEED : WALKING_SPEED;
+    //! usual speed, the phone's for the route. It stays between half and
+    //! twice the usual, so a long stop with the timer running cannot make
+    //! the estimate absurd.
+    function travelSpeed(usual as Float, walkedMetres as Float, seconds as Float) as Float {
         if (walkedMetres < 0.0f || seconds < 0.0f) {
             return usual;
         }

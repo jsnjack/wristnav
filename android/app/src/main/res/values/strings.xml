@@ -198,6 +198,17 @@
         <item quantity="one">%1$d activity · %2$s · %3$s</item>
         <item quantity="other">%1$d activities · %2$s · %3$s</item>
     </plurals>
+    <string name="history_estimates">Estimates: %1$s · %2$s</string>
+    <string name="history_estimate_walk">walking %1$s km/h</string>
+    <string name="history_estimate_ride">cycling %1$s km/h</string>
+    <plurals name="history_estimate_walks">
+        <item quantity="one">walking %1$s km/h from %2$d walk</item>
+        <item quantity="other">walking %1$s km/h from %2$d walks</item>
+    </plurals>
+    <plurals name="history_estimate_rides">
+        <item quantity="one">cycling %1$s km/h from %2$d ride</item>
+        <item quantity="other">cycling %1$s km/h from %2$d rides</item>
+    </plurals>
     <string name="history_rename">Rename</string>
     <string name="history_name">Name</string>
     <string name="history_speed">Speed</string>

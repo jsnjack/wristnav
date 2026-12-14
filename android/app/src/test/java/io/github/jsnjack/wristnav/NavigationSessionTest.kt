@@ -9,6 +9,7 @@ import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
+import io.github.jsnjack.wristnav.nav.SessionConfig
 import io.github.jsnjack.wristnav.nav.StreetsStatus
 import io.github.jsnjack.wristnav.nav.WatchChannel
 import io.github.jsnjack.wristnav.route.Provider
@@ -25,6 +26,7 @@ import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.streets.Way
 import io.github.jsnjack.wristnav.track.Track
+import io.github.jsnjack.wristnav.watch.WatchConfig
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import kotlinx.coroutines.CompletableDeferred
@@ -133,6 +135,7 @@ class NavigationSessionTest {
         val router: FakeRouter,
         val streets: FakeStreets = FakeStreets(),
         scope: CoroutineScope,
+        config: (TravelMode) -> SessionConfig = { SessionConfig(WatchConfig(mode = it)) },
     ) {
         val watch = RecordingWatch()
         val history = RecordingHistory()
@@ -141,7 +144,7 @@ class NavigationSessionTest {
         var clock = 0L
         private var id = 100
         val session = NavigationSession(
-            router, streets, watch, scope, { id++ },
+            router, streets, watch, scope, { id++ }, config,
             retryDelay = { delays.add(it) }, log = { logged.add(it) }, clock = { clock }, history = history,
         )
         val state: NavState get() = session.state.value
@@ -336,10 +339,28 @@ class NavigationSessionTest {
         val route = h.state.route!!
         assertEquals(route.distanceMetres / (15 / 3.6), route.durationSeconds, 1e-9)
         h.session.send()
-        assertEquals(listOf(30, 10, 50, 1, 1, 0, 0), h.watch.sent.first { it["t"] == "route" }["cfg"])
+        assertEquals(listOf(30, 10, 50, 1, 1, 0, 0, 417), h.watch.sent.first { it["t"] == "route" }["cfg"])
         h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 85))
         assertEquals(listOf(TravelMode.CYCLE, TravelMode.CYCLE), h.router.modes)
         assertEquals(TravelMode.CYCLE, h.state.mode)
+    }
+
+    @Test
+    fun routesAreTimedAtTheRidersOwnSpeed() = test { scope ->
+        // History says this rider averages 18 km/h: the route, its reroute and the watch's time left use it.
+        val own = 18 / 3.6
+        val h = Harness(
+            FakeRouter(Fixtures.lRoute(), Fixtures.lRoute(north = 180.0, east = 190.0)),
+            scope = scope,
+            config = { SessionConfig(WatchConfig(mode = it, speed = if (it == TravelMode.CYCLE) own else it.speed)) },
+        )
+        assertTrue(h.session.plan(start, place, TravelMode.CYCLE))
+        h.session.streetsJob?.join()
+        assertEquals(h.state.route!!.distanceMetres / own, h.state.route!!.durationSeconds, 1e-9)
+        h.session.send()
+        assertEquals(500, (h.watch.sent.first { it["t"] == "route" }["cfg"] as List<*>)[7])
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 85))
+        assertEquals(h.state.route!!.distanceMetres / own, h.state.route!!.durationSeconds, 1e-9)
     }
 
     @Test

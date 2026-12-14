@@ -119,7 +119,10 @@ enum class Provider {
  * (docs/routing.md), and the watch tunes its alerts to it (docs/navigation.md).
  */
 enum class TravelMode(
-    /** The average speed for a route's time, stops included, in metres per second. */
+    /**
+     * The average speed for a route's time, stops included, in metres per
+     * second, until History has the walker's own (history.Estimate).
+     */
     val speed: Double,
 ) {
     /**
@@ -175,15 +178,16 @@ data class WalkRoute(
         }
 
     /**
-     * The route with a time for [mode] (docs/routing.md). The servers time a
-     * bike ride at 12–22 km/h, each its own way, so a ride is timed at
-     * [TravelMode.speed] whichever answered. They time a walk at 4.5–5 km/h
-     * without a wait at any crossing, so a walk takes its time at
-     * [TravelMode.speed] too, or the server's where that is longer, as on a
-     * climb the server counts.
+     * The route with a time for [mode] at [speed] in metres per second, the
+     * walker's own from History or else [TravelMode.speed] (docs/routing.md).
+     * The servers time a bike ride at 12–22 km/h, each its own way, so a ride
+     * is timed at [speed] whichever answered. They time a walk at 4.5–5 km/h
+     * without a wait at any crossing, so a walk takes its time at [speed]
+     * too, or the server's where that is longer, as on a climb the server
+     * counts.
      */
-    fun timedFor(mode: TravelMode): WalkRoute {
-        val average = distanceMetres / mode.speed
+    fun timedFor(mode: TravelMode, speed: Double = mode.speed): WalkRoute {
+        val average = distanceMetres / speed
         return when (mode) {
             TravelMode.CYCLE -> copy(durationSeconds = average)
             TravelMode.WALK -> if (durationSeconds >= average) this else copy(durationSeconds = average)

@@ -90,6 +90,10 @@ class RouteTest {
         // A server that counts a climb takes longer, and keeps its time for a walk.
         val climb = route.copy(durationSeconds = 600.0)
         assertEquals(climb, climb.timedFor(TravelMode.WALK))
+        // At the walker's own speed from History: 18 km/h by bike; on foot 4 km/h takes longer than the server's 5.
+        assertEquals(route.distanceMetres / (18 / 3.6), route.timedFor(TravelMode.CYCLE, 18 / 3.6).durationSeconds, 1e-9)
+        assertEquals(route.distanceMetres / (4 / 3.6), route.timedFor(TravelMode.WALK, 4 / 3.6).durationSeconds, 1e-9)
+        assertEquals(route, route.timedFor(TravelMode.WALK, 5.5 / 3.6))
     }
 
     @Test

@@ -13,6 +13,8 @@ import io.github.jsnjack.wristnav.history.JourneyFilter
 import io.github.jsnjack.wristnav.history.JourneyJson
 import io.github.jsnjack.wristnav.history.JourneyRide
 import io.github.jsnjack.wristnav.history.JourneyStore
+import io.github.jsnjack.wristnav.history.OwnSpeed
+import io.github.jsnjack.wristnav.history.OwnSpeeds
 import io.github.jsnjack.wristnav.history.Period
 import io.github.jsnjack.wristnav.history.Recorded
 import io.github.jsnjack.wristnav.history.SpeedProfile
@@ -382,6 +384,8 @@ class HistoryTest {
         )
         assertEquals(times[1], Stops.setOff(walk))
         assertEquals(times[1].plusSeconds(640), walk.estimatedArrival)
+        // The walker's own speed counts the same: the planned 800 m in the 624 s from setting off.
+        assertEquals(Estimate.Sample(false, 800.0, 624), Estimate.sample(walk))
 
         // 39 stretches of 16 s: 624 s from setting off, 16 s before the estimate.
         val line = Estimate.line(walk)!!
@@ -404,6 +408,67 @@ class HistoryTest {
         assertNull(Estimate.line(walk.copy(plannedSeconds = 0.0)))
         assertNull(walk.copy(recorded = recorded.copy(arrived = null)).estimatedArrival)
         assertNull(walk.copy(walkedAt = emptyList()).estimatedArrival)
+    }
+
+    @Test
+    fun newRoutesAreTimedAtTheWalkersOwnSpeed() {
+        // Nothing learned yet: 4.5 km/h on foot and 15 by bike.
+        assertEquals(OwnSpeeds(), Estimate.speeds(emptyList()))
+        assertEquals(15 / 3.6, OwnSpeeds().of(TravelMode.CYCLE), 1e-9)
+        assertEquals(4.5 / 3.6, OwnSpeeds().of(TravelMode.TRANSIT), 1e-9)
+
+        // Five rides across Amsterdam, as recorded in December: 17.4 to 20.1 km/h from start to arrival.
+        val rides = listOf(5361.0 to 1103L, 5278.0 to 1064L, 6652.0 to 1193L, 9245.0 to 1717L, 5268.0 to 1091L)
+            .mapIndexed { i, (metres, seconds) -> arrived(i + 1L, i, TravelMode.CYCLE, metres, seconds) }
+        val learned = Estimate.speeds(rides)
+        assertEquals(OwnSpeed(TravelMode.CYCLE, 31804.0 / 6168, 5, 0), learned.ride)
+        assertEquals(18.56, learned.ride.kmh, 0.01)
+        assertEquals(31804.0 / 6168, learned.of(TravelMode.CYCLE), 1e-9)
+        // Walks keep 4.5 km/h: none of these taught them anything.
+        assertEquals(OwnSpeed(TravelMode.WALK), learned.walk)
+        assertEquals(
+            "speeds: walk=4.50km/h walks=0 walkOutliers=0 ride=18.56km/h rides=5 rideOutliers=0",
+            Estimate.line(learned),
+        )
+
+        // A ride with a 10-minute wait for the ferry is more than a quarter slower than the median: left out.
+        val ferry = arrived(6, 5, TravelMode.CYCLE, 5300.0, 1700)
+        assertEquals(OwnSpeed(TravelMode.CYCLE, 31804.0 / 6168, 5, 1), Estimate.speeds(rides + ferry).ride)
+
+        // Two walks are too few; a third teaches the walking speed: 5 km/h.
+        val walks = (0..2).map { arrived(10L + it, 10 + it, TravelMode.WALK, 1250.0, 900) }
+        assertEquals(OwnSpeed(TravelMode.WALK), Estimate.speeds(walks.take(2)).walk)
+        assertEquals(5.0, Estimate.speeds(walks).walk.kmh, 1e-9)
+
+        // None of these counts: a trip, no arrival, too short, a new destination on the way, a ride at a walking speed.
+        val ignored = listOf(
+            arrived(20, 20, TravelMode.TRANSIT, 4000.0, 1800),
+            arrived(21, 21, TravelMode.WALK, 1250.0, 900).let { it.copy(recorded = it.recorded!!.copy(arrived = null)) },
+            arrived(22, 22, TravelMode.WALK, 300.0, 240),
+            arrived(23, 23, TravelMode.WALK, 1250.0, 900).copy(events = listOf(JourneyEvent(t0, JourneyEvent.Kind.NEW_DESTINATION, name = "Station"))),
+            arrived(24, 24, TravelMode.CYCLE, 3000.0, 2400),
+        )
+        ignored.forEach { assertNull(it.toString(), Estimate.sample(it)) }
+        assertEquals(OwnSpeeds(), Estimate.speeds(ignored))
+        // A walk the watch recorded as a ride, at a riding speed, counts as a ride.
+        assertEquals(Estimate.Sample(true, 5000.0, 1000), Estimate.sample(arrived(25, 25, TravelMode.WALK, 5000.0, 1000, ride = true)))
+
+        // Only the latest 20 walks count, so the speed follows the walker.
+        val older = (0..9).map { arrived(30L + it, it, TravelMode.WALK, 1000.0, 900) }
+        val newer = (0..19).map { arrived(50L + it, 40 + it, TravelMode.WALK, 1250.0, 900) }
+        assertEquals(OwnSpeed(TravelMode.WALK, 1250.0 / 900, 20, 0), Estimate.speeds(older + newer).walk)
+
+        // Lifts by car sent as walks stop at twice the walking speed.
+        val cars = (0..2).map { arrived(80L + it, 80 + it, TravelMode.WALK, 10000.0, 1200) }
+        assertEquals(9.0, Estimate.speeds(cars).walk.kmh, 1e-9)
+    }
+
+    /** A journey in [mode] that went [metres] and arrived [seconds] after its recording began, [day] days after t0, without times. */
+    private fun arrived(id: Long, day: Int, mode: TravelMode, metres: Double, seconds: Long, ride: Boolean = mode == TravelMode.CYCLE): Journey {
+        val start = t0.plusSeconds(day * 86_400L)
+        val end = start.plusSeconds(seconds)
+        val recorded = Recorded(start, end, metres, seconds, 0, null, null, null, end, ride, false, listOf(start))
+        return Journey(id, start, mode, cafe, plannedMetres = metres, recorded = recorded)
     }
 
     @Test

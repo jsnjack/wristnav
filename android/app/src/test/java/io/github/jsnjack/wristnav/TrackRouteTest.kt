@@ -116,7 +116,7 @@ class TrackRouteTest {
         val index = TrackRoute.joinIndex(onGrid, Point(-100.0, 100.0), null)
         val leadIn = WalkRoute(listOf(at(-100.0, 100.0), at(-50.0, 100.0), onGrid[index].let { GRID.toLatLon(it) }),
             listOf(Turn(2, TurnCode.ARRIVE, "")), 100.0, 72.0, Provider.BROUTER)
-        val route = TrackRoute.join(track, turns, index, leadIn, TravelMode.WALK, GRID)
+        val route = TrackRoute.join(track, turns, index, leadIn, TravelMode.WALK.speed, GRID)
         assertEquals(at(-100.0, 100.0), route.points.first())
         assertEquals(track.last(), route.points.last())
         assertEquals(listOf(TurnCode.LEFT, TurnCode.RIGHT, TurnCode.ARRIVE), route.turns.map { it.code })
@@ -131,7 +131,7 @@ class TrackRouteTest {
         val track = line(0.0 to 0.0, 0.0 to 200.0, 200.0 to 200.0).map(GRID::toLatLon)
         val onGrid = track.map(GRID::toPoint)
         val turns = TrackRoute.bends(onGrid)
-        val route = TrackRoute.join(track, turns, 10, null, TravelMode.WALK, GRID)
+        val route = TrackRoute.join(track, turns, 10, null, TravelMode.WALK.speed, GRID)
         assertEquals(track[10], route.points.first())
         assertEquals(350.0, route.distanceMetres, 1.0)
         assertEquals(350.0 / TravelMode.WALK.speed, route.durationSeconds, 1.0)

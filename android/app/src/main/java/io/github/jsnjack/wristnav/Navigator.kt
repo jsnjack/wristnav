@@ -8,10 +8,12 @@ import android.provider.OpenableColumns
 import android.util.Log
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.Estimate
 import io.github.jsnjack.wristnav.history.FileJourneyStore
 import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.HistoryRecorder
 import io.github.jsnjack.wristnav.history.Journey
+import io.github.jsnjack.wristnav.history.OwnSpeeds
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Phase
@@ -48,6 +50,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,6 +120,8 @@ class Navigator(private val context: Context) {
     )
     private val mutableWhen = MutableStateFlow(TransitWhen())
     private val history = HistoryBook(FileJourneyStore(File(context.filesDir, "history")))
+    /** The walker's own speeds from History, which time new walks and rides (Estimate.speeds). */
+    private val speeds = MutableStateFlow(OwnSpeeds())
 
     /** When public transport is planned for; back to now when the app starts again. */
     val transitWhen: StateFlow<TransitWhen> = mutableWhen
@@ -125,7 +132,7 @@ class Navigator(private val context: Context) {
         watch = watch,
         scope = scope,
         nextId = settings::nextId,
-        config = { mode -> settings.values.value.session(mode) },
+        config = { mode -> settings.values.value.session(mode, speeds.value.of(mode)) },
         log = { Log.i(WatchLink.TAG, it) },
         clock = SystemClock::elapsedRealtime,
         transit = TransitousPlanner(http),
@@ -165,6 +172,12 @@ class Navigator(private val context: Context) {
         scope.launch {
             history.load()
             history.journeys.value.flatMap { it.routeIds }.maxOrNull()?.let(settings::continueIdsAfter)
+        }
+        scope.launch {
+            history.journeys.map(Estimate::speeds).flowOn(Dispatchers.Default).distinctUntilChanged().collect {
+                speeds.value = it
+                Log.i(WatchLink.TAG, Estimate.line(it))
+            }
         }
         watch.onMessage = { message -> scope.launch { session.onWatchMessage(message) } }
         watch.start()

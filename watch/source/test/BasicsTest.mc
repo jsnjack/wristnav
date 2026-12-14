@@ -255,15 +255,17 @@ function formatsDistances(logger as Logger) as Boolean {
 (:test)
 function timeLeftLearnsTheWalkersOwnSpeed(logger as Logger) as Boolean {
     // Before any walking: the average speed with stops.
-    Test.assertEqual(Format.travelSpeed(false, 0.0f, 0.0f), Format.WALKING_SPEED);
+    Test.assertEqual(Format.travelSpeed(Format.WALKING_SPEED, 0.0f, 0.0f), Format.WALKING_SPEED);
     // Ten minutes at 6 km/h (1,000 m in 600 s): halfway from 4.5 to 6 km/h.
-    var speed = Format.travelSpeed(false, 1000.0f, 600.0f);
+    var speed = Format.travelSpeed(Format.WALKING_SPEED, 1000.0f, 600.0f);
     Test.assert(speed > 1.45f && speed < 1.46f);
     // An hour at 6 km/h: close to the walker's own speed.
-    speed = Format.travelSpeed(false, 6000.0f, 3600.0f);
+    speed = Format.travelSpeed(Format.WALKING_SPEED, 6000.0f, 3600.0f);
     Test.assert(speed > 1.60f && speed < 1.61f);
     // A long stop with the timer running holds at half the average.
-    Test.assertEqual(Format.travelSpeed(true, 100.0f, 7200.0f), Format.RIDING_SPEED / 2.0f);
+    Test.assertEqual(Format.travelSpeed(Format.RIDING_SPEED, 100.0f, 7200.0f), Format.RIDING_SPEED / 2.0f);
+    // A rider whose History says 18 km/h (5 m/s) starts there, not at 15.
+    Test.assertEqual(Format.travelSpeed(5.0f, 0.0f, 0.0f), 5.0f);
     return true;
 }
 

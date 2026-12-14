@@ -146,6 +146,10 @@ class NavController {
     //! The route is for a bike (the fifth "cfg" value): earlier alerts, its
     //! own zoom, speed instead of pace, and a ride recording.
     public var riding as Boolean = false;
+    //! The speed that starts the time left, in metres per second: the
+    //! phone's for the route (the eighth "cfg" value), or else the mode's
+    //! average (Format.travelSpeed).
+    public var usualSpeed as Float = Format.WALKING_SPEED;
     public var zoomIndex as Number = DEFAULT_ZOOM;
     //! COLOURS_AUTO, COLOURS_DARK or COLOURS_LIGHT, from the phone's settings.
     public var colours as Number = COLOURS_AUTO;
@@ -555,7 +559,7 @@ class NavController {
 
     //! The speed that times the rest of the walk, in metres per second
     //! (Format.travelSpeed): the recording's distance over its timer, so
-    //! stops count and pauses do not. Without a recording, the mode's average.
+    //! stops count and pauses do not. Without a recording, the usual speed.
     function travelSpeed() as Float {
         var walked = 0.0f;
         var seconds = 0.0f;
@@ -564,7 +568,7 @@ class NavController {
             walked = info.elapsedDistance as Float;
             seconds = (info.timerTime as Number) / 1000.0f;
         }
-        return Format.travelSpeed(riding, walked, seconds);
+        return Format.travelSpeed(usualSpeed, walked, seconds);
     }
 
     //! How much of the walk is done, from 0 to 1: the recording's distance
@@ -1253,6 +1257,9 @@ class NavController {
             // A phone before 0.13 sends six: Auto.
             var chosen = config.size() >= 7 ? config[6] : null;
             colours = chosen instanceof Number && chosen >= COLOURS_AUTO && chosen <= COLOURS_LIGHT ? chosen : COLOURS_AUTO;
+            // A phone before 0.24 sends seven: the mode's average. The phone's is in centimetres per second.
+            var speed = config.size() >= 8 ? config[7] : null;
+            usualSpeed = speed instanceof Number && speed > 0 ? (speed as Number) / 100.0f : (ride ? Format.RIDING_SPEED : Format.WALKING_SPEED);
         }
         updateColours();
         var wasOff = guidance.isOffRoute || rerouting;

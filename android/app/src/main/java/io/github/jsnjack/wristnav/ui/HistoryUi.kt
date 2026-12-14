@@ -109,12 +109,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jsnjack.wristnav.R
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.history.Estimate
 import io.github.jsnjack.wristnav.history.HeatLine
 import io.github.jsnjack.wristnav.history.Heatmap
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
 import io.github.jsnjack.wristnav.history.JourneyStop
+import io.github.jsnjack.wristnav.history.OwnSpeed
+import io.github.jsnjack.wristnav.history.OwnSpeeds
 import io.github.jsnjack.wristnav.history.Period
 import io.github.jsnjack.wristnav.history.SpeedProfile
 import io.github.jsnjack.wristnav.history.Speeds
@@ -191,6 +194,7 @@ fun HistoryScreen(
     val shown = journeys.filter { journey -> filter?.matches(journey) ?: true }
     val colours = HeatColours(WalkingColor.toArgb(), CyclingColor.toArgb(), TransitColor.toArgb())
     val heat = remember(journeys, filter, colours) { heatModel(shown, colours) }
+    val speeds = remember(journeys) { Estimate.speeds(journeys) }
     if (fullMap && heat != null) {
         BackHandler { fullMap = false }
         FullMap(heat, map) { fullMap = false }
@@ -223,7 +227,7 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (heat != null) {
-                item(key = "heatmap") { AllTime(heat, shown, map, side) { fullMap = true } }
+                item(key = "heatmap") { AllTime(heat, shown, speeds, map, side) { fullMap = true } }
             }
             item { PeriodCard(totals, today, locale, side) { period = it } }
             item {
@@ -293,11 +297,12 @@ private fun heatModel(journeys: List<Journey>, colours: HeatColours): MapModel? 
 /**
  * All time: the heatmap of every way walked, ridden and taken on public
  * transport, in History's three colours, across the screen as on a
- * journey's page; then how many activities, how far and how long. A tap on
- * the map calls [onOpen].
+ * journey's page; then how many activities, how far and how long, and the
+ * speeds that time new walks and rides, with how many journeys taught them
+ * ([Estimate.speeds]). A tap on the map calls [onOpen].
  */
 @Composable
-private fun AllTime(heat: MapModel, journeys: List<Journey>, map: @Composable (MapModel, PaddingValues) -> Unit, side: Modifier, onOpen: () -> Unit) {
+private fun AllTime(heat: MapModel, journeys: List<Journey>, speeds: OwnSpeeds, map: @Composable (MapModel, PaddingValues) -> Unit, side: Modifier, onOpen: () -> Unit) {
     val recorded = journeys.mapNotNull { it.recorded }
     Column(Modifier.padding(bottom = 12.dp)) {
         MapPreview(heat, map, Modifier.fillMaxWidth().height(240.dp), onOpen)
@@ -316,6 +321,20 @@ private fun AllTime(heat: MapModel, journeys: List<Journey>, map: @Composable (M
                 time(recorded.sumOf { it.timerSeconds + it.aboardSeconds }),
             ),
             style = MaterialTheme.typography.bodyLarge,
+            modifier = side.padding(top = 2.dp),
+        )
+        val locale = locale()
+        fun kmh(speed: OwnSpeed) = String.format(locale, "%.1f", speed.kmh)
+        val walk = speeds.walk.let {
+            if (it.learned) pluralStringResource(R.plurals.history_estimate_walks, it.journeys, kmh(it), it.journeys) else stringResource(R.string.history_estimate_walk, kmh(it))
+        }
+        val ride = speeds.ride.let {
+            if (it.learned) pluralStringResource(R.plurals.history_estimate_rides, it.journeys, kmh(it), it.journeys) else stringResource(R.string.history_estimate_ride, kmh(it))
+        }
+        Text(
+            stringResource(R.string.history_estimates, walk, ride),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = side.padding(top = 2.dp),
         )
     }

@@ -176,6 +176,9 @@ class NavigationSession(
     private val phase get() = mutableState.value.phase
     private val mode get() = mutableState.value.mode
 
+    /** The speed that times a route in [mode]: the walker's own from History, through the settings (history.Estimate). */
+    private fun speedFor(mode: TravelMode) = config(mode).watch.speed
+
     /**
      * Finds a route from [start] for [mode] and shows it for the walker to
      * send. A walk in progress ends first, on the watch too: from here on the
@@ -193,7 +196,7 @@ class NavigationSession(
         mutableState.value = NavState(Phase.PLANNING, place, mode = mode)
         router.prepare(mode)
         val route = try {
-            router.route(start, place.position, null, mode).timedFor(mode)
+            router.route(start, place.position, null, mode).timedFor(mode, speedFor(mode))
         } catch (e: RouteException) {
             log("plan: no route after ${since(began)} s, ${e.reason}")
             if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = mode)
@@ -318,7 +321,7 @@ class NavigationSession(
         val leadIn = if (Geometry.distance(onGrid[index], here) > TrackRoute.LEAD_IN_METRES) {
             router.prepare(mode)
             try {
-                router.route(start, points[index], null, mode).timedFor(mode)
+                router.route(start, points[index], null, mode).timedFor(mode, speedFor(mode))
             } catch (e: RouteException) {
                 null
             }
@@ -327,7 +330,7 @@ class NavigationSession(
         }
         if (plan != planCount) return false
         val turns = withContext(Dispatchers.Default) { TrackRoute.bends(onGrid) }
-        val route = TrackRoute.join(points, turns, index, leadIn, mode, startGrid)
+        val route = TrackRoute.join(points, turns, index, leadIn, speedFor(mode), startGrid)
         log("plan: track, ${describe(route)}, lead-in ${leadIn?.provider ?: "none"}, in ${since(began)} s")
         // Before preview, whose street download needs to know it is for a track.
         track = TrackWalk(points, turns, index, leadIn)
@@ -468,7 +471,7 @@ class NavigationSession(
                 trip = replan(request.position, place)
                 TripRoute.of(trip)
             } else {
-                router.route(request.position, place.position, request.heading, mode).timedFor(mode)
+                router.route(request.position, place.position, request.heading, mode).timedFor(mode, speedFor(mode))
             }
             val route = withContext(Dispatchers.Default) { named(found, currentGrid) }
             log("reroute: ${describe(route)} in ${since(waitingSince)} s")
@@ -520,13 +523,13 @@ class NavigationSession(
         val here = grid.toPoint(request.position)
         val index = TrackRoute.joinIndex(onGrid, here, request.heading, walk.index)
         val leadIn = if (Geometry.distance(onGrid[index], here) > TrackRoute.LEAD_IN_METRES) {
-            router.route(request.position, walk.points[index], request.heading, mode).timedFor(mode)
+            router.route(request.position, walk.points[index], request.heading, mode).timedFor(mode, speedFor(mode))
         } else {
             null
         }
         walk.index = index
         walk.leadIn = leadIn
-        return TrackRoute.join(walk.points, walk.turns, index, leadIn, mode, grid)
+        return TrackRoute.join(walk.points, walk.turns, index, leadIn, speedFor(mode), grid)
     }
 
     /**
@@ -621,7 +624,7 @@ class NavigationSession(
         walk.refined = true
         if (refined == walk.turns) return
         walk.turns = refined
-        val route = TrackRoute.join(walk.points, refined, walk.index, walk.leadIn, mode, currentGrid)
+        val route = TrackRoute.join(walk.points, refined, walk.index, walk.leadIn, speedFor(mode), currentGrid)
         watchRoute = Protocol.watchRoute(route, currentGrid)
         if (phase == Phase.NAVIGATING) {
             val replaced = routeId

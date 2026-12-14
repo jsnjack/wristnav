@@ -42,7 +42,8 @@ data class SettingsValues(
     val transitPreference: TransitPreference = TransitPreference.BEST,
     val wheelchair: Boolean = false,
 ) {
-    fun session(mode: TravelMode): SessionConfig {
+    /** The settings for a walk or ride in [mode], timed at [speed] in metres per second (history.Estimate). */
+    fun session(mode: TravelMode, speed: Double = mode.speed): SessionConfig {
         val ride = mode == TravelMode.CYCLE
         val watch = WatchConfig(
             offRouteMetres = offRouteMetres,
@@ -52,6 +53,7 @@ data class SettingsValues(
             mode = mode,
             gpsOnly = gpsOnly,
             colours = watchColours,
+            speed = speed,
         )
         return SessionConfig(watch, if (ride) rideStreetRadius else streetRadius)
     }
