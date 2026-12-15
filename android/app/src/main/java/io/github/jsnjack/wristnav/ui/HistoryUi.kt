@@ -126,6 +126,7 @@ import io.github.jsnjack.wristnav.history.Totals
 import io.github.jsnjack.wristnav.nav.Units
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.watch.WatchSummary
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -467,7 +468,7 @@ private fun Filters(filter: JourneyFilter?, onFilter: (JourneyFilter?) -> Unit) 
     }
 }
 
-/** A journey in the list: the shape of the way walked, where to and when, how far and how long. */
+/** A journey in the list: the shape of the way walked, where to and when, how far, and how long from start to end and moving. */
 @Composable
 private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpen: () -> Unit) {
     val recorded = journey.recorded
@@ -489,7 +490,10 @@ private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpe
         Column(horizontalAlignment = Alignment.End) {
             if (recorded != null) {
                 Text(Units.distance(recorded.distanceMetres), style = MaterialTheme.typography.titleMedium)
-                Text(Units.duration((recorded.timerSeconds + recorded.aboardSeconds).toDouble()), style = MaterialTheme.typography.bodyMedium, color = muted)
+                Text(Units.duration(recorded.totalSeconds.toDouble()), style = MaterialTheme.typography.bodyMedium, color = muted)
+                remember(journey) { journey.movingSeconds }?.let {
+                    Text(stringResource(R.string.history_moving, Units.duration(it.toDouble())), style = MaterialTheme.typography.bodyMedium, color = muted)
+                }
             } else {
                 Text(Units.distance(journey.plannedMetres), style = MaterialTheme.typography.titleMedium, color = muted)
             }
@@ -921,8 +925,8 @@ private val BACK_SIZE = 48.dp
 private data class Stat(val value: String, val unit: String?, val label: String)
 
 /**
- * The watch's numbers, three to a row, as Garmin Connect names them:
- * distance (against the plan), time, average pace or speed, elapsed time,
+ * The watch's numbers, three to a row: distance (against the plan), the
+ * total time from start to end, the time moving, average pace or speed,
  * elevation gain, average and highest heart rate, and reroutes. A public
  * transport trip first shows its time walking against its time aboard.
  */
@@ -941,14 +945,10 @@ private fun Numbers(journey: Journey) {
         val comparable = journey.plannedMetres > 0 && !trip
         val label = if (comparable) stringResource(R.string.stat_planned, planned) else stringResource(R.string.stat_distance)
         stats.add(Stat(Units.distance(recorded.distanceMetres), null, label))
-        // A trip's time on foot is in its split above.
-        if (!trip) stats.add(Stat(Units.clock(recorded.timerSeconds), null, stringResource(R.string.stat_time)))
-        if (ride) {
-            Units.speed(recorded.distanceMetres, recorded.timerSeconds)?.let { stats.add(Stat(it, "km/h", stringResource(R.string.stat_avg_speed))) }
-        } else {
-            Units.pace(recorded.distanceMetres, recorded.timerSeconds)?.let { stats.add(Stat(it, "/km", stringResource(R.string.stat_avg_pace))) }
-        }
-        stats.add(Stat(Units.clock(Duration.between(recorded.start, recorded.end).seconds), null, stringResource(R.string.stat_elapsed)))
+        // A trip has no time moving: its split above shows its time on foot.
+        stats.add(Stat(Units.clock(recorded.totalSeconds), null, stringResource(R.string.stat_total)))
+        journey.movingSeconds?.let { stats.add(Stat(Units.clock(it), null, stringResource(R.string.stat_moving))) }
+        averageStat(recorded.distanceMetres, recorded.timerSeconds, ride)?.let { stats.add(it) }
         recorded.ascentMetres?.let { stats.add(Stat(it.toString(), "m", stringResource(R.string.stat_elevation))) }
         recorded.averageHeartRate?.let { stats.add(Stat(it.toString(), "bpm", stringResource(R.string.stat_heart_rate))) }
         recorded.maxHeartRate?.let { stats.add(Stat(it.toString(), "bpm", stringResource(R.string.stat_max_heart_rate))) }
@@ -956,7 +956,26 @@ private fun Numbers(journey: Journey) {
     if (reroutes > 0) stats.add(Stat(reroutes.toString(), null, pluralStringResource(R.plurals.stat_reroutes, reroutes)))
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (trip && recorded != null) TripSplit(recorded.timerSeconds, recorded.distanceMetres, recorded.aboardSeconds)
-        for (row in stats.chunked(3)) {
+        StatRows(stats, 3)
+        if (recorded == null) {
+            Text(stringResource(R.string.history_not_recorded), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The average speed of a ride or pace of a walk on the watch's timer, which leaves out pauses; null when too slow to mean anything. */
+@Composable
+private fun averageStat(metres: Double, timerSeconds: Long, ride: Boolean): Stat? = if (ride) {
+    Units.speed(metres, timerSeconds)?.let { Stat(it, "km/h", stringResource(R.string.stat_avg_speed)) }
+} else {
+    Units.pace(metres, timerSeconds)?.let { Stat(it, "/km", stringResource(R.string.stat_avg_pace)) }
+}
+
+/** [stats] in rows of [columns], each column equally wide. */
+@Composable
+private fun StatRows(stats: List<Stat>, columns: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        for (row in stats.chunked(columns)) {
             Row {
                 for (stat in row) {
                     Column(Modifier.weight(1f)) {
@@ -972,11 +991,8 @@ private fun Numbers(journey: Journey) {
                         Text(stat.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
-        }
-        if (recorded == null) {
-            Text(stringResource(R.string.history_not_recorded), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1115,16 +1131,21 @@ private fun timeOfDay(at: Instant, zone: ZoneId): String {
     return DateTimeFormatter.ofPattern(pattern, locale).format(at.atZone(zone))
 }
 
-/** The arrival card's numbers once the walker ended the walk on the watch: distance, time and average pace or speed. */
+/**
+ * The arrival card's numbers once the walker ended the walk on the watch:
+ * distance and average pace or speed, then the total time from start to end
+ * beside the time moving, which a public transport trip ([trip]) does not show.
+ */
 @Composable
-internal fun EndedNumbers(metres: Double, timerSeconds: Long, ride: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        Stat(Units.distance(metres), stringResource(R.string.stat_distance))
-        Stat(Units.clock(timerSeconds), stringResource(R.string.stat_time))
-        if (ride) {
-            Units.speed(metres, timerSeconds)?.let { Stat("$it km/h", stringResource(R.string.stat_avg_speed)) }
-        } else {
-            Units.pace(metres, timerSeconds)?.let { Stat("$it /km", stringResource(R.string.stat_avg_pace)) }
-        }
+internal fun EndedNumbers(ended: WatchSummary, trip: Boolean) {
+    val moving = remember(ended) {
+        if (trip) null else Journey.timedParts(ended.track, ended.trackAt).let { (walked, times) -> Stops.movingSeconds(walked, times) }
     }
+    val stats = listOfNotNull(
+        Stat(Units.distance(ended.distanceMetres), null, stringResource(R.string.stat_distance)),
+        averageStat(ended.distanceMetres, ended.timerSeconds, ended.ride),
+        Stat(Units.clock(ended.totalSeconds), null, stringResource(R.string.stat_total)),
+        moving?.let { Stat(Units.clock(it), null, stringResource(R.string.stat_moving)) },
+    )
+    StatRows(stats, if (stats.size == 4) 2 else 3)
 }

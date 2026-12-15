@@ -193,6 +193,7 @@
     <string name="history_before_month">Same days last month: %1$s</string>
     <string name="history_before_year">Same days last year: %1$s</string>
     <string name="history_activities">Activities</string>
+    <string name="history_moving">%1$s moving</string>
     <string name="history_all_time">All time</string>
     <plurals name="history_all_time_totals">
         <item quantity="one">%1$d activity · %2$s · %3$s</item>
@@ -232,8 +233,8 @@
     <string name="history_change_to_ride_text">Garmin Connect keeps it as a walk; change it there too.</string>
     <string name="history_change">Change</string>
     <string name="slow_ride">%1$s km/h is a walking speed</string>
-    <string name="stat_time">time</string>
-    <string name="stat_elapsed">elapsed time</string>
+    <string name="stat_total">total time</string>
+    <string name="stat_moving">moving time</string>
     <string name="stat_avg_pace">avg pace</string>
     <string name="stat_avg_speed">avg speed</string>
     <string name="stat_heart_rate">avg heart rate</string>

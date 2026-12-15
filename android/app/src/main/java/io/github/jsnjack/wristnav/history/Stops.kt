@@ -28,7 +28,7 @@ object Stops {
 
     /** The stops in the order walked; none for a journey without times. */
     fun of(journey: Journey): List<JourneyStop> {
-        val parts = stretches(journey)
+        val parts = stretches(journey.walked, journey.walkedTimes)
         val usual = usualSpeed(parts) ?: return emptyList()
         val stops = ArrayList<JourneyStop>()
         for (part in parts) {
@@ -58,20 +58,34 @@ object Stops {
      * speed, after any wait for GPS or at the door; null without times.
      */
     fun setOff(journey: Journey): Instant? {
-        val parts = stretches(journey)
+        val parts = stretches(journey.walked, journey.walkedTimes)
         val usual = usualSpeed(parts) ?: return null
         return parts.flatten().firstOrNull { it.seconds > 0 && it.metres / it.seconds >= SLOW * usual }?.at
     }
 
-    /** Each part's stretches; none for a part without times. */
-    private fun stretches(journey: Journey): List<List<Stretch>> = journey.walked.indices.map { index ->
-        val points = journey.walked[index]
-        val times = journey.timesOf(index)
-        if (times.isEmpty()) {
+    /**
+     * The seconds moving along the way walked, whose parts' points were
+     * reached at [times]: every wait is out, at traffic lights and at the
+     * start and the end too, however short, so a slow stretch counts only
+     * the time its distance takes at the usual speed. Null unless every
+     * part has times.
+     */
+    fun movingSeconds(walked: List<List<LatLon>>, times: List<List<Instant>>): Long? {
+        if (times.any { it.isEmpty() }) return null
+        val parts = stretches(walked, times)
+        val usual = usualSpeed(parts) ?: return null
+        return parts.flatten().filter { it.seconds > 0 }
+            .sumOf { if (it.metres / it.seconds < SLOW * usual) it.metres / usual else it.seconds.toDouble() }
+            .roundToLong()
+    }
+
+    /** The stretches of each part of [walked]; none for a part without [times]. */
+    private fun stretches(walked: List<List<LatLon>>, times: List<List<Instant>>): List<List<Stretch>> = walked.zip(times) { points, at ->
+        if (at.isEmpty()) {
             emptyList()
         } else {
             (0 until points.size - 1).map { i ->
-                Stretch(points[i], times[i], Geometry.metres(points[i], points[i + 1]), Duration.between(times[i], times[i + 1]).seconds)
+                Stretch(points[i], at[i], Geometry.metres(points[i], points[i + 1]), Duration.between(at[i], at[i + 1]).seconds)
             }
         }
     }

@@ -9,6 +9,7 @@ import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
+import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 import kotlin.math.abs
@@ -125,6 +126,9 @@ data class WatchSummary(
     /** When each point of [track] was reached; empty from a watch app before 0.20. */
     val trackAt: List<Instant> = emptyList(),
 ) {
+    /** From the start to the end on the watch, stops and pauses included. */
+    val totalSeconds: Long get() = Duration.between(start, end).seconds
+
     override fun toString() = "WatchSummary(routes=$routeIds, ${track.size} track points)"
 }
 

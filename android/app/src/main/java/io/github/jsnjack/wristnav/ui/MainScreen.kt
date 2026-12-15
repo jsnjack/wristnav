@@ -769,7 +769,7 @@ private fun Arrived(nav: NavState, onHistory: () -> Unit, onChangeToWalk: () -> 
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.done)) }
         return
     }
-    EndedNumbers(ended.distanceMetres, ended.timerSeconds, ended.ride)
+    EndedNumbers(ended, trip = nav.mode == TravelMode.TRANSIT)
     if (ended.ride && Journey.slowForARide(ended.distanceMetres, ended.timerSeconds)) {
         var confirm by remember { mutableStateOf(false) }
         SlowRideNote(ended.distanceMetres, ended.timerSeconds) { if (ended.keptOnGarmin) confirm = true else onChangeToWalk() }

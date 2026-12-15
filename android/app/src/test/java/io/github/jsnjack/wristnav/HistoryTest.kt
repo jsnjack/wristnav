@@ -342,6 +342,36 @@ class HistoryTest {
     }
 
     @Test
+    fun theTimeMovingLeavesOutEveryWait() = runBlocking {
+        // 20 m between points at 5 m/s, as on a bike in town.
+        val points = (0..100).map { at(0.0, it * 20.0) }
+        val gaps = LongArray(100) { 4L }
+        gaps[0] = 40 // at the door
+        gaps[30] = 29 // 25 s at traffic lights, too short for a stop in the timeline
+        gaps[60] = 304 // 5 minutes standing
+        gaps[99] = 64 // a minute at the end before ending the ride
+        val start = t0.plusSeconds(20)
+        val times = gaps.runningFold(start) { at, gap -> at.plusSeconds(gap) }
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.CYCLE, Fixtures.lRoute(), isTrack = false)
+        val ride = b.book.ended(summary(listOf(5), start = start, minutes = 15, track = points, trackAt = times, ride = true))!!
+        assertEquals(900L, ride.recorded!!.totalSeconds)
+        assertEquals(400L, ride.movingSeconds)
+        assertEquals(1, Stops.of(ride).size)
+
+        // A slower stretch that is no wait counts in full.
+        val uphill = gaps.copyOf().apply { this[45] = 8 }
+        assertEquals(404L, ride.copy(walkedAt = listOf(uphill.runningFold(start) { at, gap -> at.plusSeconds(gap) })).movingSeconds)
+
+        // None without times for every part, or for a public transport trip.
+        assertNull(ride.copy(walkedAt = emptyList()).movingSeconds)
+        assertNull(ride.copy(walked = ride.walked + listOf(points)).movingSeconds)
+        assertNull(ride.copy(walked = emptyList(), walkedAt = emptyList()).movingSeconds)
+        assertNull(ride.copy(mode = TravelMode.TRANSIT).movingSeconds)
+        assertNull(ride.copy(recorded = ride.recorded!!.copy(aboardSeconds = 600)).movingSeconds)
+    }
+
+    @Test
     fun aJourneyKeepsThePhonesTimeAndItsOwnName() = runBlocking {
         val b = Book()
         // The L route: 400 m at 5 km/h.

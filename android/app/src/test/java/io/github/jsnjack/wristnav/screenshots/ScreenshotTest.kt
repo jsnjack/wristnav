@@ -19,12 +19,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -211,6 +214,15 @@ class ScreenshotTest {
         compose.onNodeWithContentDescription("Full screen").performClick()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage(file("9-history-map"))
+    }
+
+    @Test
+    fun historyList() {
+        // Each activity's total time, with the time moving under it.
+        compose.setContent { Screen { History(journeys()) } }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Station Sloterdijk"))
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("9-history-list"))
     }
 
     @Composable

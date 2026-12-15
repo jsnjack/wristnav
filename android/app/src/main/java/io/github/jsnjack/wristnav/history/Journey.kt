@@ -6,6 +6,7 @@ import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.watch.WatchSummary
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -52,12 +53,8 @@ data class Journey(
 
     /** This journey with [track] walked after what it has, split where it jumps, with its times [at] when there is one for each point. */
     fun walkedOn(track: List<LatLon>, at: List<Instant>): Journey {
-        val ranges = partRanges(track)
-        val timed = at.size == track.size
-        return copy(
-            walked = walked + ranges.map { track.slice(it) },
-            walkedAt = walkedTimes + ranges.map { if (timed) at.slice(it) else emptyList() },
-        )
+        val (parts, times) = timedParts(track, at)
+        return copy(walked = walked + parts, walkedAt = walkedTimes + times)
     }
 
     /** The recorded time on foot: all of a walk's, and a trip's walks. */
@@ -93,6 +90,14 @@ data class Journey(
             return from.plusMillis((plannedSeconds * 1000).toLong())
         }
 
+    /**
+     * The time moving of a walk or ride ([Stops.movingSeconds]); null for a
+     * public transport trip, whose rides the watch does not follow, and
+     * without times (before 0.20).
+     */
+    val movingSeconds: Long?
+        get() = if (mode == TravelMode.TRANSIT || transitSeconds > 0) null else Stops.movingSeconds(walked, walkedTimes)
+
     /** A ride recorded at a walking speed: most likely a walk sent as a ride ([slowForARide]). */
     val looksLikeAWalk: Boolean
         get() = riddenByBike && mode != TravelMode.TRANSIT && recorded?.let { slowForARide(it.distanceMetres, it.timerSeconds) } == true
@@ -118,6 +123,13 @@ data class Journey(
 
         /** Splits a track where it jumps, as over a ride on public transport, which the watch leaves out. */
         fun parts(track: List<LatLon>): List<List<LatLon>> = partRanges(track).map { track.slice(it) }
+
+        /** The [parts] of [track], and the times [at] of each part's points: none unless there is one for every point. */
+        fun timedParts(track: List<LatLon>, at: List<Instant>): Pair<List<List<LatLon>>, List<List<Instant>>> {
+            val ranges = partRanges(track)
+            val timed = at.size == track.size
+            return ranges.map { track.slice(it) } to ranges.map { if (timed) at.slice(it) else emptyList() }
+        }
 
         /** The indices of each of [parts], leaving out lone points. */
         private fun partRanges(track: List<LatLon>): List<IntRange> {
@@ -185,6 +197,9 @@ data class Recorded(
     /** The start of each recording added up, so a summary sent twice counts once. */
     val recordings: List<Instant>,
 ) {
+    /** From the start to the end on the watch, stops and pauses included. */
+    val totalSeconds: Long get() = Duration.between(start, end).seconds
+
     /** These numbers and [summary]'s, unless they are in already. */
     operator fun plus(summary: WatchSummary): Recorded {
         if (summary.start in recordings) return this
