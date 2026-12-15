@@ -168,6 +168,23 @@ class ScreenshotTest {
     }
 
     @Test
+    fun arrivedAfterReroute() = capture("5-arrived-after-reroute") {
+        // The route is only the last part, from the reroute; the map shows the whole way walked.
+        val ui = previewUi()
+        val route = ui.nav.route!!
+        // Even walking, but for 5 minutes standing halfway.
+        val start = Instant.parse("2026-12-10T16:32:00Z")
+        val metres = route.points.zipWithNext(Geometry::metres).runningFold(0.0, Double::plus)
+        val times = metres.mapIndexed { i, m -> start.plusSeconds((m / metres.last() * 1580).toLong() + if (i > metres.size / 2) 300 else 0) }
+        val ended = WatchSummary(
+            listOf(1, 2), "Amsterdam Centraal", start, Instant.parse("2026-12-10T17:03:30Z"),
+            2310.0, 1864, 0, 112, 141, 3, Instant.parse("2026-12-10T17:03:00Z"), ride = false, keptOnGarmin = false, track = route.points, trackAt = times,
+        )
+        val rest = route.copy(points = route.points.takeLast(route.points.size / 3), turns = emptyList())
+        Main(ui.copy(nav = ui.nav.copy(phase = Phase.ARRIVED, route = rest, ended = ended)))
+    }
+
+    @Test
     fun arrivedSlowRide() = capture("5-arrived-slow-ride") {
         // A walk sent as a ride: 2.3 km in 31 minutes is a walking speed.
         val ended = WatchSummary(

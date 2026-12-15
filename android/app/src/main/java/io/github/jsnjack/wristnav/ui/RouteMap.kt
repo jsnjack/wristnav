@@ -49,7 +49,8 @@ import org.maplibre.geojson.Point
 
 /**
  * What the map shows: the route, the destination and the walker, and the
- * route's rides on public transport. A journey in History shows instead
+ * route's rides on public transport. Once the walk ended on the watch, the
+ * way [walked] takes the route's place. A journey in History shows instead
  * the route as [planned] (dashed), the way [walked] in parts, [marks]
  * where the walker left the route and [stops] where they stopped. History
  * itself shows its [heat] lines, fitted to [heatFocus].

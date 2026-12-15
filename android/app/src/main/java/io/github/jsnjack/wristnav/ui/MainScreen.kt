@@ -129,6 +129,25 @@ data class MainUi(
     val lastJourney: Journey? = null,
 )
 
+/**
+ * The main screen's map: the route, or once the walk ended on the watch the
+ * whole way walked, since after a reroute the route covers only the part
+ * from there.
+ */
+fun MainUi.mapModel(): MapModel {
+    val route = nav.route
+    val walked = Journey.parts(nav.ended?.track.orEmpty())
+    return MapModel(
+        route = route?.points.takeIf { walked.isEmpty() },
+        destination = search.pin ?: nav.place?.position,
+        here = here,
+        rides = route?.rides.orEmpty().map { MapRide(route!!.points.subList(it.board, it.alight + 1), it.colour) },
+        walked = walked,
+        // A route keeps the mode it was planned for; a place alone shows the mode the next route takes.
+        ride = (if (route != null) nav.mode else mode) == TravelMode.CYCLE,
+    )
+}
+
 /** What the main screen's controls do; the defaults do nothing, for previews and tests. */
 interface MainActions {
     fun query(text: String) {}
@@ -232,11 +251,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
             onTheWay -> null
             else -> { point -> actions.pick(point) }
         }
-        val route = ui.nav.route
-        val rides = route?.rides.orEmpty().map { MapRide(route!!.points.subList(it.board, it.alight + 1), it.colour) }
-        // A route keeps the mode it was planned for; a place alone shows the mode the next route takes.
-        val ride = (if (route != null) ui.nav.mode else ui.mode) == TravelMode.CYCLE
-        map(MapModel(route?.points, ui.search.pin ?: ui.nav.place?.position, ui.here, rides, ride = ride), padding, onPick)
+        map(remember(ui) { ui.mapModel() }, padding, onPick)
 
         Column(
             Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)

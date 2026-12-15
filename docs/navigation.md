@@ -382,6 +382,10 @@ content follows the phase:
 The map shows the walker (blue dot), the route (magenta, as on the watch;
 blue for a bike, History's cycling colour, so a route planned for the wrong
 mode shows before it is sent) and the destination pin in the route's colour, and fits the route between the search bar and the panel.
+Once the walk ended on the watch, the arrival's map shows the whole way
+walked (light blue, as in History) from the watch's summary instead of the
+route, which after a reroute starts where the walker left the old one
+(`MainUi.mapModel`).
 Typing in the search bar lists suggestions under it (`Navigator.suggest`,
 [sharing.md](sharing.md)); Enter picks the first. BACK closes the suggestions,
 then cancels a preview. The search bar's ⋮ menu holds **Import GPX track**
