@@ -468,7 +468,7 @@ private fun Filters(filter: JourneyFilter?, onFilter: (JourneyFilter?) -> Unit) 
     }
 }
 
-/** A journey in the list: the shape of the way walked, where to and when, how far, and how long from start to end and moving. */
+/** A journey in the list: the shape of the way walked, where to and when, how far, and the time moving, or the total time without one. */
 @Composable
 private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpen: () -> Unit) {
     val recorded = journey.recorded
@@ -490,10 +490,8 @@ private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpe
         Column(horizontalAlignment = Alignment.End) {
             if (recorded != null) {
                 Text(Units.distance(recorded.distanceMetres), style = MaterialTheme.typography.titleMedium)
-                Text(Units.duration(recorded.totalSeconds.toDouble()), style = MaterialTheme.typography.bodyMedium, color = muted)
-                remember(journey) { journey.movingSeconds }?.let {
-                    Text(stringResource(R.string.history_moving, Units.duration(it.toDouble())), style = MaterialTheme.typography.bodyMedium, color = muted)
-                }
+                val seconds = remember(journey) { journey.movingSeconds ?: recorded.totalSeconds }
+                Text(Units.duration(seconds.toDouble()), style = MaterialTheme.typography.bodyMedium, color = muted)
             } else {
                 Text(Units.distance(journey.plannedMetres), style = MaterialTheme.typography.titleMedium, color = muted)
             }

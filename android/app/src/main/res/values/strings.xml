@@ -193,7 +193,6 @@
     <string name="history_before_month">Same days last month: %1$s</string>
     <string name="history_before_year">Same days last year: %1$s</string>
     <string name="history_activities">Activities</string>
-    <string name="history_moving">%1$s moving</string>
     <string name="history_all_time">All time</string>
     <plurals name="history_all_time_totals">
         <item quantity="one">%1$d activity · %2$s · %3$s</item>

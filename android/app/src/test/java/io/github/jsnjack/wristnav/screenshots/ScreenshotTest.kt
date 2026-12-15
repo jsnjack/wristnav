@@ -218,7 +218,7 @@ class ScreenshotTest {
 
     @Test
     fun historyList() {
-        // Each activity's total time, with the time moving under it.
+        // Each activity's time moving; the trip's total time.
         compose.setContent { Screen { History(journeys()) } }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Station Sloterdijk"))
         compose.waitForIdle()
