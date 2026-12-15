@@ -87,11 +87,10 @@ ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or orange without
 the phone ("Back to route: 40 m", with a dashed line to the route). The top
 line shows the distance and time left, or "Finding GPS…", "GPS lost" or, off route, "No phone link". Beside it a
 phone icon shows only when the phone is out of reach, and a dot only while a
-walk is recorded (red while the timer runs, grey when paused). In the bottom
-left corner, across from the scale bar, a walker or a bike shows what the
-recording counts as (`MapView.drawMode`, `NavController.recordsRide`), and
-the first route's toast names it ("Route received: walk" or "Route
-received: ride"), so a walk sent as a ride shows at the start.
+walk is recorded (red while the timer runs, grey when paused). The first
+route's toast names what the recording counts as ("Route received: walk" or
+"Route received: ride", `NavController.recordsRide`), so a walk sent as a
+ride shows at the start.
 
 The time left starts at the speed the phone timed the route at: the
 walker's own average from History, or else the mode's (4.5 km/h walking,
