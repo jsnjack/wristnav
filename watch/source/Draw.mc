@@ -180,6 +180,13 @@ module Draw {
         dc.fillRectangle(left + w - pen * 3, top + h, pen * 2, size - h);
     }
 
+    //! The route ahead, the most saturated colour that stands out (a contrast
+    //! of at least 3) from both the background and the main streets, black or
+    //! white, on the reflective screen. The lighter pink 0xFF55FF on dark has
+    //! 2.6 on white streets and 1.1 on the grey ones: it faded into them.
+    const ROUTE_ON_DARK = 0xFF00FF;
+    const ROUTE_ON_LIGHT = 0xAA00AA;
+
     //! How bright a channel of the watch's screen is at each of its four
     //! levels (00, 55, AA and FF): the sRGB levels made linear, as WCAG's
     //! contrast formula takes them.

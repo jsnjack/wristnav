@@ -95,7 +95,7 @@ class MapView extends WatchUi.View {
     private var _muted as Number = Graphics.COLOR_LT_GRAY;
     private var _main as Number = Graphics.COLOR_WHITE;
     private var _minor as Number = Graphics.COLOR_LT_GRAY;
-    private var _route as Number = 0xFF00FF;
+    private var _route as Number = Draw.ROUTE_ON_DARK;
     private var _oldRoute as Number = 0xAA00AA;
     private var _track as Number = 0x55AAFF;
     // Hints, good news and the part of the walk done; and warnings.
@@ -142,7 +142,7 @@ class MapView extends WatchUi.View {
         _muted = light ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY;
         _main = _fg;
         _minor = light ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY;
-        _route = light ? 0xAA00AA : 0xFF55FF;
+        _route = light ? Draw.ROUTE_ON_LIGHT : Draw.ROUTE_ON_DARK;
         _oldRoute = light ? 0xFF55FF : 0xAA00AA;
         _track = light ? 0x0000AA : 0x55AAFF;
         _accent = light ? 0x005500 : 0x55FF55;

@@ -16,3 +16,15 @@ function drawPicksTheInkThatReadsBest(logger as Logger) as Boolean {
     Test.assert(Draw.contrast(0x005500, 0xFFFFFF) > 9.0f);
     return Fixtures.near(Draw.contrast(0x000000, 0xFFFFFF), 21.0f, 0.01f);
 }
+
+//! The route stands out from the background and from the main streets, which
+//! are white on dark and black on light.
+(:test)
+function drawTheRouteStandsOutFromTheStreets(logger as Logger) as Boolean {
+    var routes = [Draw.ROUTE_ON_DARK, Draw.ROUTE_ON_LIGHT];
+    for (var i = 0; i < routes.size(); i++) {
+        Test.assert(Draw.contrast(routes[i], Graphics.COLOR_BLACK) >= 3.0f);
+        Test.assert(Draw.contrast(routes[i], Graphics.COLOR_WHITE) >= 3.0f);
+    }
+    return true;
+}

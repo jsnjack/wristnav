@@ -131,6 +131,10 @@ time once a minute (`NavController.updateColours`).
 
 Text has a WCAG contrast of at least 4.5 on its background in both, and lines
 and marks at least 3 (`Draw.contrast`, on the 64 colours the screen shows).
+The route needs that against the main streets as well as the background: from
+0.26 to 0.29 it was a lighter pink on dark (0xFF55FF, 2.6 on white streets),
+which was hard to see on the watch's reflective screen, so it is pure magenta
+again (`Draw.ROUTE_ON_DARK`).
 A public transport line's number is black or white on the line's own colour,
 whichever has the higher contrast, on the watch (`Draw.inkOn`) and on the
 phone (`inkOn` in `Theme.kt`), because an operator's own choice can be too
