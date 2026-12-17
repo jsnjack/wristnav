@@ -1,6 +1,7 @@
 package io.github.jsnjack.wristnav.ui
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,21 +9,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -50,18 +58,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.jsnjack.wristnav.R
 import io.github.jsnjack.wristnav.nav.Units
 import io.github.jsnjack.wristnav.transit.Leg
@@ -275,9 +290,9 @@ fun Attribution() {
     )
 }
 
-/** One trip: its times and length, its legs as chips, and with [detail] where the first ride leaves from. */
+/** One trip of the list: its times and length, its legs as chips, and where the first ride leaves from. */
 @Composable
-fun TripRow(trip: Trip, modifier: Modifier = Modifier, detail: Boolean = true) {
+fun TripRow(trip: Trip, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -289,7 +304,6 @@ fun TripRow(trip: Trip, modifier: Modifier = Modifier, detail: Boolean = true) {
             Text(Units.duration(trip.seconds.toDouble()), style = MaterialTheme.typography.titleMedium)
         }
         LegChips(trip)
-        if (!detail) return@Column
         val first = trip.rides.firstOrNull()
         val from = when {
             first == null -> stringResource(R.string.trip_walk_only) + " · " + Units.distance(trip.walkMetres)
@@ -353,59 +367,119 @@ fun LineBadge(kind: TransitKind?, line: String, colour: Int?) {
     }
 }
 
+/** The most of the screen's height a trip's steps take: two rides fit, and the map above still shows the way. */
+private const val STEPS_SHARE = 0.38f
+
+/** The chosen trip's title: when it leaves and arrives, and how long it takes. */
+@Composable
+fun TripTitle(trip: Trip) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.trip_times, clock(trip.start), clock(trip.end)),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        Text(Units.duration(trip.seconds.toDouble()), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
 /**
- * The chosen trip step by step: each walk, and each ride with where and
- * when it leaves, the stops and where to get off.
+ * The chosen trip step by step, as a timetable: the times in a column, each
+ * ride a line in its colour from the stop to get on to the stop to get off,
+ * the walks between, and the destination. Stop names stand out; the rest is
+ * lighter. A long trip scrolls, so Send to watch below stays on the screen.
  */
 @Composable
 fun TripSteps(trip: Trip, destination: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val room = (LocalConfiguration.current.screenHeightDp * STEPS_SHARE).dp
+    Column(Modifier.heightIn(max = room).verticalScroll(rememberScrollState())) {
         trip.legs.forEachIndexed { index, leg ->
             when (leg) {
                 is WalkLeg -> {
                     if (leg.seconds < 60 && trip.legs.size > 1) return@forEachIndexed
-                    val to = if (index == trip.legs.lastIndex) destination else leg.to.name.ifEmpty { destination }
-                    Step(AppIcons.Walk, stringResource(R.string.step_walk_to, minutes(leg.seconds), to) + " · " + Units.distance(leg.metres))
-                }
-                is RideLeg -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LineBadge(leg.kind, leg.line, leg.colour)
-                        Spacer(Modifier.width(8.dp))
+                    StepRow(if (index == 0) clock(trip.start) else "", { Icon(AppIcons.Walk, null, tint = muted, modifier = Modifier.size(20.dp)) }) {
                         Text(
-                            "→ " + leg.headsign,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            stringResource(R.string.step_walk, minutes(leg.seconds)) + " · " + Units.distance(leg.metres),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = muted,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
                         )
                     }
-                    val from = stringResource(R.string.step_ride, clock(leg.start), leg.from.name) +
-                        (leg.from.platform?.let { " · " + stringResource(R.string.trip_platform, it) } ?: "")
-                    StepDetail(from)
-                    StepDetail(pluralStringResource(R.plurals.step_stops, leg.stopCount, leg.stopCount, minutes(leg.seconds)))
-                    StepDetail(stringResource(R.string.step_get_off, leg.to.name, clock(leg.end)), strong = true)
+                }
+                is RideLeg -> {
+                    val colour = leg.colour?.let { Color(it) } ?: muted
+                    StepRow(clock(leg.start), { Rail(colour, start = true) }) {
+                        StopName(leg.from.name, after = leg.from.platform?.let { " · " + stringResource(R.string.trip_platform, it) }.orEmpty())
+                    }
+                    StepRow("", { Rail(colour) }) {
+                        Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LineBadge(leg.kind, leg.line, leg.colour)
+                                Spacer(Modifier.width(8.dp))
+                                Text("→ " + leg.headsign, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(
+                                pluralStringResource(R.plurals.step_stops, leg.stopCount, leg.stopCount, minutes(leg.seconds)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = muted,
+                            )
+                        }
+                    }
+                    StepRow(clock(leg.end), { Rail(colour, end = true) }) {
+                        StopName(leg.to.name, before = stringResource(R.string.step_get_off) + " ", modifier = Modifier.padding(bottom = 8.dp))
+                    }
                 }
             }
+        }
+        StepRow(clock(trip.end), { Icon(Icons.Default.Place, null, tint = RouteColor, modifier = Modifier.size(22.dp)) }) {
+            StopName(destination.ifEmpty { trip.legs.last().to.name })
         }
     }
 }
 
+/** One row of the steps: its time or none, its [mark] (an icon or a part of the ride's line), and what happens. */
 @Composable
-private fun Step(icon: ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun StepRow(time: String, mark: @Composable () -> Unit, content: @Composable () -> Unit) {
+    // Room for "10:11 AM" where the phone has a 12-hour clock; it grows with the text size.
+    val width = with(LocalDensity.current) { (if (DateFormat.is24HourFormat(LocalContext.current)) 48.sp else 76.sp).toDp() }
+    Row(Modifier.height(IntrinsicSize.Min).semantics(mergeDescendants = true) {}) {
+        Text(time, style = MaterialTheme.typography.bodyLarge, maxLines = 1, modifier = Modifier.width(width))
+        Box(Modifier.width(22.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { mark() }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f)) { content() }
     }
 }
 
+/** A part of a ride's line: from the dot at the stop to get on, to the one to get off. */
 @Composable
-private fun StepDetail(text: String, strong: Boolean = false) {
+private fun Rail(colour: Color, start: Boolean = false, end: Boolean = false) {
+    val dot = MaterialTheme.colorScheme.onSurface
+    val inside = MaterialTheme.colorScheme.surfaceContainerLow
+    // Half the first text line, so the dot stands beside the stop's name.
+    val middle = with(LocalDensity.current) { 12.sp.toPx() }
+    Canvas(Modifier.fillMaxSize()) {
+        val x = size.width / 2
+        drawLine(colour, Offset(x, if (start) middle else 0f), Offset(x, if (end) middle else size.height), 5.dp.toPx())
+        if (start || end) {
+            drawCircle(dot, 6.dp.toPx(), Offset(x, middle))
+            drawCircle(inside, 3.dp.toPx(), Offset(x, middle))
+        }
+    }
+}
+
+/** A stop's [name] in bold, with what stands [before] and [after] it lighter. */
+@Composable
+private fun StopName(name: String, modifier: Modifier = Modifier, before: String = "", after: String = "") {
     Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 21.dp),
+        buildAnnotatedString {
+            append(before)
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(name) }
+            append(after)
+        },
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = modifier,
     )
 }
 

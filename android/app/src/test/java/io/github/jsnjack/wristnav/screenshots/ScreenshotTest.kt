@@ -417,14 +417,23 @@ class ScreenshotTest {
     fun trips() = capture("8-trips") { Main(tripsUi()) }
 
     @Test
-    fun trip() = capture("8-trip") {
-        Main(
-            tripsUi().let { ui ->
-                val trip = ui.nav.trips!!.trips.first()
-                ui.copy(nav = ui.nav.copy(phase = Phase.PREVIEW, trip = trip, route = TripRoute.of(trip), streets = StreetsStatus.READY))
-            },
-        )
-    }
+    fun trip() = capture("8-trip") { Trip(0) }
+
+    @Test
+    fun tripTwoRides() = capture("8-trip-two-rides") { Trip(1) }
+
+    /** Three rides take more room than there is: the steps scroll, and Send stays. */
+    @Test
+    @Config(qualifiers = DARK)
+    fun tripThreeRidesDark() = capture("8-trip-three-rides-dark") { Trip(3) }
+
+    @Composable
+    private fun Trip(index: Int) = Main(
+        tripsUi().let { ui ->
+            val trip = ui.nav.trips!!.trips[index]
+            ui.copy(nav = ui.nav.copy(phase = Phase.PREVIEW, trip = trip, route = TripRoute.of(trip), streets = StreetsStatus.READY))
+        },
+    )
 
     @Test
     @Config(qualifiers = DARK)

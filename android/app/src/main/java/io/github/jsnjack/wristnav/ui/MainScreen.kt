@@ -51,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -650,15 +651,18 @@ private fun Trips(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
 @Composable
 private fun TripPreview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) {
     val trip = ui.nav.trip ?: return
-    PlaceTitle(ui.nav.place, onClose = onCancel) { FavouriteStar(it, ui.saved, actions::saveFavourite, actions::removeFavourite) }
+    // The list of trips showed the address; here the map needs the room.
+    PlaceTitle(ui.nav.place, onClose = onCancel, address = false) { FavouriteStar(it, ui.saved, actions::saveFavourite, actions::removeFavourite) }
     TextButton(onClick = actions::backToTrips, contentPadding = PaddingValues(0.dp)) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.trips_all))
     }
-    // The steps below say where the first ride leaves from.
-    TripRow(trip, detail = false)
-    TripSteps(trip, ui.nav.place?.name.orEmpty())
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TripTitle(trip)
+        HorizontalDivider(color = MaterialTheme.colorScheme.divider)
+        TripSteps(trip, ui.nav.place?.name.orEmpty())
+    }
     Attribution()
     StreetsProblem(ui.nav.streets)
     WatchStatus(ui.watch)
@@ -848,7 +852,7 @@ private fun timeLabel(mode: TravelMode) = when (mode) {
 
 /** The place's name and address, with [actions] for it (the favourite star) before Close. */
 @Composable
-private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?, actions: @Composable (Place) -> Unit = {}) {
+private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?, address: Boolean = true, actions: @Composable (Place) -> Unit = {}) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -858,7 +862,7 @@ private fun PlaceTitle(place: Place?, onClose: (() -> Unit)?, actions: @Composab
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            place?.address?.let {
+            place?.address?.takeIf { address }?.let {
                 Text(
                     it,
                     style = MaterialTheme.typography.bodyMedium,
