@@ -982,8 +982,8 @@ class MapView extends WatchUi.View {
 
     //! The top edge, which shows only the far end of the map: the time of day
     //! and the distance left, or what keeps guidance from working. Beside it,
-    //! the phone icon only without the phone, and the recording dot only with
-    //! a recording, red while the timer runs.
+    //! the phone icon only without the phone, and a grey dot only while the
+    //! recording is paused.
     private function drawTopLine(dc as Dc, offRoute as Boolean, connected as Boolean) as Void {
         var text = Format.distance(_c.guidance.remaining());
         if (!_c.hasFix) {
@@ -1005,8 +1005,8 @@ class MapView extends WatchUi.View {
             dc.fillRectangle(px - 9, TOP_LINE_Y - 11, 18, 22);
             Draw.phone(dc, px, TOP_LINE_Y, false, _fg);
         }
-        if (_c.recorder.hasSession()) {
-            dc.setColor(_c.recorder.isRecording() ? Graphics.COLOR_RED : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        if (_c.recorder.hasSession() && !_c.recorder.isRecording()) {
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(CX + width / 2 + 8, TOP_LINE_Y, 5);
         }
     }

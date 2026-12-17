@@ -90,10 +90,10 @@ route). The top line shows the time of day and the distance left ("09:41 · 1.1
 km"), or after the time "No GPS", "GPS lost" or, off route, "No phone". The
 time of day stands on every page, in the watch's 12 or 24 hour format, and
 redraws when the minute changes. Beside it a phone icon shows only when the
-phone is out of reach, and a dot only while a walk is recorded (red while the
-timer runs, grey when paused). The first route's toast names what the
-recording counts as ("Route received: walk" or "Route received: ride",
-`NavController.recordsRide`), so a walk sent as a ride shows at the start.
+phone is out of reach, and a grey dot only while the recording is paused. The
+first route's toast names what the recording counts as ("Route received:
+walk" or "Route received: ride", `NavController.recordsRide`), so a walk sent
+as a ride shows at the start.
 
 The time left starts at the speed the phone timed the route at: the
 walker's own average from History, or else the mode's (4.5 km/h walking,
