@@ -252,6 +252,7 @@ class MainActivity : ComponentActivity() {
                     val saved by navigator.saved.collectAsStateWithLifecycle()
                     val journeys by navigator.journeys.collectAsStateWithLifecycle()
                     val sending by navigator.sending.collectAsStateWithLifecycle()
+                    val times by navigator.times.collectAsStateWithLifecycle()
                     val ui = MainUi(
                         nav, search, watch, here, values.travelMode,
                         shareDuringWalk = heldShare != null,
@@ -259,6 +260,7 @@ class MainActivity : ComponentActivity() {
                         saved = saved,
                         lastJourney = journeys.firstOrNull(),
                         sending = sending,
+                        times = times,
                     )
                     MainScreen(ui, actions) { model, padding, onPick ->
                         RouteMap(model, padding, onPick, Modifier.fillMaxSize())

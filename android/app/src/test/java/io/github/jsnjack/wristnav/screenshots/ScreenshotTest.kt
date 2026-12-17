@@ -43,6 +43,9 @@ import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.Recorded
 import io.github.jsnjack.wristnav.nav.Delivery
+import io.github.jsnjack.wristnav.nav.ModePlans
+import io.github.jsnjack.wristnav.nav.ModeTime
+import io.github.jsnjack.wristnav.nav.ModeTimes
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NextRoute
 import io.github.jsnjack.wristnav.nav.Phase
@@ -473,7 +476,28 @@ class ScreenshotTest {
 
     @Test
     fun noRoute() = capture("6-no-route") {
-        Main(MainUi(nav = NavState(Phase.IDLE, centraal, problem = Problem.NO_ROUTE), watch = disconnected, here = dam))
+        Main(
+            MainUi(
+                nav = NavState(Phase.IDLE, centraal, problem = Problem.NO_ROUTE),
+                watch = disconnected,
+                here = dam,
+                times = times(centraal, null, null, 4500.0),
+            ),
+        )
+    }
+
+    /** The chosen mode's time comes first; the others follow. */
+    @Test
+    fun planning() = capture("2-planning") {
+        val times = ModeTimes(centraal.position, TravelMode.entries.associateWith { ModeTime.Asking } + (TravelMode.TRANSIT to ModeTime.Takes(540.0)))
+        Main(MainUi(NavState(Phase.PLANNING, centraal), watch = connected, here = dam, times = times))
+    }
+
+    /** Hours in every segment of a narrow phone with large text. */
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-port-xhdpi", fontScale = 1.3f)
+    fun previewLongTimesLargeText() = capture("3-preview-long-times-large-text") {
+        Main(previewUi().copy(times = times(centraal, 22_500.0, 7_500.0, 4_620.0)))
     }
 
     @Test
@@ -521,6 +545,7 @@ class ScreenshotTest {
             watch = connected,
             here = LatLon(52.3600, 4.8852),
             mode = TravelMode.TRANSIT,
+            times = times(noorderpark, 5040.0, 1500.0, ModePlans.seconds(page, TransitOptions())),
         )
     }
 
@@ -553,8 +578,19 @@ class ScreenshotTest {
 
     private fun previewUi(): MainUi {
         val route = Valhalla.parse(javaClass.getResource("/routes/valhalla-dam-centraal.json")!!.readText())
-        return MainUi(NavState(Phase.PREVIEW, centraal, route, StreetsStatus.READY), watch = connected, here = dam)
+        return MainUi(
+            NavState(Phase.PREVIEW, centraal, route, StreetsStatus.READY),
+            watch = connected,
+            here = dam,
+            times = times(centraal, route.durationSeconds, route.timedFor(TravelMode.CYCLE).durationSeconds, 540.0),
+        )
     }
+
+    /** The seconds to [place] on foot, by bike and by public transport; null where there is no way. */
+    private fun times(place: Place, vararg seconds: Double?) = ModeTimes(
+        place.position,
+        TravelMode.entries.zip(seconds.map { if (it == null) ModeTime.Unknown else ModeTime.Takes(it) }).toMap(),
+    )
 
     /** The preview from a start the walker chose, while they are elsewhere. */
     private fun fromUi() = previewUi().let { it.copy(nav = it.nav.copy(from = damSquare), here = oosterpark) }

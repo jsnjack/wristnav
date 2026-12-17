@@ -100,7 +100,8 @@ simulator ([docs/simulator.md](docs/simulator.md)).
    Wristnav, or choose **Import GPX track** in the ⋮ menu of the search bar:
    the watch guides you from where you are to the nearest point of the track
    and along it, and a reroute takes you back to the track.
-2. Choose **Walk** or **Cycle**. The app finds a route from where you are,
+2. Choose **Walk**, **Cycle** or **Public transport**: each shows how long it
+   takes. The app finds a route from where you are,
    draws it on the map and shows its length, time and turns. Tap **Send to
    watch**. With **Public transport** it lists trips instead, as Google Maps
    does: choose when to leave or arrive and which modes to ride under
@@ -158,13 +159,14 @@ OpenStreetMap. None needs an account or a key, and there is nothing to set up:
 | Streets for the watch | OpenFreeMap, the same tiles as the map |
 
 They ask for fair use, which two walks a day with a few reroutes are by a
-wide margin. [docs/routing.md](docs/routing.md),
+wide margin, also with the times by every mode for each place you choose. [docs/routing.md](docs/routing.md),
 [docs/sharing.md](docs/sharing.md) and [docs/streets.md](docs/streets.md)
 describe them and their failures.
 
-Privacy: the start, the destination and the walker's position at a reroute go
-to the routing servers, or for public transport to Transitous, rounded to
-about 10 m; during a trip the phone asks Transitous for the departures
+Privacy: the start and the destination go to the routing servers and, rounded
+to about 10 m, to Transitous, whichever mode you choose, because the app shows
+the time by each; your position at a reroute goes to the routing servers,
+or on a public transport trip to Transitous. During a trip the phone asks Transitous for the departures
 between your two stops about once a minute; what you type in the search bar goes to Photon with
 your position (or the destination's, when you search for a start) rounded to about 1 km, and at the same time to Android's
 geocoder (Google's on most phones, through Play services) with a box of

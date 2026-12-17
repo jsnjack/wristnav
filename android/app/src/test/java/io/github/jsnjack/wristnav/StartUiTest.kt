@@ -15,10 +15,13 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import io.github.jsnjack.wristnav.Fixtures.at
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.nav.ModeTime
+import io.github.jsnjack.wristnav.nav.ModeTimes
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.FavouriteKind
 import io.github.jsnjack.wristnav.search.SavedPlaces
@@ -187,5 +190,24 @@ class StartUiTest {
         assertEquals(listOf("send via start true", "send via start false"), asked)
         change(from.copy(sending = Sending.Busy))
         compose.onNodeWithText("Send walk to watch").assertIsNotEnabled()
+    }
+
+    @Test
+    fun everyModeShowsItsTimeToThePlaceOnTheScreen() {
+        val times = mapOf(
+            TravelMode.WALK to ModeTime.Takes(1200.0),
+            TravelMode.CYCLE to ModeTime.Asking,
+            TravelMode.TRANSIT to ModeTime.Unknown,
+        )
+        ui = preview.copy(times = ModeTimes(cafe.position, times))
+        show()
+        compose.onNodeWithText("20 min").assertIsDisplayed()
+        compose.onNodeWithText("…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Time unknown").assertIsDisplayed()
+        // The times of another place, or of the way to a track's end, are not this one's.
+        change(ui.copy(times = ModeTimes(home.position, times)))
+        compose.onNodeWithText("20 min").assertDoesNotExist()
+        change(preview.copy(nav = preview.nav.copy(isTrack = true), times = ModeTimes(cafe.position, times)))
+        compose.onNodeWithText("20 min").assertDoesNotExist()
     }
 }

@@ -187,7 +187,7 @@ object Protocol {
 
     fun watchRoute(route: WalkRoute, grid: Grid): WatchRoute {
         val points = route.points.map(grid::toPoint)
-        if (points.any { abs(it.x) > GRID_LIMIT || abs(it.y) > GRID_LIMIT }) throw TooFarException()
+        if (!points.all(::fits)) throw TooFarException()
         // Turns, and where public transport stops, keep their points.
         val turnPoints = route.turns.map { it.index }.toSet() +
             route.rides.flatMap { ride -> listOf(ride.board, ride.alight) + ride.stops.map { it.index } }
@@ -203,6 +203,11 @@ object Protocol {
             rides = route.rides.map { it.reindexed(newIndex::getValue) },
         )
     }
+
+    /** Whether the watch's grid holds [points], or a route through them is too far ([TooFarException]). */
+    fun fits(points: List<LatLon>, grid: Grid): Boolean = points.all { fits(grid.toPoint(it)) }
+
+    private fun fits(point: Point) = abs(point.x) <= GRID_LIMIT && abs(point.y) <= GRID_LIMIT
 
     fun routeMessage(
         id: Int,

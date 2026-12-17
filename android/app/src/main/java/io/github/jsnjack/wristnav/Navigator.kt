@@ -14,6 +14,8 @@ import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.HistoryRecorder
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.OwnSpeeds
+import io.github.jsnjack.wristnav.nav.ModePlans
+import io.github.jsnjack.wristnav.nav.ModeTimes
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Phase
@@ -42,6 +44,7 @@ import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitWhen
 import io.github.jsnjack.wristnav.transit.TransitousPlanner
 import io.github.jsnjack.wristnav.transit.Trip
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -137,8 +140,21 @@ class Navigator(private val context: Context) {
     /** When public transport is planned for; back to now when the app starts again. */
     val transitWhen: StateFlow<TransitWhen> = mutableWhen
 
-    private val session = NavigationSession(
+    private val plans = ModePlans(
         router = FallbackRouter { settings.values.value.routeOrder.map(routers::getValue) },
+        transit = TransitousPlanner(http),
+        // The two that answer within 0.2 s, and first the one that does not plan the route.
+        quick = FallbackRouter {
+            listOf(Provider.OSRM, Provider.VALHALLA).sortedBy { it == settings.values.value.routeOrder.first() }.map(routers::getValue)
+        },
+        scope = scope,
+        speed = { speeds.value.of(it) },
+        clock = SystemClock::elapsedRealtime,
+        log = { Log.i(WatchLink.TAG, it) },
+    )
+
+    private val session = NavigationSession(
+        router = plans,
         streetSource = TileStreets(http),
         watch = watch,
         scope = scope,
@@ -146,7 +162,7 @@ class Navigator(private val context: Context) {
         config = { mode -> settings.values.value.session(mode, speeds.value.of(mode)) },
         log = { Log.i(WatchLink.TAG, it) },
         clock = SystemClock::elapsedRealtime,
-        transit = TransitousPlanner(http),
+        transit = plans,
         history = HistoryRecorder(history, scope) { Log.i(WatchLink.TAG, it) },
     )
     private val mutableSearch = MutableStateFlow(SearchState())
@@ -165,6 +181,9 @@ class Navigator(private val context: Context) {
     private var findStartedMs = 0L
 
     val state: StateFlow<NavState> = session.state
+
+    /** How long the way to the place on the screen takes by each mode, for the switch. */
+    val times: StateFlow<ModeTimes> = plans.times
     val search: StateFlow<SearchState> = mutableSearch
 
     /** The walker's favourites and recent destinations, which answer a search at once, and the saved routes. */
@@ -323,6 +342,7 @@ class Navigator(private val context: Context) {
         job?.cancel()
         suggestJob?.cancel()
         session.cancel()
+        plans.clear()
         findStartedMs = SystemClock.elapsedRealtime()
         Log.i(WatchLink.TAG, if (pickFirst) "find: shared text" else "find: typed text")
         job = scope.launch {
@@ -460,11 +480,13 @@ class Navigator(private val context: Context) {
             is Shared.File -> {
                 job?.cancel()
                 suggestJob?.cancel()
+                plans.clear()
                 job = scope.launch { planTrack(shared.track, origin) }
             }
             is Shared.Destination -> {
                 job?.cancel()
                 suggestJob?.cancel()
+                plans.clear()
                 job = scope.launch { plan(shared.place, origin, from = shared.from) }
             }
         }
@@ -501,10 +523,13 @@ class Navigator(private val context: Context) {
         planAgain(place, from)
     }
 
-    private fun planAgain(place: Place, from: Place?) {
+    /** Plans the way to [place]; with [sameStart], from where the plan on the screen starts while that is recent. */
+    private fun planAgain(place: Place, from: Place?, sameStart: Boolean = false) {
         job?.cancel()
         suggestJob?.cancel()
-        job = scope.launch { plan(place, from = from) }
+        val start = if (sameStart) plans.startTo(place.position) else null
+        if (start == null) plans.clear()
+        job = scope.launch { plan(place, early = start?.let(::CompletableDeferred), from = from) }
     }
 
     /** Starts the route on the screen at a point tapped on the map, named as [pick] names one. */
@@ -514,6 +539,7 @@ class Navigator(private val context: Context) {
         if (now.phase !in REPLAN_PHASES || now.isTrack) return
         job?.cancel()
         suggestJob?.cancel()
+        plans.clear()
         val unnamed = Place(describe(point), point)
         session.preparing(place, unnamed, settings.values.value.travelMode)
         job = scope.launch { plan(place, from = nameOf(point) ?: unnamed) }
@@ -528,6 +554,7 @@ class Navigator(private val context: Context) {
         job?.cancel()
         suggestJob?.cancel()
         session.cancel()
+        plans.clear()
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true, pin = point)
             val start = startFix()
@@ -576,8 +603,10 @@ class Navigator(private val context: Context) {
         mutableSearch.value = SearchState()
         // A tapped point Photon could not name has only its coordinates: not worth a place among the recents.
         if (place.name != describe(place.position)) savedStore.update { it.visited(place) }
+        val options = transitOptions()
+        plans.begin(start, place.position, mode, options)
         if (mode == TravelMode.TRANSIT) {
-            session.planTrips(start, place, transitOptions(), origin, from)
+            session.planTrips(start, place, options, origin, from)
         } else {
             session.plan(start, place, mode, origin, from)
         }
@@ -596,7 +625,7 @@ class Navigator(private val context: Context) {
         settings.update { it.copy(transitKinds = options.kinds, transitPreference = options.preference, wheelchair = options.wheelchair) }
         val now = state.value
         val place = now.place ?: return
-        if (settings.values.value.travelMode == TravelMode.TRANSIT && now.phase in REPLAN_PHASES) planAgain(place, now.from)
+        if (settings.values.value.travelMode == TravelMode.TRANSIT && now.phase in REPLAN_PHASES) planAgain(place, now.from, sameStart = true)
     }
 
     /** Shows one of the listed trips on the map. */
@@ -639,8 +668,9 @@ class Navigator(private val context: Context) {
 
     /**
      * Walk, cycle or public transport from now on. A route or trips on the
-     * screen, or a plan that failed, are planned again for the new mode; a
-     * walk in progress keeps its own.
+     * screen, or a plan that failed, are planned again for the new mode,
+     * at once where its way is known already ([times]); a walk in progress
+     * keeps its own.
      */
     fun setMode(mode: TravelMode) {
         if (settings.values.value.travelMode == mode) return
@@ -649,7 +679,7 @@ class Navigator(private val context: Context) {
         val place = now.place ?: return
         if (now.phase !in REPLAN_PHASES) return
         val track = lastTrack
-        if (now.isTrack && track != null) start(Shared.File(track)) else planAgain(place, now.from)
+        if (now.isTrack && track != null) start(Shared.File(track)) else planAgain(place, now.from, sameStart = true)
     }
 
     /**
@@ -761,6 +791,7 @@ class Navigator(private val context: Context) {
         job?.cancel()
         suggestJob?.cancel()
         session.cancel()
+        plans.clear()
         mutableSearch.value = SearchState()
     }
 

@@ -28,12 +28,47 @@ route line sits on the drawn streets.
 The servers ask for light use and a User-Agent that says who is calling:
 the app sends `Wristnav/<version> (Android; +https://github.com/jsnjack/wristnav)`.
 Two walks a day with a few reroutes are a few dozen requests, far below what
-the policies allow. There is no allowance to count, but brouter.de turns away bursts with HTTP 403 or 400,
+the policies allow, also with the other modes' times (below). There is no
+allowance to count, but brouter.de turns away bursts with HTTP 403 or 400,
 and became slow after about 100 requests in 15 minutes from one address
 (2026-12-17), so a plan sends it one request.
 
 The order is stored as `route_order` (`BROUTER,VALHALLA,OSRM`) and read for
 every route, so a change in Settings counts for the next reroute.
+
+## The time by each mode
+
+Once the destination is known, the mode switch shows how long it takes on
+foot, by bike and by public transport (`nav/ModePlans.kt`). `ModePlans`
+stands between the session and the services: the Navigator's `begin` asks for
+every mode at once, and the session's own request joins the one for its mode.
+The aim is all three within 2 s: on 2026-12-17 eight trips in Amsterdam took
+1.1 to 1.2 s each, while BRouter was too slow to answer any of them.
+
+- The mode on the screen gets its route from the servers in Settings, and
+  public transport its trips. Walking or cycling, when it is not on the
+  screen, gets an estimate: the same time from OSRM's route, or Valhalla's
+  when OSRM fails (the other way round when OSRM comes first in Settings, so
+  one server does not get both requests). Against BRouter's routes on 8
+  trips OSRM's rides were 1.0 minute off on average and 2.6 at most, and its
+  walks about 1 minute, but 12 on a walk with a ferry. Choosing the mode asks
+  for its route, whose time replaces the estimate.
+- The times are those the route card shows: `WalkRoute.timedFor` at the
+  walker's own speeds, and for public transport the length of the
+  recommended trip, or of the best one that rides when a walk is recommended.
+- A switch of mode within a minute (`FRESH_MS`) keeps the start, and takes the
+  trips, or a route shown before, that are there already, or joins their
+  request. After that the phone's position and every mode are asked for
+  again, as they are for another start or destination. New public transport
+  options ask for the trips alone.
+- "–" means no time: no way, no answer, or a way that leaves the watch's grid
+  (about 32 km), which for a mode not on the screen is not even asked for when
+  the destination itself lies outside. A failure is not kept, so choosing the
+  mode asks again and says why.
+- A GPX track has its own way and shows no times. Reroutes, the way to a
+  chosen start and earlier or later trips pass through `ModePlans` unchanged.
+- `times: …` in the phone's log says how long each answer took
+  ([navigation.md](navigation.md#measuring-a-walk)).
 
 ## Walking and cycling
 

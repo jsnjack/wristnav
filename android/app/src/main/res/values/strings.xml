@@ -61,6 +61,7 @@
     <string name="mode_walk">Walk</string>
     <string name="mode_cycle">Cycle</string>
     <string name="mode_transit">Public transport</string>
+    <string name="mode_time_unknown">Time unknown</string>
 
     <string name="stat_distance">distance</string>
     <string name="stat_walk">walk</string>

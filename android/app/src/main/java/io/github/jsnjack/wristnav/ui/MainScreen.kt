@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -86,6 +87,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -102,6 +105,8 @@ import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.nav.Delivery
+import io.github.jsnjack.wristnav.nav.ModeTime
+import io.github.jsnjack.wristnav.nav.ModeTimes
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
@@ -135,7 +140,13 @@ data class MainUi(
     val lastJourney: Journey? = null,
     /** Where Send to watch is for a route with a chosen start; null when nothing waits. */
     val sending: Sending? = null,
+    /** How long the way to a place takes by each mode, for the switch. */
+    val times: ModeTimes = ModeTimes(),
 )
+
+/** The times for the place on the screen, by mode; none for a GPX track, which has its own way. */
+private val MainUi.modeTimes: Map<TravelMode, ModeTime>
+    get() = if (nav.place != null && nav.place.position == times.to && !nav.isTrack) times.times else emptyMap()
 
 /**
  * The main screen's map: the route, or once the walk ended on the watch the
@@ -673,7 +684,7 @@ private fun Start(ui: MainUi, actions: MainActions, onSet: (FavouriteKind) -> Un
         else -> {
             Text(stringResource(R.string.start_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             FavouriteChips(ui.saved, actions::choose, onSet, actions::removeFavourite)
-            ModeSwitch(ui.mode, actions::mode)
+            ModeSwitch(ui.mode, emptyMap(), actions::mode)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Share, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
@@ -811,7 +822,7 @@ private fun RouteStart(ui: MainUi, actions: MainActions, save: Boolean, onChange
 private fun NotPlanned(ui: MainUi, actions: MainActions, onStart: () -> Unit, onCancel: () -> Unit) {
     PlaceTitle(ui.nav.place, onClose = onCancel)
     RouteStart(ui, actions, save = false, onStart)
-    ModeSwitch(ui.mode, actions::mode)
+    ModeSwitch(ui.mode, ui.modeTimes, actions::mode)
     ui.search.problem?.let { ProblemCard(searchProblemText(it)) }
     ui.nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
@@ -821,7 +832,7 @@ private fun NotPlanned(ui: MainUi, actions: MainActions, onStart: () -> Unit, on
 private fun Planning(ui: MainUi, actions: MainActions, onStart: () -> Unit) {
     PlaceTitle(ui.nav.place, onClose = null)
     RouteStart(ui, actions, save = false, onStart)
-    ModeSwitch(ui.mode, actions::mode)
+    ModeSwitch(ui.mode, ui.modeTimes, actions::mode)
     Busy(stringResource(if (ui.mode == TravelMode.TRANSIT) R.string.planning_trips else R.string.planning))
 }
 
@@ -831,7 +842,7 @@ private fun Trips(ui: MainUi, actions: MainActions, onStart: () -> Unit, onCance
     val page = ui.nav.trips ?: return
     PlaceTitle(ui.nav.place, onClose = onCancel) { FavouriteStar(it, ui.saved, actions::saveFavourite, actions::removeFavourite) }
     RouteStart(ui, actions, save = true, onStart)
-    ModeSwitch(ui.nav.mode, actions::mode)
+    ModeSwitch(ui.nav.mode, ui.modeTimes, actions::mode)
     TransitBar(ui.transit, actions::transitOptions)
     TripList(page, ui.nav.loadingMore, actions::chooseTrip, actions::moreTrips)
 }
@@ -867,7 +878,7 @@ private fun Preview(ui: MainUi, actions: MainActions, onStart: () -> Unit, onCan
         if (!ui.nav.isTrack) FavouriteStar(place, ui.saved, actions::saveFavourite, actions::removeFavourite)
     }
     RouteStart(ui, actions, save = true, onStart)
-    ModeSwitch(ui.nav.mode, actions::mode)
+    ModeSwitch(ui.nav.mode, ui.modeTimes, actions::mode)
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Stat(Units.distance(route.distanceMetres), stringResource(R.string.stat_distance))
         Stat(Units.duration(route.durationSeconds), stringResource(timeLabel(ui.nav.mode)))
@@ -1011,10 +1022,11 @@ private fun Arrived(nav: NavState, onHistory: () -> Unit, onChangeToWalk: () -> 
 /**
  * Walk, cycle or public transport, each its icon over its name, so the
  * longest name has the whole segment; a change plans the route on the
- * screen again.
+ * screen again. With a place on the screen, the time each takes there
+ * ([times]) stands beside its icon, where it changes no height.
  */
 @Composable
-private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
+private fun ModeSwitch(mode: TravelMode, times: Map<TravelMode, ModeTime>, onMode: (TravelMode) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(20.dp)
     Row(
@@ -1032,7 +1044,10 @@ private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
                     .selectable(selected, role = Role.RadioButton) { onMode(option) }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                Icon(modeIcon(option), null, tint = ink, modifier = Modifier.size(22.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(modeIcon(option), null, tint = ink, modifier = Modifier.size(22.dp))
+                    times[option]?.let { ModeTimeText(it, if (selected) colors.onSecondaryContainer else colors.onSurface) }
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(modeName(option)),
@@ -1044,6 +1059,25 @@ private fun ModeSwitch(mode: TravelMode, onMode: (TravelMode) -> Unit) {
             }
         }
     }
+}
+
+/** "12 min", "…" while it is asked for, or a dash when there is none. */
+@Composable
+private fun ModeTimeText(time: ModeTime, color: Color) {
+    val unknown = stringResource(R.string.mode_time_unknown)
+    Text(
+        when (time) {
+            ModeTime.Asking -> "…"
+            is ModeTime.Takes -> Units.duration(time.seconds)
+            ModeTime.Unknown -> "–"
+        },
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp),
+        modifier = Modifier.padding(start = 4.dp).semantics { if (time == ModeTime.Unknown) contentDescription = unknown },
+    )
 }
 
 internal fun modeIcon(mode: TravelMode) = when (mode) {

@@ -319,7 +319,8 @@ as it can (`NavController.updatePosition`, `MapView`):
   fill in chunk by chunk. A frame reads the phone link from the last 5-second check
   instead of asking the system.
 
-The phone does no periodic work: it reads its position only when it plans or sends from a chosen start,
+The phone does no periodic work: it reads its position only when it plans
+or sends from a chosen start (not for a switch of mode within a minute),
 sends to the watch only when there is something new, and retries a failed
 street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
 
@@ -345,6 +346,9 @@ On the phone (`adb logcat -s Wristnav`, with the time of each line):
 - `find: …`, `plan: …`, `streets: …`: the steps from a share or search to
   the preview, with seconds since the search began, the router and its
   time, and the street set's size.
+- `times: cycle estimate after 0.2 s`: how long the route, the trips and the
+  estimate for the mode switch took, counted from the phone's position on;
+  `find: phone position known after …` says how long that took.
 - `send: walk started`, then `watch: route 12 delivered 3.1 s after the walk
   started` and `watch: street set 13 complete …`; the same after `reroute:
   asked by the watch`, which shows how long a reroute takes with the screen
@@ -413,7 +417,7 @@ content follows the phase:
 |-------|-----------------|
 | IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), **Saved routes** with their names once there are any, **History** with the last walk, ride or trip (its mode's icon, destination and distance), and the watch when it needs attention |
 | IDLE after a plan failed | the place, where the route starts, the switch and the problem, so another start or mode plans again |
-| PLANNING | the place, where the route starts ("From: My location"; see "A start of your own"), the switch and "Finding a route…" (or "Finding trips…") with a spinner |
+| PLANNING | the place, where the route starts ("From: My location"; see "A start of your own"), the switch, with the time by each mode beside its icon as it comes in ("…" until then, "–" for none; [routing.md](routing.md#the-time-by-each-mode)), also in the phases below that have the switch, and "Finding a route…" (or "Finding trips…") with a spinner |
 | TRIPS | the place; where the trips start, with **Save route**; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves, the recommended one outlined and marked **Recommended** ([routing.md](routing.md)); **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
 | PREVIEW of a trip | **All trips**, the trip's times and length as its title, and under a line its steps as a timetable (`TripSteps`): the times in a column, each ride a line in its colour from the stop and platform to get on to the stop to get off, with the vehicle and the number of stops, the walks between, and the destination; a long trip's steps scroll; a failed street download, the watch when it needs attention, **Send trip to watch** |
 | PREVIEW | the place; where the route starts, with **Save route**; the switch; distance, time (at the walker's own average from History, or else 4.5 km/h walking and 15 km/h cycling; on foot the server's time where longer) and turns; a failed street download; the watch when it needs attention; **Send walk to watch** (**Send ride to watch** for a bike), so the last tap names the mode the watch records |
