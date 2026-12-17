@@ -28,6 +28,14 @@ interface TransitPlanner {
      * Throws [RouteException] when there are none or the planner fails.
      */
     suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String? = null): TripPage
+
+    /**
+     * Every vehicle that goes from the stop of [ride] to where the walker gets
+     * off without a change, leaving at [after] or later, in order and with
+     * live times where there are any: other lines and platforms too, as the
+     * [options] allow. Empty when nothing goes; throws as [plan] does.
+     */
+    suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant): List<RideLeg>
 }
 
 /**
@@ -39,8 +47,18 @@ interface TransitPlanner {
  */
 class TransitousPlanner(private val http: Http) : TransitPlanner {
     override suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String?): TripPage {
+        val page = Transitous.parse(get(Transitous.url(from, to, options, cursor)))
+        if (page.trips.isEmpty()) throw RouteException(RouteException.Reason.NO_ROUTE, "Transitous found no trip")
+        return Transitous.sorted(page, options)
+    }
+
+    override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant): List<RideLeg> =
+        Transitous.departures(get(Transitous.departuresUrl(ride, options, after)), ride)
+
+    /** The body of a good answer; the rest are [RouteException]s. */
+    private suspend fun get(url: String): String {
         val response = try {
-            http.get(Transitous.url(from, to, options, cursor))
+            http.get(url)
         } catch (e: IOException) {
             throw RouteException(RouteException.Reason.NETWORK, "Transitous unreachable", e)
         }
@@ -49,9 +67,7 @@ class TransitousPlanner(private val http: Http) : TransitPlanner {
             response.code in 400..499 -> throw RouteException(RouteException.Reason.NO_ROUTE, "Transitous: ${response.body.take(200)}")
             response.code !in 200..299 -> throw RouteException(RouteException.Reason.SERVICE_DOWN, "Transitous failed (${response.code})")
         }
-        val page = Transitous.parse(response.body)
-        if (page.trips.isEmpty()) throw RouteException(RouteException.Reason.NO_ROUTE, "Transitous found no trip")
-        return Transitous.sorted(page, options)
+        return response.body
     }
 }
 
@@ -60,6 +76,9 @@ object Transitous {
 
     /** The trips asked for at a time; Google Maps shows about as many. */
     const val TRIPS = 5
+
+    /** The departures asked for at a time: the watch shows four and scrolls. */
+    const val DEPARTURES = 8
 
     /** Walking to the first stop and from the last, with "Less walking": 10 minutes rather than 15. */
     private const val LESS_WALKING_SECONDS = 600
@@ -77,16 +96,35 @@ object Transitous {
         query.append("&numItineraries=$TRIPS&maxItineraries=$TRIPS&detailedLegs=true")
         options.time?.let { query.append("&time=").append(it) }
         if (options.arriveBy) query.append("&arriveBy=true")
-        if (options.kinds != TransitOptions.CHOOSABLE) {
-            val modes = options.kinds.flatMap(::modesFor).ifEmpty { modesFor(TransitKind.BUS) }
-            query.append("&transitModes=").append(modes.joinToString(","))
-        }
-        if (options.wheelchair) query.append("&pedestrianProfile=WHEELCHAIR")
+        query.append(limits(options))
         if (options.preference == TransitPreference.LESS_WALKING) {
             query.append("&maxPreTransitTime=$LESS_WALKING_SECONDS&maxPostTransitTime=$LESS_WALKING_SECONDS")
         }
         cursor?.let { query.append("&pageCursor=").append(URLEncoder.encode(it, Charsets.UTF_8)) }
         return "$BASE?$query"
+    }
+
+    /**
+     * The request for a ride's [departures]: from stop to stop by the
+     * planner's own ids, which stand for every platform of the station, so it
+     * carries no position of the walker.
+     */
+    fun departuresUrl(ride: RideLeg, options: TransitOptions, after: Instant): String =
+        "$BASE?fromPlace=${place(ride.from)}&toPlace=${place(ride.to)}&time=$after&maxTransfers=0" +
+            "&numItineraries=$DEPARTURES&maxItineraries=$DEPARTURES&detailedLegs=false" + limits(options)
+
+    private fun place(stop: Stop): String = stop.id?.let { URLEncoder.encode(it, Charsets.UTF_8) }
+        ?: String.format(Locale.ROOT, "%.4f,%.4f", stop.position.lat, stop.position.lon)
+
+    /** What the walker can ride: the kinds they chose, and only step-free ones with a wheelchair. */
+    private fun limits(options: TransitOptions): String {
+        val query = StringBuilder()
+        if (options.kinds != TransitOptions.CHOOSABLE) {
+            val modes = options.kinds.flatMap(::modesFor).ifEmpty { modesFor(TransitKind.BUS) }
+            query.append("&transitModes=").append(modes.joinToString(","))
+        }
+        if (options.wheelchair) query.append("&pedestrianProfile=WHEELCHAIR")
+        return query.toString()
     }
 
     /** MOTIS's transit modes for a kind the walker chooses. */
@@ -143,6 +181,28 @@ object Transitous {
         return page.copy(trips = walks + ordered)
     }
 
+    /**
+     * The rides in an answer to [departuresUrl], by time, without cancelled
+     * ones. Two feeds can list the same train: of those, the [planned] one or
+     * else the first stays.
+     */
+    fun departures(body: String, planned: RideLeg): List<RideLeg> {
+        val rides = parse(body).trips.mapNotNull { trip ->
+            // A trip that starts with a walk leaves from another stop.
+            trip.rides.singleOrNull()?.takeIf { !it.cancelled && trip.walkSeconds < 60 }
+        }
+        val kept = ArrayList<RideLeg>()
+        for (ride in rides.sortedWith(compareBy({ it.start }, { it.tripId != planned.tripId }))) {
+            if (kept.none { sameVehicle(it, ride) }) kept.add(ride)
+        }
+        return kept
+    }
+
+    /** One vehicle listed twice: the same times, and the same line or platform. */
+    private fun sameVehicle(a: RideLeg, b: RideLeg): Boolean =
+        a.start == b.start && a.end == b.end && a.kind == b.kind &&
+            (a.line == b.line || (a.from.platform != null && a.from.platform == b.from.platform))
+
     private fun trip(itinerary: JsonObject): Trip? {
         val legs = itinerary.array("legs").mapNotNull { leg(it.jsonObject) }
         if (legs.isEmpty()) return null
@@ -179,9 +239,10 @@ object Transitous {
             headsign = leg.text("headsign").orEmpty(),
             agency = leg.text("agencyName").orEmpty(),
             colour = leg.text("routeColor")?.let(::colour),
-            textColour = leg.text("routeTextColor")?.let(::colour),
             stops = stops,
             realTime = leg["realTime"]?.jsonPrimitive?.booleanOrNull ?: false,
+            tripId = leg.text("tripId"),
+            cancelled = leg["cancelled"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
 
@@ -194,6 +255,7 @@ object Transitous {
             departure = place.time("departure"),
             platform = place.text("track")?.ifEmpty { null },
             level = place.number("level"),
+            id = place.text("stopId"),
         )
     }
 

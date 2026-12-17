@@ -3,8 +3,8 @@ package io.github.jsnjack.wristnav.transit
 import io.github.jsnjack.wristnav.geo.LatLon
 import java.time.Instant
 
-/** What the walker rides, as the options and the trip chips name it. */
-enum class TransitKind { BUS, METRO, TRAM, TRAIN, FERRY, OTHER }
+/** What the walker rides, as the options and the trip chips name it; [code] is its number in the watch's messages. */
+enum class TransitKind(val code: Int) { BUS(0), METRO(1), TRAM(2), TRAIN(3), FERRY(4), OTHER(5) }
 
 /** The order of the trips: as the planner found them, or by fewer transfers or less walking. */
 enum class TransitPreference { BEST, FEWER_TRANSFERS, LESS_WALKING }
@@ -36,7 +36,7 @@ data class TransitWhen(val time: Instant? = null, val arriveBy: Boolean = false)
  * "Amsterdam, Vijzelgracht"; empty at the walker's own start and end), where
  * it is, the times there (live where the planner had them), its [platform]
  * and its OpenStreetMap [level] (−2 is two floors underground; null when
- * unknown).
+ * unknown). [id] is the planner's for the stop or platform.
  */
 data class Stop(
     val name: String,
@@ -45,6 +45,7 @@ data class Stop(
     val departure: Instant? = null,
     val platform: String? = null,
     val level: Double? = null,
+    val id: String? = null,
 )
 
 /** One part of a trip: a walk or a ride, along [points], from [from] to [to]. */
@@ -69,8 +70,9 @@ data class WalkLeg(
 
 /**
  * A ride on [line] ("52") towards [headsign] ("Noord"), with the line's own
- * colours (ARGB; null when the planner has none), the [stops] in between and
- * whether its times are live ([realTime]).
+ * colour (ARGB; null when the planner has none), the [stops] in between and
+ * whether its times are live ([realTime]). [tripId] is the planner's for this
+ * run of the vehicle, the same in every answer.
  */
 data class RideLeg(
     override val from: Stop,
@@ -83,9 +85,10 @@ data class RideLeg(
     val headsign: String,
     val agency: String,
     val colour: Int?,
-    val textColour: Int?,
     val stops: List<Stop>,
     val realTime: Boolean,
+    val tripId: String? = null,
+    val cancelled: Boolean = false,
 ) : Leg {
     /** The stops the vehicle makes up to the walker's, that one included. */
     val stopCount: Int get() = stops.size + 1

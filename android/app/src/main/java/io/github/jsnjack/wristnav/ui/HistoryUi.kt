@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -116,6 +118,7 @@ import io.github.jsnjack.wristnav.history.Heatmap
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
+import io.github.jsnjack.wristnav.history.JourneyLine
 import io.github.jsnjack.wristnav.history.JourneyStop
 import io.github.jsnjack.wristnav.history.OwnSpeed
 import io.github.jsnjack.wristnav.history.OwnSpeeds
@@ -127,6 +130,7 @@ import io.github.jsnjack.wristnav.history.Totals
 import io.github.jsnjack.wristnav.nav.Units
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import java.time.Duration
 import java.time.Instant
@@ -488,6 +492,7 @@ private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpe
                 val parts = listOfNotNull(dayAndTime(journey.began, zone), stringResource(R.string.history_gpx).takeIf { journey.isTrack })
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Lines(journey.lines)
         }
         Column(horizontalAlignment = Alignment.End) {
             if (recorded != null) {
@@ -498,6 +503,20 @@ private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpe
                 Text(Units.distance(journey.plannedMetres), style = MaterialTheme.typography.titleMedium, color = muted)
             }
         }
+    }
+}
+
+/** The lines ridden, in order; nothing for a walk or a bike ride. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Lines(lines: List<JourneyLine>) {
+    if (lines.isEmpty()) return
+    FlowRow(
+        Modifier.padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (line in lines) LineBadge(line.kind, line.line, line.colour)
     }
 }
 
@@ -1016,15 +1035,17 @@ private fun TripSplit(walkingSeconds: Long, walkingMetres: Double, aboardSeconds
 }
 
 /**
- * What happened when: sent, new destinations, [stops], arrival, and how the
- * walk ended on the watch. Reroutes show on the map and in the numbers instead.
+ * What happened when: sent, new destinations, [stops], each ride on public
+ * transport, arrival, and how the walk ended on the watch. Reroutes show on
+ * the map and in the numbers instead.
  */
 @Composable
 private fun Timeline(journey: Journey, stops: List<JourneyStop>, zone: ZoneId) {
     val recorded = journey.recorded
     val arrivedText = journey.estimatedArrival?.let { stringResource(R.string.event_arrived_estimate, timeOfDay(it, zone)) }
         ?: stringResource(R.string.event_arrived)
-    val lines = ArrayList<Pair<Instant, String>>()
+    val lines = ArrayList<Pair<Instant, Any>>()
+    recorded?.rides.orEmpty().forEach { lines.add(it.boarded to it) }
     for (event in journey.events) {
         eventText(event, arrivedText)?.let { lines.add(event.at to it) }
     }
@@ -1039,18 +1060,45 @@ private fun Timeline(journey: Journey, stops: List<JourneyStop>, zone: ZoneId) {
         lines.add(recorded.end to stringResource(if (recorded.keptOnGarmin) R.string.event_saved else R.string.event_ended))
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((at, text) in lines.sortedBy { it.first }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+        for ((at, what) in lines.sortedBy { it.first }) {
+            // A ride takes three lines; its time stands by the first.
+            Row(verticalAlignment = if (what is RideTaken) Alignment.Top else Alignment.CenterVertically) {
+                Box(
+                    if (what is RideTaken) Modifier.padding(top = 6.dp) else Modifier,
+                ) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                }
                 Text(
                     timeOfDay(at, zone),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(76.dp).padding(start = 12.dp),
                 )
-                Text(text, style = MaterialTheme.typography.bodyMedium)
+                if (what is RideTaken) RideLines(what, zone) else Text(what.toString(), style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+}
+
+/** A ride taken: its line and direction, from where to where, and until when, how long and from which platform. */
+@Composable
+private fun RideLines(ride: RideTaken, zone: ZoneId) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LineBadge(ride.kind, ride.line, ride.colour)
+            if (ride.headsign.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text("→ " + ride.headsign, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text(listOf(ride.from, ride.to).filter { it.isNotEmpty() }.joinToString(" → "), style = MaterialTheme.typography.bodyMedium)
+        val details = listOfNotNull(
+            stringResource(R.string.event_ride_until, timeOfDay(ride.left, zone)),
+            Units.duration(ride.seconds.toDouble()),
+            ride.platform?.let { stringResource(R.string.trip_platform, it) },
+        )
+        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = muted)
     }
 }
 

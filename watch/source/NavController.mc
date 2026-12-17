@@ -102,6 +102,16 @@ class NavController {
     //! A set's point count "n" is believed up to this; the phone's 32 KB
     //! sets hold at most about 8,000 points (docs/streets.md).
     const MAX_SET_POINTS = 10000;
+    //! The watch asks the phone for a ride's departures from this long before
+    //! the one it follows leaves until the walker gets off: every
+    //! DEPARTURES_SECONDS, and twice as often close to its time.
+    const DEPARTURES_AHEAD_SECONDS = 900;
+    const DEPARTURES_SECONDS = 60;
+    const DEPARTURES_SOON_SECONDS = 120;
+    //! The ride page's list of stops has this many rows, and follows the
+    //! vehicle again this long after UP or DOWN scrolled it.
+    const STOP_ROWS = 3;
+    const SCROLL_SECONDS = 15;
 
     const KEY_ROUTE = "route";
     const KEY_STREETS = "streets";
@@ -183,6 +193,10 @@ class NavController {
     private var _walkDestination as String = "";
     private var _aboardSeconds as Number = 0;
     private var _aboardSince as Number = -1;
+    // The rides taken, as "rides" of the summary lists them, and the one the
+    // walker is on.
+    private var _ridesTaken as Array<Array> = [] as Array<Array>;
+    private var _aboardRide as Ride? = null;
     private var _arrivedAt as Number = -1;
 
     // The build's version (Makefile, WATCH_VERSION), read on first use.
@@ -206,8 +220,16 @@ class NavController {
     private var _ridePaused as Boolean = false;
     //! Unit tests and the demo move the wall clock with this many seconds.
     public var clockShift as Number = 0;
-    //! The minute the ride page last showed, so a tick redraws it once a minute.
-    private var _rideMinute as Number = -1;
+    //! The minute the screen last showed: every page has the time of day, so
+    //! a tick redraws it once a minute.
+    private var _shownMinute as Number = -1;
+    //! How far UP and DOWN moved the list of stops, until when (now()) it
+    //! stays there, and the stretch the ride page last showed (stretchDone).
+    private var _stopScroll as Number = 0;
+    private var _scrollUntil as Number = -1;
+    private var _shownStretch as Number = 0;
+    //! When the phone was last asked for departures (epochNow).
+    private var _departuresAskedAt as Number = 0;
     private var _chunkSetId as Number = -1;
     private var _chunks as Array<String?> = [] as Array<String?>;
     private var _indexTimer as Timer.Timer? = null;
@@ -607,7 +629,7 @@ class NavController {
         if (guidance.along >= last.alightAlong && guidance.rideIndex < 0) {
             return Format.minutesFor(left, speed);
         }
-        var riding = last.arrives - epochNow();
+        var riding = last.current.arrives() - epochNow();
         return (riding > 0 ? (riding + 30) / 60 : 0) + Format.minutesFor(route.length - last.alightAlong, speed);
     }
 
@@ -690,6 +712,7 @@ class NavController {
             "dist" => distance,
             "timer" => timer,
             "aboard" => _aboardSeconds + (_aboardSince >= 0 ? now - _aboardSince : 0),
+            "rides" => _aboardSince >= 0 ? [].addAll(_ridesTaken).add(rideTaken(now)) : _ridesTaken,
             "hr" => heartRate,
             "hrmax" => maxHeartRate,
             "asc" => ascent,
@@ -807,6 +830,8 @@ class NavController {
         _walkIds = [] as Array<Number>;
         _aboardSeconds = 0;
         _aboardSince = -1;
+        _aboardRide = null;
+        _ridesTaken = [] as Array<Array>;
         _arrivedAt = -1;
         ended = false;
         summary = null;
@@ -828,12 +853,29 @@ class NavController {
         _walkIds.add(route.id);
     }
 
-    //! Counts the time aboard public transport up to now.
+    //! The walker is off the vehicle: counts the time aboard and notes the
+    //! ride for the summary. By the timetable alone it ended when the vehicle
+    //! was due at the stop, not when the watch gave up waiting for GPS.
     private function endAboard() as Void {
         if (_aboardSince >= 0) {
-            _aboardSeconds += epochNow() - _aboardSince;
-            _aboardSince = -1;
+            var ride = _aboardRide;
+            var at = epochNow();
+            if (ride != null && guidance.rideByClock && ride.current.arrives() < at && ride.current.arrives() > _aboardSince) {
+                at = ride.current.arrives();
+            }
+            _aboardSeconds += at - _aboardSince;
+            _ridesTaken.add(rideTaken(at));
         }
+        _aboardSince = -1;
+        _aboardRide = null;
+    }
+
+    //! The ride the walker is on, until epoch, as the summary lists it
+    //! (docs/protocol.md, "The walk's summary").
+    private function rideTaken(epoch as Number) as Array {
+        var ride = _aboardRide as Ride;
+        var d = ride.current;
+        return [d.kind, d.line, d.headsign, d.colour, d.platform, ride.boardName, ride.exitName(), _aboardSince, epoch];
     }
 
     //! START while recording: stops the timer; the pause menu follows.
@@ -881,6 +923,11 @@ class NavController {
         }
         checkGps(System.getTimer());
         tickRide();
+        var minute = epochNow() / 60;
+        if (minute != _shownMinute) {
+            _shownMinute = minute;
+            WatchUi.requestUpdate();
+        }
         if (ticks % (PHONE_CHECK_MS / TICK_MS) == 0) {
             checkPhone();
         }
@@ -895,24 +942,144 @@ class NavController {
         }
     }
 
-    //! Follows a ride on public transport without a fix, by the timetable,
-    //! and redraws the ride page when it changes or a minute passes.
+    //! Follows a ride on public transport without a fix, by the times of the
+    //! vehicle, picks the departure to follow, asks the phone for live times,
+    //! and redraws the ride page when it changes.
     function tickRide() as Void {
-        if (guidance.route == null) {
+        var route = guidance.route;
+        if (route == null || route.rides.size() == 0) {
             return;
         }
         var epoch = epochNow();
         var event = guidance.updateRide(epoch, hasFix && !gpsLost());
         handleRide(event);
+        var changed = guidance.chooseDepartures(epoch, travelSpeed());
+        askDeparturesIfDue(epoch);
+        if (_scrollUntil >= 0 && now() >= _scrollUntil) {
+            stopScrolling();
+            changed = true;
+        }
         if (guidance.rideIndex < 0) {
             return;
         }
         var state = guidanceState();
-        if (event != GuidanceEvent.NONE || state != _drawnState || epoch / 60 != _rideMinute) {
+        var stretch = guidance.stretchDone(epoch);
+        if (changed || event != GuidanceEvent.NONE || state != _drawnState || stretch != _shownStretch) {
             _drawnState = state;
-            _rideMinute = epoch / 60;
+            _shownStretch = stretch;
             WatchUi.requestUpdate();
         }
+    }
+
+    //! Asks the phone for the departures of the ride the walker comes to,
+    //! waits for or is on, with their live times ("deps", docs/protocol.md).
+    private function askDeparturesIfDue(epoch as Number) as Void {
+        var ride = guidance.nextRide();
+        var route = guidance.route;
+        var link = _link;
+        if (ride == null || route == null || link == null || ride.plannedKey < 0 || guidance.hasArrived || !isPhoneConnected()) {
+            return;
+        }
+        var wait = ride.current.departs - epoch;
+        if (guidance.rideIndex < 0 && wait > DEPARTURES_AHEAD_SECONDS) {
+            return;
+        }
+        if (epoch - _departuresAskedAt < (wait.abs() < DEPARTURES_SOON_SECONDS ? DEPARTURES_SECONDS / 2 : DEPARTURES_SECONDS)) {
+            return;
+        }
+        _departuresAskedAt = epoch;
+        var aboard = guidance.ridePhase >= RidePhase.ABOARD;
+        link.send({
+            "t" => "deps",
+            "id" => route.id,
+            "ride" => guidance.ridesDone,
+            // On board the vehicle's own times matter, and it has left.
+            "from" => (aboard ? ride.current.departs : epoch) - DEPARTURES_SECONDS
+        });
+    }
+
+    //! Takes a ride's departures from the phone; a malformed entry is left out.
+    private function applyDepartures(message as Dictionary) as Boolean {
+        var route = guidance.route;
+        var index = message["ride"];
+        var list = message["list"];
+        var patterns = message["stops"];
+        if (route == null || message["id"] != route.id || !(index instanceof Number) || !(list instanceof Array)
+                || !(patterns instanceof Array) || index < 0 || index >= route.rides.size()) {
+            Log.line("phone: ignored departures");
+            return false;
+        }
+        var departures = [] as Array<Departure>;
+        for (var i = 0; i < list.size(); i++) {
+            var departure = Departure.fromEntry(list[i] as Object?, patterns);
+            if (departure != null) {
+                departures.add(departure);
+            }
+        }
+        var aboard = index == guidance.rideIndex && guidance.ridePhase >= RidePhase.ABOARD;
+        var ride = route.rides[index];
+        ride.setDepartures(departures, aboard);
+        guidance.chooseDepartures(epochNow(), travelSpeed());
+        Log.line("ride " + (index + 1) + ": " + departures.size() + " departures from the phone, follows the one in "
+            + (ride.current.departs - epochNow()) + " s" + (ride.current.live ? ", live" : ", scheduled"));
+        return true;
+    }
+
+    //! UP (-1) and DOWN (1) on the ride page: the departure before or after
+    //! the one followed while waiting, and other stops while on board.
+    //! Returns false on the other pages, where they zoom.
+    function moveOnRide(step as Number) as Boolean {
+        var ride = guidance.currentRide();
+        if (ride == null || showData || showsArrival()) {
+            return false;
+        }
+        if (guidance.ridePhase == RidePhase.WAITING) {
+            ride.take(epochNow(), step);
+            return true;
+        }
+        var before = firstStop();
+        // The first press on "Get off at the next stop" only shows the list.
+        if (scrollsStops() || guidance.ridePhase == RidePhase.ABOARD) {
+            _stopScroll += step;
+            if (firstStop() == before) {
+                _stopScroll -= step;
+            }
+        }
+        _scrollUntil = now() + SCROLL_SECONDS;
+        return true;
+    }
+
+    //! True while the list of stops stays where UP or DOWN left it.
+    function scrollsStops() as Boolean {
+        return _scrollUntil >= 0;
+    }
+
+    private function stopScrolling() as Void {
+        _stopScroll = 0;
+        _scrollUntil = -1;
+    }
+
+    //! The stop in the first row of the ride page's list: the next one, or
+    //! where the walker scrolled to. The last row always has the walker's own.
+    function firstStop() as Number {
+        var ride = guidance.currentRide();
+        var last = ride == null ? 0 : ride.current.stopNames.size() - STOP_ROWS;
+        var first = guidance.rideStopsPassed + _stopScroll;
+        return first < 0 || last < 0 ? 0 : first > last ? last : first;
+    }
+
+    //! "I got off" in the ride menu.
+    function gotOff() as Void {
+        Log.line("ride: the walker got off");
+        handleRide(guidance.gotOff());
+        WatchUi.requestUpdate();
+    }
+
+    //! "Not on board" in the ride menu: the timetable shows again.
+    function notAboard() as Void {
+        handleRide(guidance.notAboard(epochNow()));
+        guidance.chooseDepartures(epochNow(), travelSpeed());
+        WatchUi.requestUpdate();
     }
 
     //! Seconds since 1970 on the wall clock, which the timetable uses.
@@ -1164,7 +1331,7 @@ class NavController {
     private function guidanceState() as Number {
         var g = guidance;
         return g.nextTurn * 16 + (g.missedTurn ? 1 : 0) + (g.isOffRoute ? 2 : 0) + (g.hasArrived ? 4 : 0) + (rerouting ? 8 : 0)
-            + (g.rideIndex + 1) * 1048576 + g.ridePhase * 8388608 + g.rideStopsPassed * 67108864;
+            + (g.rideByClock ? 524288 : 0) + (g.getOffSure ? 262144 : 0) + (g.rideIndex + 1) * 1048576 + g.ridePhase * 8388608 + g.rideStopsPassed * 67108864;
     }
 
     //! Handles one message from the phone app.
@@ -1181,6 +1348,10 @@ class NavController {
         }
         if (type.equals("route")) {
             applyRouteMessage(message, true);
+        } else if (type.equals("deps")) {
+            if (!applyDepartures(message)) {
+                return;
+            }
         } else if (type.equals("locate")) {
             // "Reroute now" on the phone.
             showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");
@@ -1266,6 +1437,8 @@ class NavController {
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
         endAboard();
         guidance.setRoute(route);
+        stopScrolling();
+        _departuresAskedAt = 0;
         if (_ridePaused) {
             // The new route pauses it again if the walker is still riding.
             _ridePaused = false;
@@ -1537,11 +1710,12 @@ class NavController {
         if (event == GuidanceEvent.NONE) {
             return;
         }
+        stopScrolling();
         var how = guidance.rideByClock ? "by the timetable" : "by GPS";
         var ride = "ride " + (guidance.rideIndex + 1);
         if (event == GuidanceEvent.AT_STOP) {
             var current = guidance.currentRide() as Ride;
-            Log.line(ride + ": at the stop, departs in " + (current.departs - epochNow()) + " s, " + how);
+            Log.line(ride + ": at the stop, departs in " + (current.current.departs - epochNow()) + " s, " + how);
         } else if (event == GuidanceEvent.BOARDED) {
             Log.line(ride + ": aboard, " + how);
         } else if (event == GuidanceEvent.NEXT_STOP_OFF) {
@@ -1549,11 +1723,18 @@ class NavController {
             Buzz.turnSoon();
             Buzz.light();
         } else if (event == GuidanceEvent.GET_OFF) {
+            // By the timetable the page says "at the next stop", not "now".
             Log.line(ride + ": get off, " + how);
             Buzz.turnNow();
             Buzz.light();
-        } else if (event == GuidanceEvent.RIDE_ENDED) {
-            Log.line("ride: ended, " + how);
+        } else if (event == GuidanceEvent.RIDE_ENDED || event == GuidanceEvent.NOT_ABOARD) {
+            if (event == GuidanceEvent.NOT_ABOARD) {
+                // The ride did not begin, so neither its time nor the ride counts.
+                Log.line("ride: not on board, " + how);
+                _aboardSince = -1;
+            } else {
+                Log.line("ride: ended, " + how);
+            }
             endAboard();
             if (_ridePaused) {
                 _ridePaused = false;
@@ -1563,7 +1744,9 @@ class NavController {
             return;
         }
         if (guidance.ridePhase >= RidePhase.ABOARD && _aboardSince < 0) {
-            _aboardSince = epochNow();
+            var boarded = guidance.currentRide() as Ride;
+            _aboardRide = boarded;
+            _aboardSince = guidance.boardedByClock ? boarded.current.departs : epochNow();
         }
         if (guidance.ridePhase >= RidePhase.ABOARD && recorder.isRecording()) {
             recorder.pause();

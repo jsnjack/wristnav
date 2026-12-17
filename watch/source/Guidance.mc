@@ -20,7 +20,9 @@ module GuidanceEvent {
         //! Public transport: the ride is over, or did not happen after all.
         RIDE_ENDED = 10,
         //! Public transport: at the stop, or on the way down to it.
-        AT_STOP = 11
+        AT_STOP = 11,
+        //! Public transport: the walker is not on board after all.
+        NOT_ABOARD = 12
     }
 }
 
@@ -77,12 +79,16 @@ class Guidance {
     //! and "get off" comes GET_OFF_METRES before the walker's stop.
     const LEFT_STOP_METRES = 50.0f;
     const GET_OFF_METRES = 100.0f;
-    //! By the timetable, the vehicle leaves a stop this long after it
-    //! arrives there, and "get off" comes GET_OFF_SECONDS before arriving.
+    //! By the timetable, the vehicle leaves a stop this long after its time
+    //! there, and the last alert comes GET_OFF_SECONDS before arriving.
     const DWELL_SECONDS = 20;
     const GET_OFF_SECONDS = 20;
     //! Without GPS on the way out, the ride ends this long after arriving.
-    const RIDE_DONE_SECONDS = 90;
+    const RIDE_DONE_SECONDS = 120;
+    //! On the way to a stop, the planned departure still counts with the
+    //! walker this much too slow for it; at the stop, any that has not left.
+    const TIGHT_SECONDS = 60;
+    const AT_STOP_TIGHT_SECONDS = 600;
 
     public var offRouteMetres as Float = 30.0f;
     public var offRouteSeconds as Number = 10;
@@ -123,8 +129,19 @@ class Guidance {
     public var rideStopsPassed as Number = 0;
     //! The last ride update went by the timetable, without a GPS fix on the route.
     public var rideByClock as Boolean = false;
-    //! Rides finished on this route.
-    private var _ridesDone as Number = 0;
+    //! GPS says the walker's stop is here. By the timetable alone the screen
+    //! never says "Get off now": it has whole minutes, and vehicles run late.
+    public var getOffSure as Boolean = false;
+    //! The timetable, not GPS, put the walker on board.
+    public var boardedByClock as Boolean = false;
+    //! Rides finished on this route: the index of nextRide.
+    public var ridesDone as Number = 0;
+    //! When the walker waiting for a ride gets to its stop, as far as their
+    //! last position tells; -1 before chooseDepartures worked it out.
+    private var _stopAt as Number = -1;
+    //! Only from this time on may the timetable alone put the walker on
+    //! board: GPS that comes and goes in a station must not do it twice.
+    private var _clockFrom as Number = 0;
 
     private var _alerted as Array<Number> = [] as Array<Number>;
     private var _offSince as Number = -1;
@@ -165,7 +182,11 @@ class Guidance {
         ridePhase = RidePhase.NONE;
         rideStopsPassed = 0;
         rideByClock = false;
-        _ridesDone = 0;
+        getOffSure = false;
+        boardedByClock = false;
+        ridesDone = 0;
+        _stopAt = -1;
+        _clockFrom = 0;
         _alerted = new Array<Number>[newRoute.turns.size()];
         for (var i = 0; i < _alerted.size(); i++) {
             // The ride's own alerts tell the walker where to get off.
@@ -431,28 +452,144 @@ class Guidance {
     //! Stops left to the walker's own on the current ride, that one included.
     function stopsLeft() as Number {
         var ride = currentRide();
-        return ride == null ? 0 : ride.stopNames.size() - rideStopsPassed;
+        return ride == null ? 0 : ride.current.stopNames.size() - rideStopsPassed;
+    }
+
+    //! How much of the way from the last stop to the next one on the ride is
+    //! done, in tenths: by GPS or, without it, by the timetable.
+    function stretchDone(epoch as Number) as Number {
+        var ride = currentRide();
+        if (ride == null || ridePhase < RidePhase.ABOARD) {
+            return 0;
+        }
+        var d = ride.current;
+        var i = rideStopsPassed;
+        var done = 0.0f;
+        if (rideByClock) {
+            var from = i > 0 ? d.stopTimes[i - 1] : d.departs;
+            var seconds = d.stopTimes[i] - from;
+            done = seconds > 0 ? (epoch - from) / seconds.toFloat() : 1.0f;
+        } else {
+            var from = i > 0 ? ride.stopAlong[i - 1] : ride.boardAlong;
+            var metres = ride.stopAlong[i] - from;
+            done = metres > 0.0f ? (along - from) / metres : 1.0f;
+        }
+        return done <= 0.0f ? 0 : done >= 1.0f ? 10 : (done * 10.0f).toNumber();
+    }
+
+    //! The first ride not finished yet, the one the walker waits for or is
+    //! on included; null without one.
+    function nextRide() as Ride? {
+        var route = self.route;
+        return route == null || ridesDone >= route.rides.size() ? null : route.rides[ridesDone];
+    }
+
+    //! Picks the departure to follow for each ride the walker is not on
+    //! yet: the first they can catch, walking at speed metres per second
+    //! from where they are or from the ride before. The controller calls it
+    //! when the phone's times or the walker's progress change. Returns true
+    //! when a ride follows another departure.
+    function chooseDepartures(epoch as Number, speed as Float) as Boolean {
+        var route = self.route;
+        if (route == null || hasArrived) {
+            return false;
+        }
+        var changed = false;
+        var from = along;
+        var at = epoch;
+        for (var i = ridesDone; i < route.rides.size(); i++) {
+            var ride = route.rides[i];
+            if (i != rideIndex || ridePhase == RidePhase.WAITING) {
+                var metres = ride.boardAlong - from;
+                var reach = at + (metres > 0.0f ? (metres / speed).toNumber() : 0);
+                if (i == rideIndex) {
+                    // Without GPS the walker walks on though their position stays.
+                    if (_stopAt < 0 || !rideByClock) {
+                        _stopAt = reach;
+                    }
+                    reach = _stopAt > epoch ? _stopAt : epoch;
+                }
+                // At the stop, any departure that has not left can be caught.
+                var there = i == rideIndex && _stopAt <= epoch;
+                if (ride.choose(epoch, reach, there ? AT_STOP_TIGHT_SECONDS : TIGHT_SECONDS)) {
+                    changed = true;
+                }
+            }
+            from = ride.alightAlong;
+            at = ride.current.arrives();
+        }
+        return changed;
+    }
+
+    //! The walker says they are not on board: the timetable shows again,
+    //! without the departures up to now. Returns the GuidanceEvent.
+    function notAboard(epoch as Number) as Number {
+        var ride = currentRide();
+        if (ride == null || ridePhase < RidePhase.ABOARD) {
+            return GuidanceEvent.NONE;
+        }
+        ride.notBefore = epoch > ride.current.departs ? epoch : ride.current.departs;
+        ride.taken = false;
+        waitAgain();
+        return GuidanceEvent.NOT_ABOARD;
+    }
+
+    //! The walker says they got off. Returns the GuidanceEvent.
+    function gotOff() as Number {
+        var route = self.route;
+        if (route == null || rideIndex < 0) {
+            return GuidanceEvent.NONE;
+        }
+        finishRide(route, route.rides[rideIndex], true);
+        return GuidanceEvent.RIDE_ENDED;
+    }
+
+    private function waitAgain() as Void {
+        _stopAt = -1;
+        ridePhase = RidePhase.WAITING;
+        rideStopsPassed = 0;
+        getOffSure = false;
+        boardedByClock = false;
+    }
+
+    //! Ends the ride. With move, GPS has not said where the walker is: they
+    //! are taken to be at the stop where they got off, so a ride from the
+    //! same station is found without GPS too.
+    private function finishRide(route as Route, ride as Ride, move as Boolean) as Void {
+        if (move) {
+            var last = route.xs.size() - 2;
+            segment = ride.alight > last ? last : ride.alight;
+            along = ride.alightAlong;
+            nearestX = route.xs[ride.alight];
+            nearestY = route.ys[ride.alight];
+            while (nextTurn < route.turns.size() && route.turns[nextTurn].along <= along) {
+                nextTurn++;
+            }
+        }
+        ridesDone++;
+        rideIndex = -1;
+        ridePhase = RidePhase.NONE;
+        _offSince = -1;
     }
 
     //! Follows a ride on public transport at epoch (seconds since 1970) and
     //! returns the GuidanceEvent it causes; the controller calls it after
     //! each fix and each second. With fresh, a fix came in the last seconds:
-    //! then a position on the route decides; without one, the timetable
-    //! does (docs/navigation.md, "Public transport").
+    //! then a position on the route decides; without one, the times of the
+    //! departure followed do (docs/navigation.md, "Public transport").
     function updateRide(epoch as Number, fresh as Boolean) as Number {
         var current = route;
-        if (current == null || _ridesDone >= current.rides.size() || hasArrived) {
+        if (current == null || ridesDone >= current.rides.size() || hasArrived) {
             return GuidanceEvent.NONE;
         }
-        var ride = current.rides[_ridesDone];
+        var ride = current.rides[ridesDone];
         var byGps = fresh && offset <= offRouteMetres;
         rideByClock = !byGps;
         if (rideIndex < 0) {
             var toStop = ride.boardAlong - along;
             if (toStop <= AT_STOP_METRES || (!fresh && toStop <= NEAR_STOP_METRES)) {
-                rideIndex = _ridesDone;
-                ridePhase = RidePhase.WAITING;
-                rideStopsPassed = 0;
+                rideIndex = ridesDone;
+                waitAgain();
                 isOffRoute = false;
                 missedTurn = false;
                 _offSince = -1;
@@ -460,53 +597,74 @@ class Guidance {
             }
             return GuidanceEvent.NONE;
         }
+        var aboard = ridePhase >= RidePhase.ABOARD;
         if (byGps && along < ride.boardAlong - 2.0f * AT_STOP_METRES) {
             // A fix on the route well before the stop: GPS was lost for a
             // while on foot, and the timetable ran ahead.
-            var wasAboard = ridePhase >= RidePhase.ABOARD;
+            waitAgain();
             rideIndex = -1;
             ridePhase = RidePhase.NONE;
-            return wasAboard ? GuidanceEvent.RIDE_ENDED : GuidanceEvent.NONE;
+            return aboard ? GuidanceEvent.NOT_ABOARD : GuidanceEvent.NONE;
         }
-        if (byGps ? along >= ride.alightAlong + AT_STOP_METRES : epoch >= ride.arrives + RIDE_DONE_SECONDS) {
-            _ridesDone++;
-            rideIndex = -1;
-            ridePhase = RidePhase.NONE;
-            _offSince = -1;
+        var departure = ride.current;
+        if (byGps ? along >= ride.alightAlong + AT_STOP_METRES : aboard && epoch >= departure.arrives() + RIDE_DONE_SECONDS) {
+            finishRide(current, ride, !byGps);
             return GuidanceEvent.RIDE_ENDED;
         }
+        var left = byGps ? along >= ride.boardAlong + LEFT_STOP_METRES
+            : aboard || (epoch >= departure.departs + DWELL_SECONDS && epoch >= _clockFrom && departure.departs > ride.notBefore);
+        if (aboard && boardedByClock && (byGps ? !left : epoch < departure.departs)) {
+            // GPS finds the walker still at the stop, or the vehicle has a
+            // new, later time: it has not left yet.
+            waitAgain();
+            if (byGps) {
+                _clockFrom = epoch + ride.GONE_SECONDS;
+            }
+            return GuidanceEvent.NOT_ABOARD;
+        }
+        if (!left) {
+            return GuidanceEvent.NONE;
+        }
+        if (!aboard) {
+            boardedByClock = !byGps;
+            if (byGps) {
+                ride.chooseNearest(epoch);
+                departure = ride.current;
+            }
+        }
+        var n = departure.stopNames.size();
         var passed = 0;
-        var n = ride.stopNames.size();
         for (var i = 0; i < n - 1; i++) {
-            if (byGps ? along >= ride.stopAlong[i] + LEFT_STOP_METRES : epoch >= ride.stopTimes[i] + DWELL_SECONDS) {
+            if (byGps ? along >= ride.stopAlong[i] + LEFT_STOP_METRES : epoch >= departure.stopTimes[i] + DWELL_SECONDS) {
                 passed = i + 1;
             }
         }
-        var phase = RidePhase.WAITING;
-        if (byGps ? along >= ride.alightAlong - GET_OFF_METRES && along >= ride.boardAlong + LEFT_STOP_METRES
-                : epoch >= ride.arrives - GET_OFF_SECONDS) {
+        var phase = passed == n - 1 ? RidePhase.NEXT_OFF : RidePhase.ABOARD;
+        if (byGps ? along >= ride.alightAlong - GET_OFF_METRES : epoch >= departure.arrives() - GET_OFF_SECONDS) {
             phase = RidePhase.GET_OFF;
             passed = n - 1;
-        } else if (passed == n - 1 && (passed > 0 || (byGps ? along >= ride.boardAlong + LEFT_STOP_METRES : epoch >= ride.departs + DWELL_SECONDS))) {
-            phase = RidePhase.NEXT_OFF;
-        } else if (passed > 0 || (byGps ? along >= ride.boardAlong + LEFT_STOP_METRES : epoch >= ride.departs)) {
-            phase = RidePhase.ABOARD;
         }
-        if (passed > rideStopsPassed) {
+        // GPS corrects the timetable both ways; the timetable only moves on.
+        if (byGps || passed > rideStopsPassed) {
             rideStopsPassed = passed;
         }
+        var sure = byGps && phase == RidePhase.GET_OFF;
+        if (sure && !getOffSure) {
+            getOffSure = true;
+            ridePhase = phase;
+            return GuidanceEvent.GET_OFF;
+        }
         if (phase <= ridePhase) {
+            if (byGps && aboard && !getOffSure) {
+                ridePhase = phase;
+            }
             return GuidanceEvent.NONE;
         }
-        var was = ridePhase;
         ridePhase = phase;
         if (phase == RidePhase.GET_OFF) {
             return GuidanceEvent.GET_OFF;
         }
-        if (phase == RidePhase.NEXT_OFF) {
-            return GuidanceEvent.NEXT_STOP_OFF;
-        }
-        return was == RidePhase.WAITING ? GuidanceEvent.BOARDED : GuidanceEvent.NONE;
+        return phase == RidePhase.NEXT_OFF ? GuidanceEvent.NEXT_STOP_OFF : GuidanceEvent.BOARDED;
     }
 
     //! How far before a turn the first alert comes at the current speed.

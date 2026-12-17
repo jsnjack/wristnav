@@ -728,5 +728,98 @@ function controllerCountsTheTimeAboard(logger as Logger) as Boolean {
     }
     c.clockShift = RIDE_T0 + 700 - Time.now().value();
     var sum = c.summaryMessage(false)["sum"] as Dictionary;
-    return (sum["aboard"] as Number) == 620 - 330;
+    Test.assert(Fixtures.near((sum["aboard"] as Number).toFloat(), 290.0f, 1.5f));
+    // History gets the ride itself.
+    var rides = sum["rides"] as Array;
+    Test.assertEqual(rides.size(), 1);
+    var ride = rides[0] as Array;
+    Test.assertEqual(ride[0] as Number, RideKind.METRO);
+    Test.assertEqual(ride[1] as String, "52");
+    Test.assertEqual(ride[2] as String, "Noord");
+    Test.assertEqual(ride[4] as String, "2");
+    Test.assertEqual(ride[5] as String, "Vijzelgracht");
+    Test.assertEqual(ride[6] as String, "Noorderpark");
+    return Fixtures.near(((ride[8] as Number) - (ride[7] as Number)).toFloat(), 290.0f, 1.5f);
+}
+
+//! The departures of the phone, the one chosen with DOWN, and a ride by the
+//! timetable: UP and DOWN scroll instead of zooming, the recording rests on
+//! board, and "Not on board" and "I got off" put right what the watch has
+//! wrong.
+(:test)
+function controllerFollowsTheDepartureTheWalkerChose(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    var t0 = RIDE_T0;
+    c.clockShift = t0 - Time.now().value();
+    c.onMessage(Fixtures.oneStopMessage(t0));
+    Test.assert(!c.moveOnRide(1));
+    var grid = c.projection as Geo.Projection;
+    var p = grid.toDegrees(0.0f, 90.0f);
+    c.updatePosition(p[0], p[1], null, 0.0f, 0);
+    c.onMessage(Fixtures.departures([[7, t0 + 300], [8, t0 + 600], [9, t0 + 900]]));
+    // Departures of another route do not count.
+    var other = Fixtures.departures([[7, t0 + 300]]);
+    other["id"] = 99;
+    c.onMessage(other);
+    var ride = c.guidance.currentRide() as Ride;
+    Test.assertEqual(ride.departures.size(), 3);
+    var zoom = c.zoomIndex;
+    Test.assert(c.moveOnRide(1));
+    Test.assertEqual(ride.current.key, 8);
+    Test.assertEqual(c.zoomIndex, zoom);
+    // GPS is gone underground.
+    c.hasFix = false;
+    Fixtures.rideTickAt(c, 330);
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.WAITING);
+    Fixtures.rideTickAt(c, 625);
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.NEXT_OFF);
+    Test.assert(!c.recorder.isRecording());
+    Test.assert(!c.scrollsStops());
+    c.moveOnRide(1);
+    Test.assert(c.scrollsStops());
+    c.notAboard();
+    Test.assert(c.recorder.isRecording());
+    Test.assertEqual(((c.summaryMessage(false)["sum"] as Dictionary)["rides"] as Array).size(), 0);
+    Test.assertEqual(ride.current.key, 9);
+    Fixtures.rideTickAt(c, 925);
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.NEXT_OFF);
+    c.gotOff();
+    Test.assertEqual(c.guidance.rideIndex, -1);
+    Test.assert(c.recorder.isRecording());
+    var rides = (c.summaryMessage(false)["sum"] as Dictionary)["rides"] as Array;
+    Test.assertEqual(rides.size(), 1);
+    // On board from the time the vehicle left.
+    return ((rides[0] as Array)[7] as Number) == t0 + 900;
+}
+
+//! The list of stops starts at the next one and keeps the walker's own in
+//! its last row; DOWN scrolls the others and stops at the end.
+(:test)
+function controllerScrollsTheStops(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    var message = Fixtures.tripMessage(RIDE_T0);
+    var leg = (message["legs"] as Array)[0] as Array;
+    leg[8] = [[2, "A", RIDE_T0 + 400], [2, "B", RIDE_T0 + 420], [3, "C", RIDE_T0 + 440], [3, "D", RIDE_T0 + 460],
+        [4, "Noorderpark", RIDE_T0 + 600]];
+    c.clockShift = RIDE_T0 - Time.now().value();
+    c.onMessage(message);
+    var grid = c.projection as Geo.Projection;
+    var p = grid.toDegrees(0.0f, 90.0f);
+    c.updatePosition(p[0], p[1], null, 0.0f, 0);
+    c.hasFix = false;
+    Fixtures.rideTickAt(c, 325);
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.ABOARD);
+    Test.assertEqual(c.firstStop(), 0);
+    c.moveOnRide(-1);
+    Test.assertEqual(c.firstStop(), 0);
+    c.moveOnRide(1);
+    Test.assertEqual(c.firstStop(), 1);
+    c.moveOnRide(1);
+    c.moveOnRide(1);
+    // Rows for C, D and the walker's own.
+    Test.assertEqual(c.firstStop(), 2);
+    c.moveOnRide(-1);
+    return c.firstStop() == 1;
 }

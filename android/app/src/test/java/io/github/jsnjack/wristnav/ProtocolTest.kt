@@ -11,11 +11,14 @@ import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.streets.StreetKind
+import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.watch.Protocol
+import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.TooFarException
 import io.github.jsnjack.wristnav.watch.WatchColours
 import io.github.jsnjack.wristnav.watch.WatchConfig
 import io.github.jsnjack.wristnav.watch.WatchMessage
+import java.time.Instant
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,6 +129,11 @@ class ProtocolTest {
             Protocol.parse(hashMapOf<Any, Any>("t" to "reroute", "id" to 3, "lat" to 52.371197, "lon" to 4.909933, "hdg" to 90)),
         )
         assertEquals(WatchMessage.Arrived(5), Protocol.parse(mapOf("t" to "arrived", "id" to 5)))
+        assertEquals(
+            WatchMessage.Departures(5, 1, Instant.ofEpochSecond(1_797_500_000)),
+            Protocol.parse(mapOf("t" to "deps", "id" to 5, "ride" to 1, "from" to 1_797_500_000)),
+        )
+        assertNull(Protocol.parse(mapOf("t" to "deps", "id" to 5, "ride" to 1)))
         assertEquals(WatchMessage.Stop(), Protocol.parse(mapOf("t" to "stop")))
     }
 
@@ -176,6 +184,24 @@ class ProtocolTest {
         assertNull(plain.ascentMetres)
         assertNull(plain.arrived)
         assertTrue(plain.track.isEmpty())
+
+        // The rides taken; a malformed one is left out.
+        assertTrue(summary.rides.isEmpty())
+        val ride = listOf(1, "52", "Zuid", 0x00ADEF, "1", "Vijzelgracht", "De Pijp", 1_765_215_300, 1_765_215_360)
+        val plainRide = listOf(0, "36", "", -1, "", "A", "B", 1_765_215_900, 1_765_216_000)
+        val trip = sum + mapOf("rides" to listOf(ride, listOf(1, "52"), plainRide))
+        val rides = (Protocol.parse(mapOf("t" to "stop", "sum" to trip)) as WatchMessage.Stop).summary!!.rides
+        assertEquals(
+            RideTaken(
+                TransitKind.METRO, "52", "Zuid", 0xFF00ADEF.toInt(), "1", "Vijzelgracht", "De Pijp",
+                Instant.ofEpochSecond(1_765_215_300), Instant.ofEpochSecond(1_765_215_360),
+            ),
+            rides[0],
+        )
+        assertEquals(2, rides.size)
+        assertEquals(TransitKind.BUS, rides[1].kind)
+        assertNull(rides[1].colour)
+        assertNull(rides[1].platform)
 
         // An end before the start is no summary; the stop still counts.
         assertNull((Protocol.parse(mapOf("t" to "stop", "sum" to sum + ("end" to 5))) as WatchMessage.Stop).summary)

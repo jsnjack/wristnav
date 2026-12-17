@@ -54,12 +54,19 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
   WRISTNAV.TXT: when "ride 1: at the stop", "aboard", "next stop" and "get
   off" came against the real vehicle, whether they went "by GPS" or "by the
   timetable", and whether any reroute was asked during the ride.
-- [ ] Public transport, later: live times during the trip (the watch has
-  only the timetable it got), check-in and check-out reminders, trips beyond
+- [ ] Public transport, the timetable at the stop and live times, built
+  2026-12-17 (docs/navigation.md, "Public transport"): on a trip by metro,
+  check that the departures match the signs in the station, when "aboard",
+  "next stop" and "get off" came without GPS against the real vehicle, that
+  a late one takes the boarding back, and that History lists the lines ridden.
+- [ ] After a ride ends inside a station: on 2026-12-17 "turn now" and
+  "missed turn" buzzed within a second of each other, and a reroute followed
+  while changing (WRISTNAV.TXT, 09:31:06 to 09:32:12).
+- [ ] Public transport, later: check-in and check-out reminders, trips beyond
   32 km.
 - [ ] History, built 2026-12-10, on a test walk and ride (docs/navigation.md,
   "History"): End walk and Save to Garmin end navigation on the phone too;
-  the summary page shows "Sent to phone" and closes 10 s later; only Save to
+  the summary page closes 10 s after the phone has the walk; only Save to
   Garmin leaves an activity in Garmin Connect; the arrival card shows the
   numbers; the journey's timer, distance and way walked match the watch.
   Then end a walk with Bluetooth off: "Phone not connected", and the walk

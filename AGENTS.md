@@ -22,8 +22,8 @@ in Google Maps, then Send to watch. Every service is free and keyless
 that needs an account or an API key.
 
 The watch guides on its own: it matches GPS fixes to the route, times the
-alerts and records the walk. The phone is needed only to deliver routes and to
-answer reroute requests. The approved design is
+alerts and records the walk. The phone is needed only to deliver routes and
+departures and to answer reroute requests. The approved design is
 [docs/prototypes.html](docs/prototypes.html); it is the spec for both screens.
 
 ---
@@ -36,9 +36,9 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
   monkey.jungle            live build; demo.jungle builds the demo walk instead
   source/
     WristnavApp.mc         entry; skips start-up under unit tests
-    NavController.mc       owns all state: GPS, phone messages, guidance, reroute requests, storage, the walk's summary
+    NavController.mc       owns all state: GPS, phone messages, guidance, reroute and departure requests, storage, the walk's summary
     Guidance.mc            route matching, turn alerts, off-route and arrival, rides on public transport (pure logic)
-    Route.mc Streets.mc    decode the phone's messages; Codec.mc base64 and int16, Geo.mc the grid
+    Route.mc Streets.mc    decode the phone's messages (Route.mc also chooses among a ride's departures); Codec.mc base64 and int16, Geo.mc the grid
     Track.mc               the walked path with its times, thinned to 400 points
     MapView.mc Draw.mc     the map page, data page and waiting page; arrows, flag, icons
     NavDelegate.mc         buttons and the pause menu
@@ -51,14 +51,14 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order), Turns (which turns buzz)
-    transit/               Transitous (public transport trips and options), TripRoute (a trip as one route with rides)
+    transit/               Transitous (public transport trips, departures and options), TripRoute (a trip as one route with rides)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
-    nav/                   NavigationSession: plan, send, hello, reroute, street retries; HistoryLog
+    nav/                   NavigationSession: plan, send, hello, reroute, departures, street retries; HistoryLog
     history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Speeds, Heatmap, Estimate; the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi
@@ -184,7 +184,8 @@ and the APK to the install page (`make publish-apk` retries that step).
   runs more than 120,000 bytecodes (the FR255's `watchdogCount`); the demo
   build enforces it, unit tests do not. Street sets are indexed in steps
   (`Streets.index`) and each frame draws within `MapView.STREET_BUDGET`
-  (docs/streets.md): never loop over every street or route point in one call.
+  and `ROUTE_BUDGET` (docs/streets.md): never loop over every street or route
+  point in one call.
 - Monkey C `as` casts are compile-time only. Values from phone messages are
   checked with `instanceof` before use where a wrong type would crash.
 

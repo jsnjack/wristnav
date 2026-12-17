@@ -16,12 +16,14 @@ import io.github.jsnjack.wristnav.streets.StreetData
 import io.github.jsnjack.wristnav.streets.StreetKind
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.Way
+import io.github.jsnjack.wristnav.transit.RideLeg
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitPlanner
 import io.github.jsnjack.wristnav.transit.TransitPreference
 import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.TripPage
 import io.github.jsnjack.wristnav.watch.WatchMessage
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -43,6 +45,15 @@ class TransitSessionTest {
     private class FakePlanner(vararg answers: Any) : TransitPlanner {
         val answers = ArrayDeque(answers.toList())
         val requests = ArrayList<Triple<LatLon, TransitOptions, String?>>()
+
+        /** Each request for departures: the ride's line and from when. */
+        val asked = ArrayList<Pair<String, Instant>>()
+        var departures: (RideLeg) -> List<RideLeg> = { listOf(it) }
+
+        override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant): List<RideLeg> {
+            asked.add(ride.line to after)
+            return departures(ride)
+        }
 
         override suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String?): TripPage {
             requests.add(Triple(from, options, cursor))
@@ -124,6 +135,52 @@ class TransitSessionTest {
         assertTrue((route["turns"] as List<*>).any { (it as List<*>)[1] == TurnCode.BOARD.code })
         // The watch guides the walking parts as a walk.
         assertEquals(0, (route["cfg"] as List<*>)[4])
+    }
+
+    @Test
+    fun theWatchGetsTheDeparturesWithTheTripAndWhenItAsks() = test { scope ->
+        // The fixture is from before the app read trip ids.
+        val answer = page("transitous-rijks-noorderpark.json")
+        val metro = answer.copy(trips = answer.trips.map { trip ->
+            trip.copy(legs = trip.legs.map { if (it is RideLeg) it.copy(tripId = "${it.line} ${it.start}") else it })
+        })
+        val planner = FakePlanner(metro)
+        val watch = Watch()
+        val session = session(scope, planner, watch = watch)
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions())
+        // Two rides: tram 1, then metro 52.
+        val trip = metro.trips.first { it.rides.size == 2 }
+        session.chooseTrip(trip)
+        // Nothing to ask before the trip goes to the watch.
+        assertTrue(planner.asked.isEmpty())
+        session.send()
+        session.departuresJob!!.join()
+        assertEquals(trip.rides.map { it.line to it.start.minusSeconds(600) }, planner.asked)
+        fun sent() = watch.sent.filter { it["t"] == "deps" }
+        val id = watch.sent.first { it["t"] == "route" }["id"] as Int
+        assertEquals(listOf(id to 0, id to 1), sent().map { it["id"] to it["ride"] })
+
+        // At the stop the watch asks again; a failure sends nothing and the next request works.
+        val from = trip.start.plusSeconds(60)
+        planner.departures = { throw RouteException(RouteException.Reason.NETWORK, "offline") }
+        session.onWatchMessage(WatchMessage.Departures(id, 1, from))
+        assertEquals(2, sent().size)
+        planner.departures = { listOf(it, it.copy(tripId = "next", start = it.start.plusSeconds(300), end = it.end.plusSeconds(300))) }
+        session.onWatchMessage(WatchMessage.Departures(id, 1, from))
+        assertEquals(trip.rides[1].line to from, planner.asked.last())
+        assertEquals(2, (sent().last()["list"] as List<*>).size)
+
+        // A request for another route or a ride that is not there is ignored.
+        val count = planner.asked.size
+        session.onWatchMessage(WatchMessage.Departures(id + 1, 0, from))
+        session.onWatchMessage(WatchMessage.Departures(id, 2, from))
+        assertEquals(count, planner.asked.size)
+
+        // The hello of a watch app that started again gets what the phone has.
+        val before = sent().size
+        session.onWatchMessage(WatchMessage.Hello(id, -1))
+        assertEquals(listOf(0, 1), sent().drop(before).map { it["ride"] })
+        assertEquals(count, planner.asked.size)
     }
 
     @Test

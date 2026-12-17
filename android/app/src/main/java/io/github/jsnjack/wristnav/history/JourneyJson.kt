@@ -5,6 +5,8 @@ import io.github.jsnjack.wristnav.geo.Polyline
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.watch.RideTaken
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -49,6 +51,7 @@ object JourneyJson {
                             put("alight", JsonPrimitive(ride.alight))
                             put("line", JsonPrimitive(ride.line))
                             ride.colour?.let { put("colour", JsonPrimitive(it)) }
+                            ride.kind?.let { put("kind", JsonPrimitive(it.name)) }
                         },
                     )
                 }
@@ -85,7 +88,7 @@ object JourneyJson {
             plannedSeconds = o.double("plannedSeconds") ?: 0.0,
             rides = o.array("rides").mapNotNull { element ->
                 val ride = element as? JsonObject ?: return@mapNotNull null
-                JourneyRide(ride.int("board") ?: return@mapNotNull null, ride.int("alight") ?: return@mapNotNull null, ride.string("line").orEmpty(), ride.int("colour"))
+                JourneyRide(ride.int("board") ?: return@mapNotNull null, ride.int("alight") ?: return@mapNotNull null, ride.string("line").orEmpty(), ride.int("colour"), ride.kind())
             },
             provider = Provider.entries.firstOrNull { it.name == o.string("provider") },
             isTrack = (o["track"] as? JsonPrimitive)?.booleanOrNull == true,
@@ -149,6 +152,34 @@ object JourneyJson {
         put("ride", JsonPrimitive(r.ride))
         put("garmin", JsonPrimitive(r.keptOnGarmin))
         put("recordings", buildJsonArray { r.recordings.forEach { add(JsonPrimitive(it.toEpochMilli())) } })
+        if (r.rides.isNotEmpty()) put("rides", buildJsonArray { r.rides.forEach { add(taken(it)) } })
+    }
+
+    private fun taken(r: RideTaken) = buildJsonObject {
+        put("kind", JsonPrimitive(r.kind.name))
+        put("line", JsonPrimitive(r.line))
+        put("headsign", JsonPrimitive(r.headsign))
+        r.colour?.let { put("colour", JsonPrimitive(it)) }
+        r.platform?.let { put("platform", JsonPrimitive(it)) }
+        put("from", JsonPrimitive(r.from))
+        put("to", JsonPrimitive(r.to))
+        put("boarded", JsonPrimitive(r.boarded.epochSecond))
+        put("left", JsonPrimitive(r.left.epochSecond))
+    }
+
+    private fun taken(o: JsonObject?): RideTaken? {
+        o ?: return null
+        return RideTaken(
+            kind = o.kind() ?: TransitKind.OTHER,
+            line = o.string("line") ?: return null,
+            headsign = o.string("headsign").orEmpty(),
+            colour = o.int("colour"),
+            platform = o.string("platform"),
+            from = o.string("from").orEmpty(),
+            to = o.string("to").orEmpty(),
+            boarded = Instant.ofEpochSecond(o.long("boarded") ?: return null),
+            left = Instant.ofEpochSecond(o.long("left") ?: return null),
+        )
     }
 
     private fun recorded(o: JsonObject?): Recorded? {
@@ -167,6 +198,7 @@ object JourneyJson {
             ride = (o["ride"] as? JsonPrimitive)?.booleanOrNull == true,
             keptOnGarmin = (o["garmin"] as? JsonPrimitive)?.booleanOrNull == true,
             recordings = o.array("recordings").mapNotNull { (it as? JsonPrimitive)?.longOrNull?.let(Instant::ofEpochMilli) }.ifEmpty { listOf(start) },
+            rides = o.array("rides").mapNotNull { taken(it as? JsonObject) },
         )
     }
 
@@ -194,6 +226,8 @@ object JourneyJson {
     private fun JsonObject.primitive(key: String): JsonPrimitive? = this[key] as? JsonPrimitive
 
     private fun JsonObject.string(key: String): String? = primitive(key)?.contentOrNull
+
+    private fun JsonObject.kind(): TransitKind? = TransitKind.entries.firstOrNull { it.name == string("kind") }
 
     private fun JsonObject.long(key: String): Long? = primitive(key)?.longOrNull
 

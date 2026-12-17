@@ -390,8 +390,8 @@ The POST form of the endpoint takes only offsets in its body, so it does not
 hide the positions.
 
 `Transitous.parse` reads each itinerary's legs: a walk's line, length and
-time, and a ride's mode, line, headsign, agency, colours, stops with
-times and the platform (`track`). Stop names lose the town the Dutch feed
+time, and a ride's mode, line, headsign, agency, colour, trip id, stops with
+their ids, times and the platform (`track`). Stop names lose the town the Dutch feed
 puts first ("Amsterdam, Vijzelgracht" becomes "Vijzelgracht"). A walk the
 planner finds quicker (`direct`) comes first. A walk's steps are raw (mostly
 "continue", no street names), so they are not used; `TripRoute.of` turns
@@ -402,6 +402,18 @@ rides with their stops on the route's points. The streets come only along
 the walks (`StreetSource.fetchAll`, `StreetEncoder.encode` with the walked
 parts), so a long ride does not use up the watch's street budget.
 
+The departures the watch lists at a stop (`Transitous.departures`) come from
+the same request: `fromPlace` and `toPlace` are the stop ids of where the
+walker gets on and off, which stand for every platform of the station,
+`maxTransfers=0`, eight trips from a time on (`DEPARTURES`), the walker's
+modes and wheelchair option, and `detailedLegs=false`, since the watch has
+the line already. It answers in about 0.2 s and holds no position. Cancelled
+vehicles and trips that start with a walk to another stop are left out. Two
+feeds can list the same train ("ICE" and "ICE 123" at the same times and
+platform), so one of them stays, the planned one first. A trip with two
+rides of 20 minutes makes about 80 of these requests, within the light use the
+terms ask for.
+
 A reroute plans again from the walker, leaving now, and takes the trip
 that arrives first. A trip is on the walk's grid like any route, so one
 whose points reach more than 32 km from its start is TOO_FAR.
@@ -409,6 +421,6 @@ whose points reach more than 32 km from its start is TOO_FAR.
 The fixtures in `src/test/resources/routes` are real answers from all three
 servers for a walk from Dam Square to Amsterdam Centraal, trimmed to the
 fields the app reads, and Transitous's answers for the Rijksmuseum to
-Noorderpark (metro 52, tram 1, bus 36) and for Dam to Centraal, which a walk
-wins. When a server changes its format, capture a new answer for the same
+Noorderpark (metro 52, tram 1, bus 36), for Dam to Centraal, which a walk
+wins, and for the trains from Amsterdam Centraal to Utrecht Centraal. When a server changes its format, capture a new answer for the same
 walk and compare.

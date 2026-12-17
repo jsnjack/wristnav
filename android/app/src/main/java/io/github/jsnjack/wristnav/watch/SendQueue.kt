@@ -5,8 +5,9 @@ package io.github.jsnjack.wristnav.watch
  * and slowly (docs/protocol.md, "Delivery"). Guidance goes first: a route,
  * "stop" and "locate" pass any street chunks still waiting, so a reroute
  * never waits behind a street set. A newer route or street set replaces the
- * older one still waiting, "stop" drops both, and a street chunk that is
- * already waiting or on its way is not queued twice.
+ * older one still waiting, and newer departures of a ride the older ones;
+ * "stop" drops them all, and a street chunk that is already waiting or on its
+ * way is not queued twice.
  */
 class SendQueue {
     /** A message, how often it was tried, and what to do once the watch has it. */
@@ -31,8 +32,9 @@ class SendQueue {
      */
     fun add(message: Map<String, Any>, sending: Map<String, Any>? = null, onDelivered: () -> Unit = {}) {
         when (message["t"]) {
-            "route" -> items.removeAll { it.message["t"] == "route" }
-            "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" }
+            "route" -> items.removeAll { it.message["t"] == "route" || (it.message["t"] == "deps" && it.message["id"] != message["id"]) }
+            "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" || it.message["t"] == "deps" }
+            "deps" -> items.removeAll { sameRide(message, it.message) }
             "streets" -> {
                 items.removeAll { it.message["t"] == "streets" && it.message["sid"] != message["sid"] }
                 if (sameChunk(message, sending) || items.any { sameChunk(message, it.message) }) return
@@ -52,6 +54,9 @@ class SendQueue {
             "streets" -> items.any {
                 it.message["t"] == "stop" || (it.message["t"] == "streets" && it.message["sid"] != message["sid"])
             }
+            "deps" -> items.any {
+                it.message["t"] == "stop" || it.message["t"] == "route" || sameRide(message, it.message)
+            }
             else -> false
         }
         if (stale) return
@@ -69,6 +74,8 @@ class SendQueue {
     private fun firstChunk(): Int = items.indexOfFirst { !urgent(it.message) }.let { if (it < 0) items.size else it }
 
     private fun urgent(message: Map<String, Any>) = message["t"] != "streets"
+
+    private fun sameRide(a: Map<String, Any>, b: Map<String, Any>) = b["t"] == "deps" && a["id"] == b["id"] && a["ride"] == b["ride"]
 
     private fun sameChunk(a: Map<String, Any>, b: Map<String, Any>?) =
         b != null && b["t"] == "streets" && a["sid"] == b["sid"] && a["seq"] == b["seq"]

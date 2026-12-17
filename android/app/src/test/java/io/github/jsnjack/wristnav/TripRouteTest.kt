@@ -2,6 +2,7 @@ package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.route.TurnCode
+import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.TripRoute
 import io.github.jsnjack.wristnav.watch.Protocol
@@ -48,6 +49,43 @@ class TripRouteTest {
     }
 
     @Test
+    fun theWatchGetsTheDeparturesWithTheirStopsOnTheRide() {
+        val route = TripRoute.of(metro)
+        val ride = route.rides.single()
+        val planned = metro.rides.single().copy(tripId = "planned")
+        // The next metro, live and on the other platform, and an express that skips the stops between.
+        val next = planned.copy(
+            tripId = "next", start = planned.start.plusSeconds(360), end = planned.end.plusSeconds(420), realTime = true,
+            from = planned.from.copy(platform = "1"),
+        )
+        val express = planned.copy(tripId = "express", line = "Express 12", stops = emptyList(), colour = null, headsign = "")
+        val message = Protocol.departuresMessage(7, 0, route, ride, listOf(planned, next, express))
+        assertEquals(listOf("deps", 7, 0), listOf(message["t"], message["id"], message["ride"]))
+
+        val patterns = message["stops"] as List<*>
+        // The first two share their stops, which travel once.
+        assertEquals(2, patterns.size)
+        val stops = (patterns[0] as List<*>).map { it as List<*> }
+        assertEquals(listOf("Rokin", "Centraal Station", "Noorderpark"), stops.map { it[0] })
+        val parts = stops.map { it[1] as Int }
+        assertEquals(parts.sorted().distinct(), parts)
+        assertEquals(1000, parts.last())
+        assertTrue(parts.first() in 50..400)
+        assertEquals(listOf(listOf("Noorderpark", 1000)), patterns[1])
+
+        val list = (message["list"] as List<*>).map { it as List<*> }
+        assertEquals(
+            listOf(Protocol.key("next"), TransitKind.METRO.code, "52", "Noord", 0x00ADEF, "1", next.start.epochSecond.toInt(), 1, 0),
+            list[1].take(9),
+        )
+        assertEquals(next.end.epochSecond.toInt(), (list[1][9] as List<*>).last())
+        assertEquals(3, (list[1][9] as List<*>).size)
+        assertEquals(listOf("Express ", "", -1), listOf(list[2][2], list[2][3], list[2][4]))
+        assertEquals(1, list[2][8])
+        assertEquals(-1, Protocol.key(null))
+    }
+
+    @Test
     fun aWalkOnlyTripHasNoRides() {
         val walk = page("transitous-dam-centraal.json").trips.first()
         val route = TripRoute.of(walk)
@@ -77,6 +115,7 @@ class TripRouteTest {
         assertEquals(Instant.parse("2026-12-11T09:11:00Z").epochSecond.toInt(), entry[6])
         assertEquals(Instant.parse("2026-12-11T09:16:00Z").epochSecond.toInt(), entry[7])
         assertEquals(listOf(ride.stops[0].index, "Rokin", Instant.parse("2026-12-11T09:12:00Z").epochSecond.toInt()), (entry[8] as List<*>)[0])
+        assertEquals(listOf(Protocol.key(metro.rides.single().tripId), "Vijzelgracht", TransitKind.METRO.code), entry.drop(9))
         // A board and a get-off turn travel with the codes 9 and 10.
         val codes = (message["turns"] as List<*>).map { (it as List<*>)[1] }
         assertTrue(codes.containsAll(listOf(9, 10)))

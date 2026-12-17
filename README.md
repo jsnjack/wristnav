@@ -159,7 +159,8 @@ describe them and their failures.
 
 Privacy: the start, the destination and the walker's position at a reroute go
 to the routing servers, or for public transport to Transitous, rounded to
-about 10 m; what you type in the search bar goes to Photon with
+about 10 m; during a trip the phone asks Transitous for the departures
+between your two stops about once a minute; what you type in the search bar goes to Photon with
 your position rounded to about 1 km, and at the same time to Android's
 geocoder (Google's on most phones, through Play services) with a box of
 about 30 km around you, because it answers in well under a second (to

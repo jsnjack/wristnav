@@ -8,7 +8,7 @@ the desktop. Use the Makefile targets.
 | Target | What it does |
 |--------|--------------|
 | `make test-watch` (part of `make test` and `make check`) | builds `bin/wristnav-test.prg` with `--unit-test` and runs every `(:test)` function |
-| `make screenshots` | runs the demo build and saves 24 screenshots, 5 s apart, in `bin/shots` |
+| `make screenshots` | runs the demo build and saves 50 screenshots, 5 s apart, in `bin/shots` |
 
 Both call `scripts/sim/sim-shot.sh`, the same script the watchface repository
 uses. It needs Podman and the Connect IQ SDK 8.4.0 in
@@ -60,6 +60,10 @@ origin 52.3676, 4.9041) and then walks it at 6 m per second:
    shows OFF ROUTE and asks for a new route.
 3. The "phone" answers with a route from the walker's position; the watch
    shows "New route +40 m" and guides along it to the arrival.
+4. A trip by public transport, a scene every 5 s (`Demo.trip`): the
+   timetables of a train with platforms and of a tram, with UP and DOWN; then
+   metro 52 without GPS, with its stops, the next-stop page, "Get off now",
+   the data page and the summary.
 
 The demo build never transmits (`Demo.SIMULATED_PHONE`), so the
 no-connection dialog cannot cover the screenshots, and it reports the phone

@@ -17,6 +17,7 @@ import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.track.TrackRoute
+import io.github.jsnjack.wristnav.transit.RideLeg
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitPlanner
 import io.github.jsnjack.wristnav.transit.Trip
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.util.Locale
 
 /** A destination. */
@@ -165,12 +167,20 @@ class NavigationSession(
     private var tripStart: LatLon? = null
     private var tripOptions = TransitOptions()
     private var tripOrigin: Grid? = null
+    /** The latest departures of each ride of the current route, by its index, for the watch's hello. */
+    private val departures = HashMap<Int, List<RideLeg>>()
+    /** The rides whose departures are being asked for. */
+    private val asking = HashSet<Int>()
     /** When the walk started or the watch last asked for a reroute, and which, for the timing log. */
     private var waitingSince = 0L
     private var waitingFor = ""
 
     /** The street download in progress or waiting to retry; tests join it. */
     var streetsJob: Job? = null
+        private set
+
+    /** The first departures of a trip on their way; tests join it. */
+    var departuresJob: Job? = null
         private set
 
     private val phase get() = mutableState.value.phase
@@ -376,6 +386,7 @@ class NavigationSession(
         sendRoute()
         if (streetSet != null) sendStreets()
         watch.openApp()
+        loadDepartures()
     }
 
     /**
@@ -409,12 +420,15 @@ class NavigationSession(
                 mutableState.update { it.copy(delivery = it.delivery.copy(route = hasRoute, chunks = heldChunks.size)) }
                 log("watch: hello, route ${if (hasRoute) "held" else "missing"}, ${heldChunks.size} of ${mutableState.value.delivery.of} street chunks")
                 if (!hasRoute) sendRoute()
+                // The watch keeps no departures when it closes.
+                departures.keys.sorted().forEach(::sendDepartures)
                 if (streetSet != null && message.streetsId != streetsId) {
                     // Chunks of this set that reached the watch before its hello need not travel again.
                     sendStreets(heldChunks.toSet())
                 }
             }
             is WatchMessage.Reroute -> if (!rerouting) reroute(message)
+            is WatchMessage.Departures -> if (message.routeId == routeId) askDepartures(message.ride, message.from)
             is WatchMessage.Arrived -> {
                 streetsJob?.cancel()
                 history.arrived(routeId)
@@ -490,6 +504,7 @@ class NavigationSession(
                 )
             }
             sendRoute()
+            loadDepartures()
             if (streetsJob?.isActive != true && !covers(route)) loadStreets()
         } catch (e: RouteException) {
             log("reroute: no route after ${since(waitingSince)} s, ${e.reason}")
@@ -511,6 +526,56 @@ class NavigationSession(
         val planner = transit ?: throw RouteException(RouteException.Reason.SERVICE_DOWN, "no planner")
         val page = planner.plan(from, place.position, tripOptions.copy(time = null, arriveBy = false))
         return page.trips.minByOrNull { it.end } ?: throw RouteException(RouteException.Reason.NO_ROUTE, "no trip")
+    }
+
+    /**
+     * Gets the departures of every ride of a new trip, so the watch has them
+     * before the walker goes underground: from a little before the planned
+     * one, for a walker who gets there early.
+     */
+    private fun loadDepartures() {
+        departures.clear()
+        departuresJob?.cancel()
+        asking.clear()
+        val rides = mutableState.value.trip?.rides.orEmpty()
+        if (rides.isEmpty()) return
+        departuresJob = scope.launch {
+            rides.forEachIndexed { index, ride -> askDepartures(index, ride.start.minusSeconds(EARLY_SECONDS)) }
+        }
+    }
+
+    /**
+     * Asks the planner for the vehicles that take the walker where ride
+     * [index] goes, from [from] on, and sends them to the watch. A failure is
+     * left alone: the watch asks again within a minute.
+     */
+    private suspend fun askDepartures(index: Int, from: Instant) {
+        val state = mutableState.value
+        val ride = state.trip?.rides?.getOrNull(index) ?: return
+        val planner = transit ?: return
+        val id = routeId
+        if (ride.tripId == null || !asking.add(index)) return
+        val began = clock()
+        val found = try {
+            planner.departures(ride, tripOptions, from)
+        } catch (e: RouteException) {
+            log("departures: none for ride ${index + 1} after ${since(began)} s, ${e.reason}")
+            null
+        } finally {
+            // Not those of a newer route, which starts its own.
+            if (id == routeId) asking.remove(index)
+        }
+        if (found == null || id != routeId || phase != Phase.NAVIGATING) return
+        log("departures: ${found.size} for ride ${index + 1}, ${found.count { it.realTime }} live, in ${since(began)} s")
+        departures[index] = found
+        sendDepartures(index)
+    }
+
+    private fun sendDepartures(index: Int) {
+        val found = departures[index] ?: return
+        val route = mutableState.value.route ?: return
+        val ride = route.rides.getOrNull(index) ?: return
+        watch.send(Protocol.departuresMessage(routeId, index, route, ride, found))
     }
 
     /**
@@ -723,6 +788,10 @@ class NavigationSession(
         track = null
         heldChunks.clear()
         rerouting = false
+        departuresJob?.cancel()
+        departuresJob = null
+        departures.clear()
+        asking.clear()
     }
 
     private fun problemFor(e: RouteException): Problem = when (e.reason) {
@@ -753,6 +822,9 @@ class NavigationSession(
 
     private companion object {
         const val NONE = -1
+
+        /** How long before the planned departure the watch's timetable starts. */
+        const val EARLY_SECONDS = 600L
 
         /** The name of a track whose file has none. */
         const val TRACK_NAME = "Track"

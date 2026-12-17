@@ -26,7 +26,10 @@ import java.time.Instant
  * are its real answers of 2026-12-10 for trips on 2026-12-11 at 10:00 in
  * Amsterdam, trimmed to the fields the app reads: from the Rijksmuseum to
  * Noorderpark (metro 52, or tram 1 and metro 52, some with bus 36), and from
- * Dam to Centraal, short enough to walk.
+ * Dam to Centraal, short enough to walk. transitous-departures.json is its
+ * answer of 2026-12-17 for trains from Amsterdam Centraal to Utrecht
+ * Centraal, with two made-up entries: the first train again as another feed
+ * lists it, and a cancelled one.
  */
 class TransitousTest {
     private fun resource(name: String) = javaClass.getResource("/routes/$name")!!.readText()
@@ -111,6 +114,34 @@ class TransitousTest {
         val withWalk = TripPage(Transitous.parse(resource("transitous-dam-centraal.json")).trips)
         assertTrue(Transitous.sorted(withWalk, TransitOptions(preference = TransitPreference.FEWER_TRANSFERS)).trips.first().walkOnly)
     }
+
+    @Test
+    fun departuresAreEveryLineAndPlatformOnceByTime() {
+        val planned = Transitous.parse(resource("transitous-departures.json")).trips[2].rides.single()
+        assertEquals("IC27", planned.line)
+        val departures = Transitous.departures(resource("transitous-departures.json"), planned)
+        // The ICE that two feeds list shows once, and the cancelled IC28 not at all.
+        assertEquals(listOf("5", "4", "4b", "4b", "4b"), departures.map { it.from.platform })
+        assertEquals(listOf("IC27", "IC29", "IC28", "IC27"), departures.drop(1).map { it.line })
+        assertEquals(departures.map { it.start }.sorted(), departures.map { it.start })
+        assertTrue(departures.all { it.realTime && it.tripId != "cancelled" })
+        // Of the two, the one the trip was planned with stays.
+        val ice = Transitous.parse(resource("transitous-departures.json")).trips[1].rides.single()
+        assertEquals(ice.tripId, Transitous.departures(resource("transitous-departures.json"), ice).first().tripId)
+    }
+
+    @Test
+    fun departuresAreAskedFromStopToStopWithoutAPosition() {
+        val ride = Transitous.parse(resource("transitous-departures.json")).trips[2].rides.single()
+        val after = Instant.parse("2026-12-17T09:24:00Z")
+        val url = Transitous.departuresUrl(ride, TransitOptions(kinds = setOf(TransitKind.TRAIN), wheelchair = true, time = t(1), arriveBy = true), after)
+        assertTrue(url, url.contains("?fromPlace=nl-OpenOV_2992187&toPlace=nl-OpenOV_2993997&time=2026-12-17T09:24:00Z&maxTransfers=0&"))
+        // What the walker can ride counts; when they first planned to leave does not.
+        assertTrue(url, url.contains("&transitModes=HIGHSPEED_RAIL,") && url.contains("&pedestrianProfile=WHEELCHAIR"))
+        assertFalse(url, url.contains("arriveBy") || url.contains(t(1).toString()))
+    }
+
+    private fun t(seconds: Long): Instant = Instant.ofEpochSecond(1_797_000_000 + seconds)
 
     @Test
     fun stopNamesLoseTheirTown() {

@@ -52,6 +52,7 @@ import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.FavouriteKind
 import io.github.jsnjack.wristnav.search.SavedPlaces
+import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.ui.HereColor
 import io.github.jsnjack.wristnav.ui.HistoryActions
 import io.github.jsnjack.wristnav.ui.HistoryScreen
@@ -67,6 +68,7 @@ import io.github.jsnjack.wristnav.ui.StopColor
 import io.github.jsnjack.wristnav.ui.RouteColor
 import io.github.jsnjack.wristnav.ui.routeColor
 import io.github.jsnjack.wristnav.ui.WalkedColor
+import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
@@ -316,11 +318,41 @@ class ScreenshotTest {
         val oost = loop(LatLon(52.3600, 4.9350), 900.0)
         return listOf(
             made("2026-12-10T16:32:00Z", TravelMode.WALK, centraal, walk, listOf(detour), 14, 1050.0, reroutes = listOf(walk.points[14]), stopAt = 30),
-            made("2026-12-09T08:05:00Z", TravelMode.TRANSIT, Place("Noorderpark", LatLon(52.3893, 4.9255)), trip, tripWalks, 14, 1020.0, aboard = 1260),
+            made("2026-12-09T08:05:00Z", TravelMode.TRANSIT, Place("Noorderpark", LatLon(52.3893, 4.9255)), trip, tripWalks, 14, 1020.0, aboard = 1260)
+                .let { it.copy(recorded = it.recorded!!.copy(rides = taken(it.recorded!!.start))) },
             made("2026-12-07T10:15:00Z", TravelMode.CYCLE, Place("Vondelpark", LatLon(52.3580, 4.8686)), route(vondel), listOf(vondel), 22, 5400.0),
             made("2026-12-05T18:40:00Z", TravelMode.CYCLE, Place("Sportfondsenbad Oost", LatLon(52.3580, 4.9300)), route(oost), listOf(oost), 35, 8900.0),
             made("2026-11-28T14:00:00Z", TravelMode.WALK, Place("Station Sloterdijk", LatLon(52.3889, 4.8380)), route(vondel), listOf(vondel), 48, 3700.0, isTrack = true),
         )
+    }
+
+    /** A tram and a metro, as the watch reports them; white on the tram's yellow would be too faint. */
+    private fun taken(start: Instant) = listOf(
+        RideTaken(
+            TransitKind.TRAM, "2", "Centraal Station", 0xFFFFCC00.toInt(), null, "Rijksmuseum", "Dam",
+            start.plusSeconds(240), start.plusSeconds(840),
+        ),
+        RideTaken(
+            TransitKind.METRO, "52", "Noord", 0xFF00ADEF.toInt(), "2", "Rokin", "Noorderpark",
+            start.plusSeconds(1080), start.plusSeconds(1500),
+        ),
+    )
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun journeyTransitDark() = capture("9-journey-transit-dark") {
+        JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+    }
+
+    @Test
+    fun journeyRides() {
+        // The end of a trip's page: the lines ridden, between sent and arrived.
+        compose.setContent {
+            Screen { JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+        }
+        compose.onNodeWithText("Arrived", substring = true).performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("9-journey-rides"))
     }
 
     private fun made(

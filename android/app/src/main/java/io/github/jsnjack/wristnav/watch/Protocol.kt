@@ -9,6 +9,9 @@ import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
+import io.github.jsnjack.wristnav.transit.RideLeg
+import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.transit.TripRoute
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
@@ -87,6 +90,13 @@ sealed interface WatchMessage {
     data class Arrived(val routeId: Int) : WatchMessage
 
     /**
+     * The walker comes to ride [ride] of the route, waits for it or is on it:
+     * the watch asks for its departures from [from] on, with live times
+     * (since 0.26).
+     */
+    data class Departures(val routeId: Int, val ride: Int, val from: Instant) : WatchMessage
+
+    /**
      * Navigation was stopped on the watch: the walk ended there, with its
      * [summary] from a watch app since 0.19.
      */
@@ -125,11 +135,32 @@ data class WatchSummary(
     val track: List<LatLon>,
     /** When each point of [track] was reached; empty from a watch app before 0.20. */
     val trackAt: List<Instant> = emptyList(),
+    /** The rides on public transport, in order; empty from a watch app before 0.26. */
+    val rides: List<RideTaken> = emptyList(),
 ) {
     /** From the start to the end on the watch, stops and pauses included. */
     val totalSeconds: Long get() = Duration.between(start, end).seconds
 
     override fun toString() = "WatchSummary(routes=$routeIds, ${track.size} track points)"
+}
+
+/**
+ * A ride on public transport the walker took, as the watch followed it: on
+ * [line] towards [headsign], in the line's colour (ARGB, null without one),
+ * from [from], at [platform] where known, to [to].
+ */
+data class RideTaken(
+    val kind: TransitKind,
+    val line: String,
+    val headsign: String,
+    val colour: Int?,
+    val platform: String?,
+    val from: String,
+    val to: String,
+    val boarded: Instant,
+    val left: Instant,
+) {
+    val seconds: Long get() = Duration.between(boarded, left).seconds
 }
 
 /** The route reaches farther from its start than the watch's int16 grid holds (about 32 km). */
@@ -208,9 +239,10 @@ object Protocol {
 
     /**
      * One ride for the watch: `[board, alight, line, headsign, colour,
-     * platform, departs, arrives, stops]` with point indices, the line's
-     * colour as 0xRRGGBB (−1 for none), the platform ("" for none), times in
-     * seconds since 1970, and the stops as `[index, name, arrives]`.
+     * platform, departs, arrives, stops, key, board name, kind]` with point
+     * indices, the line's colour as 0xRRGGBB (−1 for none), the platform (""
+     * for none), times in seconds since 1970, the stops as `[index, name,
+     * arrives]`, and the key that names the vehicle in [departuresMessage].
      */
     private fun rideEntry(ride: Ride): List<Any> = listOf(
         ride.board,
@@ -222,7 +254,49 @@ object Protocol {
         ride.departs.epochSecond.toInt(),
         ride.arrives.epochSecond.toInt(),
         ride.stops.map { listOf(it.index, it.name.take(MAX_NAME), it.arrives.epochSecond.toInt()) },
+        key(ride.tripId),
+        ride.boardName.take(MAX_NAME),
+        ride.kind.code,
     )
+
+    /**
+     * A vehicle's number for the watch: the same for the same [tripId] in
+     * every message, also after the phone app restarted; −1 without an id,
+     * and then the watch asks for no departures.
+     */
+    fun key(tripId: String?): Int = tripId?.let { it.hashCode() and Int.MAX_VALUE } ?: -1
+
+    /**
+     * The [departures] for ride [index] of route [id], which is [ride] of
+     * [route]: `[key, kind, line, headsign, colour, platform, departs, live
+     * 1/0, pattern, times]` each, with times in seconds since 1970. "stops"
+     * holds the patterns, the stops vehicles make up to the walker's as
+     * `[name, thousandths of the ride]`, once for all that share one.
+     */
+    fun departuresMessage(id: Int, index: Int, route: WalkRoute, ride: Ride, departures: List<RideLeg>): Map<String, Any> {
+        val patterns = LinkedHashMap<List<String>, Int>()
+        val stops = ArrayList<List<List<Any>>>()
+        val list = departures.map { leg ->
+            val names = leg.stops.map { it.name.take(MAX_NAME) } + leg.to.name.take(MAX_NAME)
+            val pattern = patterns.getOrPut(names) {
+                stops.add(names.zip(TripRoute.stopParts(leg, route, ride)) { name, part -> listOf(name, part) })
+                stops.size - 1
+            }
+            listOf(
+                key(leg.tripId),
+                leg.kind.code,
+                leg.line.take(MAX_LINE),
+                leg.headsign.take(MAX_NAME),
+                leg.colour?.let { it and 0xFFFFFF } ?: -1,
+                leg.from.platform.orEmpty().take(MAX_LINE),
+                leg.start.epochSecond.toInt(),
+                if (leg.realTime) 1 else 0,
+                pattern,
+                leg.stops.map { TripRoute.arrival(it, leg).epochSecond.toInt() } + leg.end.epochSecond.toInt(),
+            )
+        }
+        return mapOf("t" to "deps", "id" to id, "ride" to index, "stops" to stops, "list" to list)
+    }
 
     /**
      * Splits a street set into messages of whole records, in the set's order,
@@ -287,6 +361,10 @@ object Protocol {
                 WatchMessage.Reroute(int("id") ?: -1, position, int("hdg"))
             }
             "arrived" -> WatchMessage.Arrived(int("id") ?: -1)
+            "deps" -> {
+                val from = (map["from"] as? Number)?.toLong() ?: return null
+                WatchMessage.Departures(int("id") ?: -1, int("ride") ?: return null, Instant.ofEpochSecond(from))
+            }
             "stop" -> WatchMessage.Stop(summary(map))
             else -> null
         }
@@ -319,6 +397,25 @@ object Protocol {
             keptOnGarmin = int("garmin") == 1,
             track = track,
             trackAt = times(map["trkt"] as? String, Instant.ofEpochSecond(start)).takeIf { it.size == track.size }.orEmpty(),
+            rides = (sum["rides"] as? List<*>).orEmpty().mapNotNull { rideTaken(it as? List<*>) },
+        )
+    }
+
+    /** One of the summary's "rides": `[kind, line, headsign, colour, platform, from, to, boarded, left]`. */
+    private fun rideTaken(entry: List<*>?): RideTaken? {
+        if (entry == null || entry.size < 9) return null
+        val boarded = (entry[7] as? Number)?.toLong() ?: return null
+        val left = (entry[8] as? Number)?.toLong() ?: return null
+        return RideTaken(
+            kind = TransitKind.entries.firstOrNull { it.code == (entry[0] as? Number)?.toInt() } ?: TransitKind.OTHER,
+            line = entry[1] as? String ?: return null,
+            headsign = entry[2] as? String ?: "",
+            colour = (entry[3] as? Number)?.toInt()?.takeIf { it >= 0 }?.let { it or (0xFF shl 24) },
+            platform = (entry[4] as? String)?.ifEmpty { null },
+            from = entry[5] as? String ?: "",
+            to = entry[6] as? String ?: "",
+            boarded = Instant.ofEpochSecond(boarded),
+            left = Instant.ofEpochSecond(maxOf(left, boarded)),
         )
     }
 

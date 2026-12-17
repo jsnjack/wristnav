@@ -1,9 +1,11 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-//! Buttons, as in the watch's own activities: UP and DOWN zoom, BACK
-//! switches between the map and the data page, and START pauses and shows
-//! Resume, End walk and Save to Garmin (showPauseMenu). Recording starts
+//! Buttons, as in the watch's own activities: UP and DOWN zoom, or scroll
+//! the timetable and the stops on the ride page, BACK switches between the
+//! map and the data page, and START pauses and shows Resume, End walk and
+//! Save to Garmin (showPauseMenu); on board it shows "I got off" and "Not on
+//! board" instead of Resume (showRideMenu). Recording starts
 //! with the route (NavController.startRecording). Ending the walk shows its
 //! summary, which any button closes, and the app with it. On the arrival
 //! page BACK returns to the map. Without a route BACK leaves the app,
@@ -21,7 +23,9 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (leftSummary()) {
             return true;
         }
-        _c.zoom(true);
+        if (!_c.moveOnRide(-1)) {
+            _c.zoom(true);
+        }
         WatchUi.requestUpdate();
         return true;
     }
@@ -31,7 +35,9 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (leftSummary()) {
             return true;
         }
-        _c.zoom(false);
+        if (!_c.moveOnRide(1)) {
+            _c.zoom(false);
+        }
         WatchUi.requestUpdate();
         return true;
     }
@@ -67,7 +73,10 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (leftSummary()) {
             return true;
         }
-        if (_c.recorder.isRecording()) {
+        if (_c.guidance.ridePhase >= RidePhase.ABOARD) {
+            // The recording rests during the ride, so there is nothing to pause.
+            showRideMenu(_c);
+        } else if (_c.recorder.isRecording()) {
             pause();
         } else if (_c.recorder.hasSession() || _c.guidance.route != null) {
             _c.resumeRecording();
@@ -102,12 +111,30 @@ function showPauseMenu(c as NavController) as Void {
     var word = c.activityWord();
     var menu = new WatchUi.Menu2({:title => Format.capital(word) + " paused"});
     menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, null));
+    pushEndMenu(c, menu, word);
+}
+
+//! The menu on board public transport, for when the watch, following the
+//! timetable without GPS, has it wrong: "I got off" goes on with the walk,
+//! "Not on board" shows the timetable again.
+function showRideMenu(c as NavController) as Void {
+    var ride = c.guidance.currentRide();
+    var title = ride == null ? "" : ride.current.headsign.length() > 0
+        ? ride.current.line + " to " + ride.current.headsign : ride.current.line;
+    var menu = new WatchUi.Menu2({:title => title});
+    menu.addItem(new WatchUi.MenuItem("I got off", null, :gotOff, null));
+    menu.addItem(new WatchUi.MenuItem("Not on board", null, :notAboard, null));
+    pushEndMenu(c, menu, c.activityWord());
+}
+
+//! Adds both ways to end the walk and shows the menu.
+function pushEndMenu(c as NavController, menu as WatchUi.Menu2, word as String) as Void {
     menu.addItem(new WatchUi.MenuItem("End " + word, null, :end, null));
     menu.addItem(new WatchUi.MenuItem("Save to Garmin", null, :garmin, null));
     WatchUi.pushView(menu, new PauseMenuDelegate(c), WatchUi.SLIDE_UP);
 }
 
-//! Acts on the pause menu.
+//! Acts on the pause menu and the ride menu.
 class PauseMenuDelegate extends WatchUi.Menu2InputDelegate {
     private var _c as NavController;
 
@@ -121,6 +148,10 @@ class PauseMenuDelegate extends WatchUi.Menu2InputDelegate {
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         if (id == :resume) {
             _c.resumeRecording();
+        } else if (id == :gotOff) {
+            _c.gotOff();
+        } else if (id == :notAboard) {
+            _c.notAboard();
         } else if (id == :end) {
             _c.finishWalk(false);
         } else if (id == :garmin) {

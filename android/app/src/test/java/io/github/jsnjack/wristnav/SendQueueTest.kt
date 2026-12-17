@@ -56,6 +56,29 @@ class SendQueueTest {
         assertEquals(listOf("stop"), q.labels())
     }
 
+    private fun departures(route: Int, ride: Int, at: Int) = mapOf("t" to "deps", "id" to route, "ride" to ride, "at" to at)
+
+    @Test
+    fun newerDeparturesReplaceThoseOfTheSameRide() {
+        val q = SendQueue()
+        q.addAll(route(1), chunk(7, 0), departures(1, 0, at = 1), departures(1, 1, at = 1), departures(1, 0, at = 2))
+        // Ahead of the streets, and after the route they belong to.
+        assertEquals(listOf("route", "deps", "deps", "streets"), q.messages().map { it["t"] })
+        assertEquals(listOf(1 to 1, 0 to 2), q.messages().filter { it["t"] == "deps" }.map { it["ride"] to it["at"] })
+
+        // A failed one gives way to a newer one, and all go with their route.
+        q.next()
+        val failed = q.next()!!
+        q.add(departures(1, 1, at = 2))
+        q.retry(failed)
+        assertEquals(listOf(0 to 2, 1 to 2), q.messages().filter { it["t"] == "deps" }.map { it["ride"] to it["at"] })
+        q.add(route(2))
+        assertEquals(listOf("route", "streets"), q.messages().map { it["t"] })
+        q.add(departures(2, 0, at = 3))
+        q.add(Protocol.stop())
+        assertEquals(listOf("stop"), q.messages().map { it["t"] })
+    }
+
     @Test
     fun aFailedMessageGoesBackAheadOfItsKind() {
         val q = SendQueue()

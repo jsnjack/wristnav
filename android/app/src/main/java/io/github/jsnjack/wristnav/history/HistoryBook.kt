@@ -236,14 +236,14 @@ class HistoryBook(
         /** The route as kept: simplified, with its rides re-indexed to match. */
         fun planned(route: WalkRoute): Pair<List<LatLon>, List<JourneyRide>> {
             if (route.points.size < 3) {
-                return route.points to route.rides.map { JourneyRide(it.board, it.alight, it.line, it.colour) }
+                return route.points to route.rides.map { JourneyRide(it.board, it.alight, it.line, it.colour, it.kind) }
             }
             val grid = Grid(route.points.first())
             val keep = route.rides.flatMap { listOf(it.board, it.alight) }.toSet()
             val kept = Simplify.indices(route.points.map(grid::toPoint), PLANNED_TOLERANCE_METRES, keep)
             val newIndex = kept.withIndex().associate { (position, original) -> original to position }
             return kept.map { route.points[it] } to
-                route.rides.map { JourneyRide(newIndex.getValue(it.board), newIndex.getValue(it.alight), it.line, it.colour) }
+                route.rides.map { JourneyRide(newIndex.getValue(it.board), newIndex.getValue(it.alight), it.line, it.colour, it.kind) }
         }
 
         /**

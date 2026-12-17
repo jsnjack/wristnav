@@ -209,6 +209,8 @@ data class WalkRoute(
  * [headsign], with the line's colour (ARGB) where the planner has one. The
  * [stops] are those the vehicle makes after the walker gets on, the last
  * one the walker's own; their [RideStop.index] are route points too.
+ * [boardName] is the stop to get on at, and [tripId] the planner's id of this
+ * vehicle's run.
  */
 data class Ride(
     val board: Int,
@@ -221,6 +223,8 @@ data class Ride(
     val departs: Instant,
     val arrives: Instant,
     val stops: List<RideStop>,
+    val boardName: String = "",
+    val tripId: String? = null,
 ) {
     /** The ride with its point indices changed by [map], as when the route is simplified. */
     fun reindexed(map: (Int) -> Int): Ride =

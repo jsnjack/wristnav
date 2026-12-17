@@ -32,6 +32,7 @@ carries the track on into it.
 | `t` | Keys | Meaning |
 |-----|------|---------|
 | `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg`, `legs` | A route to follow from now on. |
+| `deps` | `id`, `ride`, `stops`, `list` | The vehicles that take the walker where a ride of route `id` goes (since 0.26). |
 | `streets` | `sid`, `seq`, `of`, `n`, `data` | One chunk of a street set. |
 | `stop` | | Navigation ended on the phone. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
@@ -56,16 +57,31 @@ carries the track on into it.
 - `dest`: the destination name, cut to 32 characters.
 - `legs`: only on a public transport trip, the rides along the route, in
   order: `[board, alight, line, headsign, colour, platform, departs, arrives,
-  stops]`. `board` and `alight` are point indices, where a turn 9 and a
+  stops, key, board name, kind]`. `board` and `alight` are point indices, where a turn 9 and a
   turn 10 stand; the points between them are the vehicle's line. `line`
   ("52") is cut to 8 characters, `headsign` ("Noord") to 32. `colour` is the
   line's colour as `0xRRGGBB`, −1 for none; `platform` is "" when unknown.
   Times are seconds since 1970 from the timetable, live where the operator
   publishes live times. `stops` lists `[point index, name, arrives]` for
   each stop the vehicle makes after the walker gets on, the last one the
-  walker's own. The simplification keeps every point `legs` names. Legs came
+  walker's own. `key` is the vehicle's number in `deps`, −1 when the planner
+  gave none; `board name` is the stop to get on at; `kind` is 0 bus, 1 metro,
+  2 tram, 3 train, 4 ferry or 5 other (`TransitKind.code`). Those three came
+  in 0.26; without them the watch shows the planned vehicle alone and asks
+  for no departures. The simplification keeps every point `legs` names. Legs came
   in 0.15; an older watch app ignores them, shows turns 9 and 10 as straight
   on and calls a ride off route, and the phone warns that the versions differ.
+- `deps`: `ride` is the ride's place in `legs`, from 0. `list` has one entry a
+  vehicle, by time: `[key, kind, line, headsign, colour, platform, departs,
+  live, pattern, times]`, its fields as in `legs`, and `live` 1 when the
+  operator publishes its live times. `times` says when it reaches each stop
+  up to the walker's, in seconds since 1970. `pattern` is an index into
+  `stops`, which lists those stops once for all vehicles that share them:
+  `[name, part]`, where `part` is how far along the ride the stop lies, in
+  thousandths of the ride's length (1000 for the walker's own), because the
+  watch knows only the planned vehicle's line. A list replaces the one before.
+  `key` is the planner's trip id as a number (`Protocol.key`), the same in
+  every message, so the watch keeps following the vehicle the walker chose.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
   reroute 1/0, mode, GPS only 1/0, colours, speed]` from the phone's settings, with
   the off-route seconds and first alert of the route's mode. Mode is 0 on foot
@@ -120,6 +136,7 @@ and main streets on top whatever the order.
 |-----|------|---------|
 | `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). A walk whose summary the phone has not had yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
+| `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
 | `arrived` | `id` | The walker is within 20 m of the end. |
 | `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after this reached the phone. |
 
@@ -140,6 +157,7 @@ History (docs/navigation.md, "History"). Times are seconds since 1970.
 | `asc` | Ascent in metres; −1 when unknown. |
 | `arr` | When the walker reached the destination; −1 when they did not. |
 | `ride` | 1 for a bike ride, else 0. |
+| `rides` | The rides on public transport, in order (since 0.26): `[kind, line, headsign, colour, platform, from, to, boarded, left]`, with `kind`, `colour` and `platform` as in `legs`, the names of the two stops, and when the walker got on and off. |
 | `garmin` | 1 when Save to Garmin kept the Garmin activity; 0 for End walk. |
 | `lat0`, `lon0` | The grid `trk` lies on; missing when the walk had no route. |
 
@@ -172,14 +190,16 @@ Messages are best effort. `WatchLink` sends one at a time, retries a failed
 message twice after 2 seconds, and then drops it. The link is slow (about 2–3
 s a message, by developers' reports), so its queue (`SendQueue`) puts
 guidance first: a route, `stop` and `locate` go ahead of any street chunks
-still waiting, so a reroute never waits behind a street set. A newer route
-replaces any route still queued, a newer street set replaces older chunks,
-`stop` drops both, and a chunk already queued or on its way is not queued
+still waiting, so a reroute never waits behind a street set. So do `deps`. A
+newer route replaces any route still queued and drops the `deps` of the old
+one, a newer street set replaces older chunks, newer `deps` those of the same
+ride, `stop` drops them all, and a chunk already queued or on its way is not queued
 again. The watch ignores chunks of the set it already holds, so a copy is
 never indexed twice. The hello repairs anything lost: the phone resends the route when the watch's `id`
 differs from the current one, and the street set when `sid` differs, but for
 the chunks listed in `have` when `psid` is the current set: those reached the
-watch already. The watch sends hello 1 second after the app starts, so that
+watch already. It also sends the latest `deps` of each ride, which the watch
+does not keep when it closes. The watch sends hello 1 second after the app starts, so that
 the messages that came while it was closed are read first and listed, and
 whenever it sees the phone connect again (it checks every 5 seconds), so a
 walk survives the phone going out of range. A chunk that arrives after the

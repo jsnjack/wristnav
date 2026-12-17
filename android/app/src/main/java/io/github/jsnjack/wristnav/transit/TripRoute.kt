@@ -9,6 +9,8 @@ import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.track.TrackRoute
+import java.time.Instant
+import kotlin.math.roundToInt
 
 /**
  * A public transport [Trip] as one route for the watch (docs/routing.md,
@@ -64,19 +66,9 @@ object TripRoute {
      * keeps them in order; the walker's own stop is the last point.
      */
     private fun ride(leg: RideLeg, points: List<LatLon>, first: Int, last: Int): Ride {
-        val stops = ArrayList<RideStop>()
-        var from = first
-        for (stop in leg.stops) {
-            var best = from
-            for (i in from..last) {
-                if (Geometry.metres(points[i], stop.position) < Geometry.metres(points[best], stop.position)) best = i
-            }
-            // A stop never shares the point where the walker gets on or off.
-            val index = best.coerceIn(first + 1, maxOf(first + 1, last - 1))
-            stops.add(RideStop(index, stop.name, stop.arrival ?: stop.departure ?: leg.start))
-            from = index
-        }
-        stops.add(RideStop(last, leg.to.name, leg.end))
+        val indices = stopPoints(leg.stops, points, first, last)
+        val stops = leg.stops.mapIndexed { i, stop -> RideStop(indices[i], stop.name, arrival(stop, leg)) } +
+            RideStop(last, leg.to.name, leg.end)
         return Ride(
             board = first,
             alight = last,
@@ -88,6 +80,38 @@ object TripRoute {
             departs = leg.start,
             arrives = leg.end,
             stops = stops,
+            boardName = leg.from.name,
+            tripId = leg.tripId,
         )
+    }
+
+    /** When the vehicle of [leg] reaches [stop]. */
+    fun arrival(stop: Stop, leg: RideLeg): Instant = stop.arrival ?: stop.departure ?: leg.start
+
+    /** The point of each of [stops] on a ride from point [first] to [last]. */
+    private fun stopPoints(stops: List<Stop>, points: List<LatLon>, first: Int, last: Int): List<Int> {
+        var from = first
+        return stops.map { stop ->
+            var best = from
+            for (i in from..last) {
+                if (Geometry.metres(points[i], stop.position) < Geometry.metres(points[best], stop.position)) best = i
+            }
+            // A stop never shares the point where the walker gets on or off.
+            from = best.coerceIn(first + 1, maxOf(first + 1, last - 1))
+            from
+        }
+    }
+
+    /**
+     * How far along [ride] of [route] the stops of [leg] are, another vehicle
+     * between the same two stops, in thousandths of the ride's length; the
+     * last, the walker's own, is 1000. The watch counts stops by them.
+     */
+    fun stopParts(leg: RideLeg, route: WalkRoute, ride: Ride): List<Int> {
+        val points = route.points.subList(ride.board, ride.alight + 1)
+        val along = points.zipWithNext { a, b -> Geometry.metres(a, b) }.runningFold(0.0, Double::plus)
+        val length = along.last()
+        return stopPoints(leg.stops, points, 0, points.size - 1)
+            .map { if (length > 0) (along[it.coerceAtMost(points.size - 1)] * 1000 / length).roundToInt() else 1000 } + 1000
     }
 }

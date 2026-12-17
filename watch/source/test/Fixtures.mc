@@ -1,5 +1,6 @@
 import Toybox.Lang;
 import Toybox.StringUtil;
+import Toybox.Time;
 
 //! Exists only in unit-test builds, so the app can tell it is under test
 //! (WristnavApp.onStart).
@@ -60,8 +61,63 @@ module Fixtures {
         var message = routeMessage(1, [[0, 0], [0, 100], [0, 400], [0, 700], [0, 1000], [100, 1000]],
             [[1, TurnCode.BOARD, "52 to Noord"], [4, TurnCode.ALIGHT, "Noorderpark"], [5, TurnCode.ARRIVE, ""]]);
         message["legs"] = [[1, 4, "52", "Noord", 0x00ADEF, "2", t0 + 300, t0 + 600,
-            [[2, "Rokin", t0 + 400], [3, "Centraal", t0 + 500], [4, "Noorderpark", t0 + 600]]]];
+            [[2, "Rokin", t0 + 400], [3, "Centraal", t0 + 500], [4, "Noorderpark", t0 + 600]], 7, "Vijzelgracht", RideKind.METRO]];
         return message;
+    }
+
+    //! The same trip one stop long, as the ride of 17 December 2026 whose
+    //! "get off" came before the walker had boarded: it leaves at t0 + 300
+    //! and is there at t0 + 360.
+    function oneStopMessage(t0 as Number) as Dictionary {
+        var message = tripMessage(t0);
+        message["legs"] = [[1, 4, "52", "Zuid", 0x00ADEF, "1", t0 + 300, t0 + 360,
+            [[4, "De Pijp", t0 + 360]], 7, "Vijzelgracht", RideKind.METRO]];
+        return message;
+    }
+
+    //! The phone's "deps" for the ride of oneStopMessage: one departure for
+    //! each [key, when it leaves], there 60 seconds later.
+    function departures(list as Array<Array<Number>>) as Dictionary {
+        var entries = [] as Array<Array>;
+        for (var i = 0; i < list.size(); i++) {
+            var leaves = list[i][1];
+            entries.add([list[i][0], RideKind.METRO, "52", "Zuid", 0x00ADEF, "1", leaves, 1, 0, [leaves + 60]]);
+        }
+        return {"t" => "deps", "id" => 1, "ride" => 0, "stops" => [[["De Pijp", 1000]]], "list" => entries};
+    }
+
+    //! Waits for the metro of oneStopMessage in the station, without GPS, with
+    //! departures at t0 + 300, 600 and 900.
+    function waitingUnderground() as Guidance {
+        var g = new Guidance();
+        var route = Route.fromMessage(oneStopMessage(RIDE_T0));
+        g.setRoute(route);
+        route.rides[0].setDepartures(departuresOf([[7, 300], [8, 600], [9, 900]]), false);
+        g.update(0.0f, 90.0f, 0);
+        g.updateRide(RIDE_T0 + 100, false);
+        g.chooseDepartures(RIDE_T0 + 100, 1.25f);
+        return g;
+    }
+
+    //! Departures as the phone sends them: [key, seconds after t0].
+    function departuresOf(list as Array<Array<Number>>) as Array<Departure> {
+        for (var i = 0; i < list.size(); i++) {
+            list[i][1] += RIDE_T0;
+        }
+        var message = departures(list);
+        var entries = message["list"] as Array;
+        var departures = [] as Array<Departure>;
+        for (var i = 0; i < entries.size(); i++) {
+            departures.add(Departure.fromEntry(entries[i] as Object?, message["stops"] as Array) as Departure);
+        }
+        return departures;
+    }
+
+    //! Sets the controller's clock to seconds after RIDE_T0 and runs a tick's
+    //! ride part, as each second does.
+    function rideTickAt(c as NavController, seconds as Number) as Void {
+        c.clockShift = RIDE_T0 + seconds - Time.now().value();
+        c.tickRide();
     }
 
     //! One street record: [kind][count][count x (x, y)].

@@ -180,10 +180,38 @@ module Draw {
         dc.fillRectangle(left + w - pen * 3, top + h, pen * 2, size - h);
     }
 
+    //! How bright a channel of the watch's screen is at each of its four
+    //! levels (00, 55, AA and FF): the sRGB levels made linear, as WCAG's
+    //! contrast formula takes them.
+    const LEVELS = [0.0f, 0.0908f, 0.402f, 1.0f];
+
+    //! The nearest of the watch's 64 colours to one given as 0xRRGGBB.
+    function snap(color as Number) as Number {
+        return level((color >> 16) & 0xFF) * 0x550000 + level((color >> 8) & 0xFF) * 0x5500 + level(color & 0xFF) * 0x55;
+    }
+
+    //! The level, 0 to 3, nearest to a channel from 0 to 255.
+    function level(channel as Number) as Number {
+        return (channel + 42) / 85;
+    }
+
+    //! The WCAG contrast between two colours as the watch shows them, 1 to 21.
+    function contrast(a as Number, b as Number) as Float {
+        var la = luminance(a);
+        var lb = luminance(b);
+        return la > lb ? (la + 0.05f) / (lb + 0.05f) : (lb + 0.05f) / (la + 0.05f);
+    }
+
+    //! How bright a colour is on the watch's screen, from 0 to 1.
+    function luminance(color as Number) as Float {
+        return LEVELS[level((color >> 16) & 0xFF)] * 0.2126f + LEVELS[level((color >> 8) & 0xFF)] * 0.7152f
+            + LEVELS[level(color & 0xFF)] * 0.0722f;
+    }
+
     //! Black or white, whichever reads better on a colour given as 0xRRGGBB.
     function inkOn(color as Number) as Number {
-        var luma = ((color >> 16) & 0xFF) * 299 + ((color >> 8) & 0xFF) * 587 + (color & 0xFF) * 114;
-        return luma > 160000 ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
+        return contrast(color, Graphics.COLOR_BLACK) >= contrast(color, Graphics.COLOR_WHITE)
+            ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
     }
 
     //! A dashed line from (x0, y0) to (x1, y1).

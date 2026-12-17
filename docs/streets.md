@@ -157,3 +157,12 @@ a reroute produces a route with any point farther than radius − 40 m from the
 old route, the phone downloads a new set for the new route and sends it with a
 new `sid` (`NavigationSession.covers`). Until it arrives the watch keeps
 drawing the old set.
+
+The route draws twice, first wider in the background's colour as an edge,
+then in its own (`MapView.drawRoute`). A frame finds the visible segments
+once, leaves out points less than 4 px from the one before, and stops after
+200 segments (`ROUTE_BUDGET`); the walker sees the rest on getting nearer.
+Above 100 drawn segments the edge is left out (`OUTLINE_BUDGET`). On
+2026-12-17 a demo build with 1,320 street points, a full track and the whole
+route on the screen at the widest zoom had about 25,000 bytecodes to spare
+with 200, 400 and 800 route points. Version 0.25 crashed there from about 500.

@@ -1,0 +1,321 @@
+{
+ "direct": [],
+ "itineraries": [
+  {
+   "startTime": "2026-12-17T09:33:00Z",
+   "endTime": "2026-12-17T09:59:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "HIGHSPEED_RAIL",
+     "startTime": "2026-12-17T09:33:00Z",
+     "endTime": "2026-12-17T09:59:00Z",
+     "realTime": true,
+     "cancelled": false,
+     "headsign": "Frankfurt (M) Hbf",
+     "agencyName": "NS International",
+     "routeShortName": "ICE 123",
+     "displayName": "ICE 123",
+     "tripId": "20261217_10:31_de-DELFI_1",
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992190",
+      "lat": 52.378765,
+      "lon": 4.900467400000001,
+      "level": -3.0,
+      "departure": "2026-12-17T09:33:00Z",
+      "track": "5"
+     },
+     "to": {
+      "name": "Utrecht Centraal",
+      "stopId": "nl-OpenOV_2994000",
+      "lat": 52.089639999999996,
+      "lon": 5.108910599999999,
+      "level": 0.0,
+      "arrival": "2026-12-17T09:59:00Z",
+      "track": "19"
+     },
+     "intermediateStops": []
+    }
+   ]
+  },
+  {
+   "startTime": "2026-12-17T09:33:00Z",
+   "endTime": "2026-12-17T09:59:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "HIGHSPEED_RAIL",
+     "startTime": "2026-12-17T09:33:00Z",
+     "endTime": "2026-12-17T09:59:00Z",
+     "realTime": true,
+     "cancelled": false,
+     "headsign": "Frankfurt (M) Hbf",
+     "agencyName": "NS International",
+     "routeShortName": "ICE",
+     "displayName": "ICE 123",
+     "tripId": "20261217_10:31_nl-OpenOV_399184080",
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992190",
+      "lat": 52.378765,
+      "lon": 4.900467400000001,
+      "level": -3.0,
+      "departure": "2026-12-17T09:33:00Z",
+      "track": "5"
+     },
+     "to": {
+      "name": "Utrecht Centraal",
+      "stopId": "nl-OpenOV_2994000",
+      "lat": 52.089639999999996,
+      "lon": 5.108910599999999,
+      "level": 0.0,
+      "arrival": "2026-12-17T09:59:00Z",
+      "track": "19"
+     },
+     "intermediateStops": []
+    }
+   ]
+  },
+  {
+   "startTime": "2026-12-17T09:34:00Z",
+   "endTime": "2026-12-17T10:02:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "REGIONAL_RAIL",
+     "startTime": "2026-12-17T09:34:00Z",
+     "endTime": "2026-12-17T10:02:00Z",
+     "realTime": true,
+     "cancelled": false,
+     "headsign": "Maastricht",
+     "agencyName": "NS",
+     "routeShortName": "IC27",
+     "displayName": "IC27",
+     "tripId": "20261217_09:57_nl-OpenOV_399187532",
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992187",
+      "lat": 52.378730000000004,
+      "lon": 4.900357700000001,
+      "level": -3.0,
+      "departure": "2026-12-17T09:34:00Z",
+      "track": "4"
+     },
+     "to": {
+      "name": "Utrecht Centraal",
+      "stopId": "nl-OpenOV_2993997",
+      "lat": 52.08968699999999,
+      "lon": 5.1090612,
+      "level": 0.0,
+      "arrival": "2026-12-17T10:02:00Z",
+      "track": "18"
+     },
+     "intermediateStops": [
+      {
+       "name": "Amsterdam Amstel",
+       "stopId": "nl-OpenOV_2992155",
+       "lat": 52.34658399999999,
+       "lon": 4.917180999999999,
+       "arrival": "2026-12-17T09:44:00Z",
+       "departure": "2026-12-17T09:44:00Z",
+       "track": "4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "startTime": "2026-12-17T09:45:00Z",
+   "endTime": "2026-12-17T10:11:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "REGIONAL_RAIL",
+     "startTime": "2026-12-17T09:45:00Z",
+     "endTime": "2026-12-17T10:11:00Z",
+     "realTime": true,
+     "cancelled": false,
+     "headsign": "Heerlen",
+     "agencyName": "NS",
+     "routeShortName": "IC29",
+     "displayName": "IC29",
+     "tripId": "20261217_09:39_nl-OpenOV_399192344",
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992189",
+      "lat": 52.378418,
+      "lon": 4.901213000000001,
+      "level": 1.0,
+      "departure": "2026-12-17T09:45:00Z",
+      "track": "4b"
+     },
+     "to": {
+      "name": "Utrecht Centraal",
+      "stopId": "nl-OpenOV_2993997",
+      "lat": 52.08968699999999,
+      "lon": 5.1090612,
+      "level": 0.0,
+      "arrival": "2026-12-17T10:11:00Z",
+      "track": "18"
+     },
+     "intermediateStops": [
+      {
+       "name": "Amsterdam Amstel",
+       "stopId": "nl-OpenOV_2992155",
+       "lat": 52.34658399999999,
+       "lon": 4.917180999999999,
+       "arrival": "2026-12-17T09:52:00Z",
+       "departure": "2026-12-17T09:52:00Z",
+       "track": "4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "startTime": "2026-12-17T09:54:00Z",
+   "endTime": "2026-12-17T10:21:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "REGIONAL_RAIL",
+     "startTime": "2026-12-17T09:54:00Z",
+     "endTime": "2026-12-17T10:21:00Z",
+     "realTime": true,
+     "cancelled": false,
+     "headsign": "Nijmegen",
+     "agencyName": "NS",
+     "routeShortName": "IC28",
+     "displayName": "IC28",
+     "tripId": "20261217_09:34_nl-OpenOV_399189064",
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992189",
+      "lat": 52.378418,
+      "lon": 4.901213000000001,
+      "level": 1.0,
+      "departure": "2026-12-17T09:54:00Z",
+      "track": "4b"
+     },
+     "to": {
+      "name": "Utrecht Centraal",
+      "stopId": "nl-OpenOV_2994000",
+      "lat": 52.089639999999996,
+      "lon": 5.108910599999999,
+      "level": 0.0,
+      "arrival": "2026-12-17T10:21:00Z",
+      "track": "19"
+     },
+     "intermediateStops": [
+      {
+       "name": "Amsterdam Amstel",
+       "stopId": "nl-OpenOV_2992155",
+       "lat": 52.34658399999999,
+       "lon": 4.917180999999999,
+       "arrival": "2026-12-17T10:01:00Z",
+       "departure": "2026-12-17T10:02:00Z",
+       "track": "4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "startTime": "2026-12-17T10:04:00Z",
+   "endTime": "2026-12-17T10:31:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "REGIONAL_RAIL",
+     "startTime": "2026-12-17T10:04:00Z",
+     "endTime": "2026-12-17T10:31:00Z",
+     "realTime": true,
+     "cancelled": false,
+     "headsign": "Maastricht",
+     "agencyName": "NS",
+     "routeShortName": "IC27",
+     "displayName": "IC27",
+     "tripId": "20261217_10:27_nl-OpenOV_399184626",
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992189",
+      "lat": 52.378418,
+      "lon": 4.901213000000001,
+      "level": 1.0,
+      "departure": "2026-12-17T10:04:00Z",
+      "track": "4b"
+     },
+     "to": {
+      "name": "Utrecht Centraal",
+      "stopId": "nl-OpenOV_2993997",
+      "lat": 52.08968699999999,
+      "lon": 5.1090612,
+      "level": 0.0,
+      "arrival": "2026-12-17T10:31:00Z",
+      "track": "18"
+     },
+     "intermediateStops": [
+      {
+       "name": "Amsterdam Amstel",
+       "stopId": "nl-OpenOV_2992155",
+       "lat": 52.34658399999999,
+       "lon": 4.917180999999999,
+       "arrival": "2026-12-17T10:12:00Z",
+       "departure": "2026-12-17T10:12:00Z",
+       "track": "4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "startTime": "2026-12-17T09:54:00Z",
+   "endTime": "2026-12-17T10:21:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "REGIONAL_RAIL",
+     "startTime": "2026-12-17T09:50:00Z",
+     "endTime": "2026-12-17T10:21:00Z",
+     "realTime": true,
+     "cancelled": true,
+     "headsign": "Nijmegen",
+     "agencyName": "NS",
+     "routeShortName": "IC28",
+     "displayName": "IC28",
+     "tripId": "cancelled",
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992189",
+      "lat": 52.378418,
+      "lon": 4.901213000000001,
+      "level": 1.0,
+      "departure": "2026-12-17T09:54:00Z",
+      "track": "4b"
+     },
+     "to": {
+      "name": "Utrecht Centraal",
+      "stopId": "nl-OpenOV_2994000",
+      "lat": 52.089639999999996,
+      "lon": 5.108910599999999,
+      "level": 0.0,
+      "arrival": "2026-12-17T10:21:00Z",
+      "track": "19"
+     },
+     "intermediateStops": [
+      {
+       "name": "Amsterdam Amstel",
+       "stopId": "nl-OpenOV_2992155",
+       "lat": 52.34658399999999,
+       "lon": 4.917180999999999,
+       "arrival": "2026-12-17T10:01:00Z",
+       "departure": "2026-12-17T10:02:00Z",
+       "track": "4"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

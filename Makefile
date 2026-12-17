@@ -141,11 +141,12 @@ route-check: version
 	@$(ANDROID_GRADLE) :app:testDebugUnitTest -PliveRoutes=$(ROUTE_REPORT) || { cat $(ROUTE_REPORT) 2>/dev/null; exit 1; }
 	@cat $(ROUTE_REPORT)
 
-# Runs the demo build (a walk with a missed turn and a reroute) in the headless
-# simulator: 24 screenshots, 5 seconds apart, in bin/shots.
+# Runs the demo build (a walk with a missed turn and a reroute, then a trip by
+# public transport) in the headless simulator: 50 screenshots, 5 seconds
+# apart, in bin/shots.
 screenshots: $(DEMO_PRG) | need-podman
 	rm -rf $(SHOTS)
-	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 24 5 >/dev/null
+	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 50 5 >/dev/null
 	@echo "==> screenshots in $(SHOTS)"
 
 install: apk

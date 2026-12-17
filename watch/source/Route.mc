@@ -45,27 +45,123 @@ class Turn {
     }
 }
 
+//! What a ride is on, as the phone numbers it (docs/protocol.md, "legs").
+module RideKind {
+    enum {
+        BUS = 0,
+        METRO = 1,
+        TRAM = 2,
+        TRAIN = 3,
+        FERRY = 4,
+        OTHER = 5
+    }
+}
+
+//! One vehicle that takes the walker from a ride's stop to the stop where
+//! they get off (docs/protocol.md, "deps"). Times are seconds since 1970, as
+//! Time.now().value() gives them, live where the operator publishes them.
+class Departure {
+    //! The phone's number for this vehicle's trip; -1 from a phone before 0.26.
+    public var key as Number = -1;
+    public var kind as Number = RideKind.OTHER;
+    public var line as String = "";
+    public var headsign as String = "";
+    //! The line's colour as 0xRRGGBB; -1 when it has none.
+    public var colour as Number = -1;
+    //! The platform or track; empty when unknown.
+    public var platform as String = "";
+    public var departs as Number = 0;
+    public var live as Boolean = false;
+    //! The stops after the walker gets on, the last one the walker's own,
+    //! when the vehicle reaches each, and how far along the ride each is, in
+    //! thousandths of the way from the first stop to the walker's.
+    public var stopNames as Array<String> = [] as Array<String>;
+    public var stopTimes as Array<Number> = [] as Array<Number>;
+    public var stopParts as Array<Number> = [] as Array<Number>;
+
+    function initialize() {
+    }
+
+    //! When it reaches the walker's stop.
+    function arrives() as Number {
+        return stopTimes.size() > 0 ? stopTimes[stopTimes.size() - 1] : departs;
+    }
+
+    //! One entry of a "deps" message's "list" with its "stops", or null when
+    //! a field is missing or of the wrong type.
+    static function fromEntry(entry as Object?, patterns as Array) as Departure? {
+        if (!(entry instanceof Array) || entry.size() < 10) {
+            return null;
+        }
+        for (var i = 0; i < 9; i++) {
+            var value = entry[i];
+            var text = i == 2 || i == 3 || i == 5;
+            if (text ? !(value instanceof String) : !(value instanceof Number)) {
+                return null;
+            }
+        }
+        var pattern = entry[8] as Number;
+        var times = entry[9];
+        if (pattern < 0 || pattern >= patterns.size() || !(times instanceof Array)) {
+            return null;
+        }
+        var stops = patterns[pattern];
+        if (!(stops instanceof Array) || stops.size() == 0 || stops.size() != times.size()) {
+            return null;
+        }
+        var d = new Departure();
+        d.key = entry[0] as Number;
+        d.kind = entry[1] as Number;
+        d.line = entry[2] as String;
+        d.headsign = entry[3] as String;
+        d.colour = entry[4] as Number;
+        d.platform = entry[5] as String;
+        d.departs = entry[6] as Number;
+        d.live = (entry[7] as Number) == 1;
+        for (var i = 0; i < stops.size(); i++) {
+            var stop = stops[i];
+            var time = times[i];
+            if (!(stop instanceof Array) || stop.size() < 2 || !(stop[0] instanceof String)
+                    || !(stop[1] instanceof Number) || !(time instanceof Number)) {
+                return null;
+            }
+            d.stopNames.add(stop[0] as String);
+            d.stopParts.add(stop[1] as Number);
+            d.stopTimes.add(time as Number);
+        }
+        return d;
+    }
+}
+
 //! A ride on public transport within a route (docs/protocol.md, "legs"):
-//! on at point board, off at point alight, and the stops the vehicle makes
-//! after the walker gets on, the last one the walker's own. Times are
-//! seconds since 1970, as Time.now().value() gives them.
+//! on at point board, off at point alight. Several departures may take the
+//! walker there; the fields from line on describe the one the watch follows
+//! (follow), the planned one at first.
 class Ride {
+    //! A departure stays in the list this long after its time: the timetable
+    //! has whole minutes, and vehicles run late.
+    const GONE_SECONDS = 60;
+
     public var board as Number;
     public var alight as Number;
     //! Metres from the start of the route to where the walker gets on and off.
     public var boardAlong as Float = 0.0f;
     public var alightAlong as Float = 0.0f;
-    public var line as String;
-    public var headsign as String;
-    //! The line's colour as 0xRRGGBB; -1 when it has none.
-    public var colour as Number;
-    //! The platform or track; empty when unknown.
-    public var platform as String;
-    public var departs as Number;
-    public var arrives as Number;
-    public var stopNames as Array<String> = [] as Array<String>;
-    public var stopTimes as Array<Number> = [] as Array<Number>;
-    //! Metres from the start of the route to each stop.
+    //! The stop to get on at; empty from a phone before 0.26.
+    public var boardName as String = "";
+
+    //! The departures the phone knows, by time (setDepartures).
+    public var departures as Array<Departure> = [] as Array<Departure>;
+    //! The one the phone planned the trip with.
+    public var plannedKey as Number = -1;
+    //! The one followed, and whether the walker chose it themselves.
+    public var current as Departure;
+    public var taken as Boolean = false;
+    //! The walker said at this time that they were not on board: only a
+    //! later departure counts (Guidance.notAboard).
+    public var notBefore as Number = 0;
+
+    //! Metres from the start of the route to each stop of current.
     public var stopAlong as Array<Float> = [] as Array<Float>;
 
     function initialize(entry as Array, cum as Array<Float>) {
@@ -74,27 +170,154 @@ class Ride {
         alight = clamp(entry[1] as Number, last);
         boardAlong = cum[board];
         alightAlong = cum[alight];
-        line = entry[2] as String;
-        headsign = entry[3] as String;
-        colour = entry[4] as Number;
-        platform = entry[5] as String;
-        departs = entry[6] as Number;
-        arrives = entry[7] as Number;
+        var d = new Departure();
+        d.line = entry[2] as String;
+        d.headsign = entry[3] as String;
+        d.colour = entry[4] as Number;
+        d.platform = entry[5] as String;
+        d.departs = entry[6] as Number;
+        var length = alightAlong - boardAlong;
         var stops = entry[8] as Array<Array>;
         for (var i = 0; i < stops.size(); i++) {
-            stopAlong.add(cum[clamp(stops[i][0] as Number, last)]);
-            stopNames.add(stops[i][1] as String);
-            stopTimes.add(stops[i][2] as Number);
+            var along = cum[clamp(stops[i][0] as Number, last)] - boardAlong;
+            d.stopParts.add(length > 0.0f ? (along * 1000.0f / length + 0.5f).toNumber() : 1000);
+            d.stopNames.add(stops[i][1] as String);
+            d.stopTimes.add(stops[i][2] as Number);
         }
+        // Since 0.26: the planned departure's key, the stop's name and the kind.
+        if (entry.size() >= 12 && entry[9] instanceof Number && entry[10] instanceof String && entry[11] instanceof Number) {
+            d.key = entry[9] as Number;
+            boardName = entry[10] as String;
+            d.kind = entry[11] as Number;
+        }
+        plannedKey = d.key;
+        departures.add(d);
+        current = d;
+        follow(d);
     }
 
     private function clamp(index as Number, last as Number) as Number {
         return index < 0 ? 0 : index > last ? last : index;
     }
 
+    //! Follows this departure from now on: its times, stops and platform.
+    function follow(departure as Departure) as Void {
+        current = departure;
+        stopAlong = [] as Array<Float>;
+        for (var i = 0; i < departure.stopParts.size(); i++) {
+            stopAlong.add(boardAlong + (alightAlong - boardAlong) * departure.stopParts[i] / 1000.0f);
+        }
+    }
+
+    //! Follows the departure step places later (earlier when negative) in the
+    //! timetable: the walker chose it. Returns false at the list's ends.
+    function take(epoch as Number, step as Number) as Boolean {
+        var list = coming(epoch);
+        var at = list.indexOf(current) + step;
+        if (at < 0 || at >= list.size()) {
+            return false;
+        }
+        follow(list[at]);
+        taken = true;
+        return true;
+    }
+
+    //! Takes the phone's list, sorted by time here. The followed departure
+    //! keeps being followed with its new times. When the phone dropped it
+    //! (cancelled), it stays only with keep, for a walker on board.
+    function setDepartures(list as Array<Departure>, keep as Boolean) as Void {
+        var sorted = [] as Array<Departure>;
+        var found = null as Departure?;
+        for (var i = 0; i < list.size(); i++) {
+            var d = list[i];
+            if (d.key == current.key) {
+                found = d;
+            }
+            insert(sorted, d);
+        }
+        if (found == null && keep) {
+            found = current;
+            insert(sorted, current);
+        }
+        departures = sorted;
+        if (found != null) {
+            follow(found);
+        } else {
+            taken = false;
+        }
+    }
+
+    private function insert(sorted as Array<Departure>, d as Departure) as Void {
+        sorted.add(d);
+        var i = sorted.size() - 1;
+        while (i > 0 && sorted[i - 1].departs > d.departs) {
+            sorted[i] = sorted[i - 1];
+            i--;
+        }
+        sorted[i] = d;
+    }
+
+    //! True until the departure's time is GONE_SECONDS ago, unless the
+    //! walker said they were not on it.
+    function isComing(d as Departure, epoch as Number) as Boolean {
+        return d.departs > notBefore && epoch < d.departs + GONE_SECONDS;
+    }
+
+    //! The departures still to come, for the timetable.
+    function coming(epoch as Number) as Array<Departure> {
+        var list = [] as Array<Departure>;
+        for (var i = 0; i < departures.size(); i++) {
+            if (isComing(departures[i], epoch)) {
+                list.add(departures[i]);
+            }
+        }
+        return list;
+    }
+
+    //! Follows the departure that gets to the walker's stop first among those
+    //! they can catch, being at the stop at time reach. The planned one and
+    //! the one followed already count while they have not left and the walker
+    //! is at most tight seconds late for them. A departure the walker chose
+    //! stays until it is gone. Returns true when it changed.
+    function choose(epoch as Number, reach as Number, tight as Number) as Boolean {
+        if (taken && isComing(current, epoch)) {
+            return false;
+        }
+        taken = false;
+        var best = null as Departure?;
+        for (var i = 0; i < departures.size(); i++) {
+            var d = departures[i];
+            var catchable = d.departs >= reach
+                || ((d.key == plannedKey || d == current) && d.departs + tight >= reach);
+            if (isComing(d, epoch) && catchable && (best == null || d.arrives() < best.arrives())) {
+                best = d;
+            }
+        }
+        if (best == null || best == current) {
+            return false;
+        }
+        follow(best);
+        return true;
+    }
+
+    //! Follows the departure nearest to epoch: the vehicle just left with
+    //! the walker on it, whichever the watch expected.
+    function chooseNearest(epoch as Number) as Void {
+        var best = current;
+        for (var i = 0; i < departures.size(); i++) {
+            if ((departures[i].departs - epoch).abs() < (best.departs - epoch).abs()) {
+                best = departures[i];
+            }
+        }
+        if (best != current) {
+            follow(best);
+        }
+    }
+
     //! The stop to get off at.
     function exitName() as String {
-        return stopNames.size() > 0 ? stopNames[stopNames.size() - 1] : "";
+        var names = current.stopNames;
+        return names.size() > 0 ? names[names.size() - 1] : "";
     }
 
     //! True when a "legs" entry has every field of the right type, so a

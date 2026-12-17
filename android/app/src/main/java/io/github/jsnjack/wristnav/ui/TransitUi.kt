@@ -328,20 +328,22 @@ private fun LegChip(leg: Leg) {
             Icon(AppIcons.Walk, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             Text(minutes(leg.seconds), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        is RideLeg -> LineBadge(leg)
+        is RideLeg -> LineBadge(leg.kind, leg.line, leg.colour)
     }
 }
 
-/** The line's name on its colour, after its mode's icon. */
+/** The [line]'s name on its [colour], after the icon of its [kind] where known. */
 @Composable
-fun LineBadge(ride: RideLeg) {
-    val background = ride.colour?.let { Color(it) } ?: MaterialTheme.colorScheme.secondaryContainer
-    val ink = if (ride.colour == null) MaterialTheme.colorScheme.onSecondaryContainer else inkOn(background)
+fun LineBadge(kind: TransitKind?, line: String, colour: Int?) {
+    val background = colour?.let { Color(it) } ?: MaterialTheme.colorScheme.secondaryContainer
+    val ink = if (colour == null) MaterialTheme.colorScheme.onSecondaryContainer else inkOn(background)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(kindIcon(ride.kind), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(3.dp))
+        if (kind != null) {
+            Icon(kindIcon(kind), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(3.dp))
+        }
         Text(
-            ride.line.ifEmpty { "?" },
+            line.ifEmpty { "?" },
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = ink,
@@ -367,7 +369,7 @@ fun TripSteps(trip: Trip, destination: String) {
                 }
                 is RideLeg -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LineBadge(leg)
+                        LineBadge(leg.kind, leg.line, leg.colour)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "→ " + leg.headsign,

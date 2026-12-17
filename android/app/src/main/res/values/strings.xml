@@ -248,6 +248,7 @@
     <string name="event_arrived_estimate">Arrived · estimated %1$s</string>
     <string name="event_stopped">Stopped on the phone</string>
     <string name="event_stop">Stopped for %1$s</string>
+    <string name="event_ride_until">until %1$s</string>
     <string name="event_ended">Ended on the watch</string>
     <string name="event_saved">Saved to Garmin</string>
 </resources>

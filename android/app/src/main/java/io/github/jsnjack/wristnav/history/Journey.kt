@@ -5,6 +5,8 @@ import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import java.time.Duration
 import java.time.Instant
@@ -68,6 +70,14 @@ data class Journey(
     val walkingMetres: Double get() = if (riddenByBike) 0.0 else recorded?.distanceMetres ?: 0.0
 
     val cyclingMetres: Double get() = if (riddenByBike) recorded?.distanceMetres ?: 0.0 else 0.0
+
+    /**
+     * The lines ridden: those the watch followed, which a missed vehicle or a
+     * reroute can change, or before it reported (and before 0.26) those planned.
+     */
+    val lines: List<JourneyLine>
+        get() = recorded?.rides.orEmpty().map { JourneyLine(it.kind, it.line, it.colour) }
+            .ifEmpty { rides.map { JourneyLine(it.kind, it.line, it.colour) } }
 
     /** When it began: the recording's start, or Send to watch before the watch reported. */
     val began: Instant get() = recorded?.start ?: sent
@@ -146,8 +156,11 @@ data class Journey(
     }
 }
 
-/** A ride on public transport along [Journey.planned], from point [board] to point [alight]. */
-data class JourneyRide(val board: Int, val alight: Int, val line: String, val colour: Int?)
+/** A ride on public transport along [Journey.planned], from point [board] to point [alight]; no [kind] before 0.26. */
+data class JourneyRide(val board: Int, val alight: Int, val line: String, val colour: Int?, val kind: TransitKind? = null)
+
+/** A line the walker rode, for its badge. */
+data class JourneyLine(val kind: TransitKind?, val line: String, val colour: Int?)
 
 /** Something that happened on the way, at [at]. */
 data class JourneyEvent(
@@ -196,6 +209,8 @@ data class Recorded(
     val keptOnGarmin: Boolean,
     /** The start of each recording added up, so a summary sent twice counts once. */
     val recordings: List<Instant>,
+    /** The rides on public transport taken, in order; empty before 0.26. */
+    val rides: List<RideTaken> = emptyList(),
 ) {
     /** From the start to the end on the watch, stops and pauses included. */
     val totalSeconds: Long get() = Duration.between(start, end).seconds
@@ -217,6 +232,7 @@ data class Recorded(
             ride = ride || summary.ride,
             keptOnGarmin = keptOnGarmin || summary.keptOnGarmin,
             recordings = recordings + summary.start,
+            rides = (rides + summary.rides).sortedBy { it.boarded },
         )
     }
 
@@ -224,7 +240,7 @@ data class Recorded(
         fun of(summary: WatchSummary) = Recorded(
             summary.start, summary.end, summary.distanceMetres, summary.timerSeconds, summary.aboardSeconds,
             summary.averageHeartRate, summary.maxHeartRate, summary.ascentMetres, summary.arrived,
-            summary.ride, summary.keptOnGarmin, listOf(summary.start),
+            summary.ride, summary.keptOnGarmin, listOf(summary.start), summary.rides,
         )
 
         /** Two averages weighted by their times; one alone when the other is missing. */

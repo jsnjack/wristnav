@@ -2,8 +2,8 @@ import Toybox.Lang;
 import Toybox.Timer;
 
 //! The demo build (demo.jungle) walks the prototype's route with a missed
-//! turn and a reroute, so the screens can be checked in the simulator without
-//! GPS or a phone.
+//! turn and a reroute, then takes a train and a metro underground, so the
+//! screens can be checked in the simulator without GPS or a phone.
 (:demo)
 module Demo {
     //! Demo.start plays the phone's part, so nothing is sent (PhoneLink.send).
@@ -35,6 +35,11 @@ module Demo {
     var _walked as Float = 0.0f;
     var _clock as Number = 0;
     var _rerouted as Boolean = false;
+    //! The trip's part of the demo: its next scene, -1 during the walk.
+    var _scene as Number = -1;
+    var _t0 as Number = 0;
+    //! Seconds each scene of the trip shows.
+    const SCENE_SECONDS = 5;
 
     function start(controller as NavController) as Void {
         _controller = controller;
@@ -53,10 +58,16 @@ module Demo {
     function tick() as Void {
         var controller = _controller as NavController;
         _clock += 1;
+        if (_scene >= 0) {
+            if (_clock % SCENE_SECONDS == 0 && !trip(controller, _scene)) {
+                (_timer as Timer.Timer).stop();
+            }
+            return;
+        }
         _walked += STEP_METRES;
         var point = pointAt(_walked);
         if (point == null) {
-            (_timer as Timer.Timer).stop();
+            _scene = 0;
             return;
         }
         if (!_rerouted && controller.rerouting) {
@@ -73,6 +84,102 @@ module Demo {
         }
         var degrees = grid.toDegrees(point[0], point[1]);
         controller.updatePosition(degrees[0], degrees[1], point[2], 1.4f, _clock);
+    }
+
+    //! Shows one scene of the trip and moves to the next; false after the last.
+    function trip(c as NavController, scene as Number) as Boolean {
+        _scene += 1;
+        if (scene == 0) {
+            // A train: the timetable with platforms, then the second one chosen.
+            _t0 = c.epochNow();
+            c.onMessage(tripMessage(3, "IC27", "Maastricht", -1, "4", "Amsterdam Centraal", RideKind.TRAIN, 190,
+                [["Amsterdam Amstel", 600], ["Utrecht Centraal", 1800]]));
+            c.onMessage(departures(3, [["Amsterdam Amstel", 300], ["Utrecht Centraal", 1000]], [480, 1620], [
+                [1, RideKind.TRAIN, "IC27", "Maastricht", -1, "4", 190], [2, RideKind.TRAIN, "IC29", "Heerlen", -1, "4b", 790],
+                [3, RideKind.TRAIN, "ICE", "Frankfurt (M) Hbf", -1, "5", 1800], [4, RideKind.TRAIN, "IC28", "Nijmegen", -1, "4", 2020],
+                [5, RideKind.TRAIN, "IC27", "Maastricht", -1, "4b", 2590], [6, RideKind.TRAIN, "IC29", "Heerlen", -1, "4b", 6400]]));
+            moveTo(c, 0.0f, 90.0f);
+        } else if (scene == 1) {
+            c.moveOnRide(1);
+        } else if (scene == 2) {
+            c.moveOnRide(1);
+            c.moveOnRide(1);
+        } else if (scene == 3) {
+            // Trams show where they go: their stops have no platforms.
+            _t0 = c.epochNow();
+            c.onMessage(tripMessage(4, "2", "Centraal Station", 0xE4002B, "", "Leidseplein", RideKind.TRAM, 70,
+                [["Koningsplein", 200], ["Dam", 400]]));
+            c.onMessage(departures(4, [["Koningsplein", 500], ["Dam", 1000]], [130, 330], [
+                [1, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", 70], [2, RideKind.TRAM, "12", "Centraal Station", 0x0067B1, "", 250],
+                [3, RideKind.TRAM, "17", "Centraal Station", 0xFFDD00, "", 550]]));
+            moveTo(c, 0.0f, 90.0f);
+        } else if (scene == 4) {
+            // Metro 52 underground: no fix, so the times decide.
+            _t0 = c.epochNow();
+            c.onMessage(tripMessage(5, "52", "Noord", 0x00ADEF, "2", "De Pijp", RideKind.METRO, 100,
+                [["Vijzelgracht", 180], ["Rokin", 280], ["Centraal Station", 400], ["Noorderpark", 600]]));
+            moveTo(c, 0.0f, 90.0f);
+            c.hasFix = false;
+        } else if (scene == 5) {
+            at(c, 130);
+        } else if (scene == 6) {
+            at(c, 220);
+            c.moveOnRide(1);
+        } else if (scene == 7) {
+            at(c, 510);
+        } else if (scene == 8) {
+            at(c, 590);
+            moveTo(c, 0.0f, 930.0f);
+        } else if (scene == 9) {
+            c.showData = true;
+            moveTo(c, 60.0f, 1000.0f);
+        } else if (scene == 10) {
+            c.finishWalk(false);
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    //! Moves the wall clock to seconds after the trip's start.
+    function at(c as NavController, seconds as Number) as Void {
+        c.clockShift += _t0 + seconds - c.epochNow();
+    }
+
+    function moveTo(c as NavController, x as Float, y as Float) as Void {
+        var grid = c.projection as Geo.Projection;
+        var degrees = grid.toDegrees(x, y);
+        c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
+    }
+
+    //! A trip of 100 m to the stop, 900 m aboard and 240 m on foot; times
+    //! are seconds after _t0, stops [name, when] with the walker's own last.
+    function tripMessage(id as Number, line as String, headsign as String, colour as Number, platform as String, from as String,
+            kind as Number, departs as Number, stops as Array<Array>) as Dictionary {
+        var message = routeMessage(id, [[0, 0], [0, 100], [0, 400], [0, 700], [0, 1000], [240, 1000]],
+            [[1, TurnCode.BOARD, line + " to " + headsign], [4, TurnCode.ALIGHT, ""], [5, TurnCode.ARRIVE, ""]]);
+        var list = [] as Array<Array>;
+        for (var i = 0; i < stops.size(); i++) {
+            list.add([i == stops.size() - 1 ? 4 : 2, stops[i][0], _t0 + (stops[i][1] as Number)]);
+        }
+        message["legs"] = [[1, 4, line, headsign, colour, platform, _t0 + departs, list[list.size() - 1][2], list, 1, from, kind]];
+        return message;
+    }
+
+    //! The phone's "deps": vehicles as [key, kind, line, headsign, colour,
+    //! platform, departs], each at the stops this many seconds later.
+    function departures(id as Number, stops as Array<Array>, after as Array<Number>, vehicles as Array<Array>) as Dictionary {
+        var list = [] as Array<Array>;
+        for (var i = 0; i < vehicles.size(); i++) {
+            var v = vehicles[i];
+            var leaves = _t0 + (v[6] as Number);
+            var times = [] as Array<Number>;
+            for (var j = 0; j < after.size(); j++) {
+                times.add(leaves + after[j]);
+            }
+            list.add([v[0], v[1], v[2], v[3], v[4], v[5], leaves, 1, 0, times]);
+        }
+        return {"t" => "deps", "id" => id, "ride" => 0, "stops" => [stops], "list" => list};
     }
 
     //! [x, y, heading in radians] at a distance along WALK, or null past its end.

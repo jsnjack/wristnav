@@ -11,6 +11,7 @@ import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
 import io.github.jsnjack.wristnav.history.JourneyJson
+import io.github.jsnjack.wristnav.history.JourneyLine
 import io.github.jsnjack.wristnav.history.JourneyRide
 import io.github.jsnjack.wristnav.history.JourneyStore
 import io.github.jsnjack.wristnav.history.OwnSpeed
@@ -26,6 +27,7 @@ import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.Ride
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -84,6 +86,7 @@ class HistoryTest {
         trackAt: List<Instant> = emptyList(),
         aboard: Long = 0,
         ride: Boolean = false,
+        rides: List<RideTaken> = emptyList(),
     ) = WatchSummary(
         routeIds = ids,
         destination = "Cafe",
@@ -100,7 +103,42 @@ class HistoryTest {
         keptOnGarmin = false,
         track = track,
         trackAt = trackAt,
+        rides = rides,
     )
+
+    /** A ride on metro 52, [seconds] after [t0]. */
+    private fun metro(from: String, to: String, seconds: Long) = RideTaken(
+        TransitKind.METRO, "52", "Noord", 0xFF00ADEF.toInt(), "2", from, to, t0.plusSeconds(seconds), t0.plusSeconds(seconds + 120),
+    )
+
+    @Test
+    fun aTripKeepsTheLinesTheWalkerRode() = runBlocking {
+        val b = Book()
+        val planned = Ride(0, 1, TransitKind.TRAM, "2", "Centraal", null, null, t0, t0.plusSeconds(300), emptyList())
+        b.book.sent(5, station, TravelMode.TRANSIT, Fixtures.lRoute().copy(rides = listOf(planned)), isTrack = false)
+        // Before the watch reports, the lines are those planned.
+        assertEquals(listOf(JourneyLine(TransitKind.TRAM, "2", null)), b.journeys.single().lines)
+        // A reroute took the walker by metro instead, and a restarted watch app sends two recordings.
+        b.book.rerouted(5, 6, Fixtures.lRoute(), at(30.0, 100.0))
+        val later = metro("Rokin", "Noorderpark", 2400)
+        val first = metro("De Pijp", "Rokin", 600)
+        b.book.ended(summary(listOf(6), start = t0.plusSeconds(2000), minutes = 10, rides = listOf(later)))
+        b.book.ended(summary(listOf(5, 6), rides = listOf(first)))
+        val journey = b.journeys.single()
+        assertEquals(listOf(first, later), journey.recorded!!.rides)
+        assertEquals(List(2) { JourneyLine(TransitKind.METRO, "52", 0xFF00ADEF.toInt()) }, journey.lines)
+    }
+
+    @Test
+    fun aTripFromAnOlderVersionStillOpens() {
+        val journey = Journey(1, t0, TravelMode.TRANSIT, station, rides = listOf(JourneyRide(0, 1, "52", 5, TransitKind.METRO)))
+        val text = JourneyJson.encode(journey)
+        assertEquals(journey.rides, JourneyJson.decode(text)!!.rides)
+        // Before 0.26 a planned ride had no kind.
+        val old = JourneyJson.decode(text.replace(",\"kind\":\"METRO\"", ""))!!
+        assertEquals(listOf(JourneyRide(0, 1, "52", 5)), old.rides)
+        assertEquals(listOf(JourneyLine(null, "52", 5)), old.lines)
+    }
 
     @Test
     fun theWatchSummaryCompletesTheJourneyItsRoutesName() = runBlocking {
@@ -600,7 +638,7 @@ class HistoryTest {
         first.book.sent(5, station, TravelMode.TRANSIT, Fixtures.lRoute(), isTrack = true)
         first.book.rerouted(5, 6, Fixtures.lRoute(), at(30.0, 100.0))
         val times = listOf(t0, t0.plusSeconds(80), t0.plusSeconds(400))
-        val journey = first.book.ended(summary(listOf(5, 6), trackAt = times, aboard = 900))!!
+        val journey = first.book.ended(summary(listOf(5, 6), trackAt = times, aboard = 900, rides = listOf(metro("De Pijp", "Rokin", 60), metro("", "", 600).copy(colour = null, platform = null))))!!
         store.save(journey)
         // Another app version's file, or one cut short, is left out.
         folder.newFile("2.json").writeText("{\"id\": 2")
