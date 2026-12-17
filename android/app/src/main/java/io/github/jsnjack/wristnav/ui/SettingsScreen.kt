@@ -84,7 +84,7 @@ fun SettingsScreen(
                     Spacer(Modifier.padding(start = 12.dp))
                     Switch(checked = values.autoReroute, onCheckedChange = { on -> onChange { it.copy(autoReroute = on) } })
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = MaterialTheme.colorScheme.divider)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.gps_only), style = MaterialTheme.typography.titleMedium)
@@ -97,7 +97,7 @@ fun SettingsScreen(
                     Spacer(Modifier.padding(start = 12.dp))
                     Switch(checked = values.gpsOnly, onCheckedChange = { on -> onChange { it.copy(gpsOnly = on) } })
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = MaterialTheme.colorScheme.divider)
                 Segments(
                     stringResource(R.string.watch_colours),
                     listOf(R.string.colours_auto, R.string.colours_dark, R.string.colours_light).map { stringResource(it) },

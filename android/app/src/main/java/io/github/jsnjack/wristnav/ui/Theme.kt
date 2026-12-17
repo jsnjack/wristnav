@@ -1,11 +1,13 @@
 package io.github.jsnjack.wristnav.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Wristnav's own colours, seeded from the launcher icon's green (#00AA55),
@@ -36,7 +38,7 @@ private val Light = lightColorScheme(
     surfaceVariant = Color(0xFFDDE5DA),
     onSurfaceVariant = Color(0xFF414941),
     outline = Color(0xFF717970),
-    outlineVariant = Color(0xFFC1C9BF),
+    outlineVariant = Color(0xFF717970),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFF2F4EE),
     surfaceContainer = Color(0xFFECEEE8),
@@ -68,13 +70,28 @@ private val Dark = darkColorScheme(
     surfaceVariant = Color(0xFF414941),
     onSurfaceVariant = Color(0xFFC1C9BF),
     outline = Color(0xFF8B9389),
-    outlineVariant = Color(0xFF414941),
+    outlineVariant = Color(0xFF8B9389),
     surfaceContainerLowest = Color(0xFF0C0F0C),
     surfaceContainerLow = Color(0xFF191C19),
     surfaceContainer = Color(0xFF1D201D),
     surfaceContainerHigh = Color(0xFF282B27),
     surfaceContainerHighest = Color(0xFF323532),
 )
+
+/**
+ * Lines that only part one thing from the next. Material draws the edges of
+ * chips and buttons in outlineVariant, which therefore has the outline's
+ * contrast of at least 3: those edges say where to press.
+ */
+val ColorScheme.divider: Color
+    get() = if (surface.luminance() > 0.5f) Color(0xFFC1C9BF) else Color(0xFF414941)
+
+/** Black or white, whichever has the higher contrast on [background]; operators' own text colours can be too faint. */
+fun inkOn(background: Color): Color {
+    val light = background.luminance()
+    // WCAG's contrast with black against that with white.
+    return if ((light + 0.05f) / 0.05f >= 1.05f / (light + 0.05f)) Color.Black else Color.White
+}
 
 /** The route on the map: the watch's magenta, so both screens show the same line. */
 val RouteColor = Color(0xFFD100D1)

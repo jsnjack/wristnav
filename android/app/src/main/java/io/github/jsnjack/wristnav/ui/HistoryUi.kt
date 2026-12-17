@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -168,7 +169,7 @@ interface HistoryActions {
 
 /** The time on foot, by bike and aboard public transport: one colour each, in the totals and the bars. */
 private val WalkingColor @Composable get() = MaterialTheme.colorScheme.primary
-private val TransitColor = Color(0xFFE37400)
+private val TransitColor @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFFA85400) else Color(0xFFE37400)
 
 /**
  * History (docs/navigation.md, "History"): the heatmap of every way walked
@@ -413,6 +414,7 @@ private fun Bars(totals: Totals, today: LocalDate, locale: Locale) {
     val bars = totals.bars
     val most = max(bars.maxOfOrNull { it.seconds } ?: 0L, 1L).toFloat()
     val walking = WalkingColor
+    val transit = TransitColor
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val gap = when (totals.period) {
         Period.WEEK -> 8.dp
@@ -430,7 +432,7 @@ private fun Bars(totals: Totals, today: LocalDate, locale: Locale) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Canvas(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(3.dp)).background(track)) {
                     var top = size.height
-                    for ((seconds, color) in listOf(bar.walkingSeconds to walking, bar.cyclingSeconds to CyclingColor, bar.transitSeconds to TransitColor)) {
+                    for ((seconds, color) in listOf(bar.walkingSeconds to walking, bar.cyclingSeconds to CyclingColor, bar.transitSeconds to transit)) {
                         val height = size.height * seconds / most
                         drawRect(color, Offset(0f, top - height), androidx.compose.ui.geometry.Size(size.width, height))
                         top -= height
@@ -709,7 +711,7 @@ private fun RenameDialog(name: String, onDismiss: () -> Unit, onSave: (String) -
 private fun SpeedChart(profile: SpeedProfile, journey: Journey, zone: ZoneId) {
     val colour = if (journey.riddenByBike) CyclingColor else WalkingColor
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val grid = MaterialTheme.colorScheme.outlineVariant
+    val grid = MaterialTheme.colorScheme.divider
     val marker = MaterialTheme.colorScheme.onSurface
     val surface = MaterialTheme.colorScheme.surface
     val locale = locale()

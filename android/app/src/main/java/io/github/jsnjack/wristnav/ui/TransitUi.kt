@@ -51,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -234,12 +233,12 @@ fun TripList(page: TripPage, loadingMore: Boolean, onChoose: (Trip) -> Unit, onM
                 item { MoreTrips(Icons.Default.KeyboardArrowUp, R.string.trips_earlier, !loadingMore) { onMore(false) } }
             }
             itemsIndexed(page.trips) { index, trip ->
-                if (index > 0 || page.earlier != null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (index > 0 || page.earlier != null) HorizontalDivider(color = MaterialTheme.colorScheme.divider)
                 TripRow(trip, Modifier.clickable { onChoose(trip) }.padding(vertical = 12.dp))
             }
             if (page.later != null) {
                 item {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.divider)
                     MoreTrips(Icons.Default.KeyboardArrowDown, R.string.trips_later, !loadingMore) { onMore(true) }
                 }
             }
@@ -337,8 +336,7 @@ private fun LegChip(leg: Leg) {
 @Composable
 fun LineBadge(ride: RideLeg) {
     val background = ride.colour?.let { Color(it) } ?: MaterialTheme.colorScheme.secondaryContainer
-    val ink = ride.textColour?.let { Color(it) }
-        ?: if (ride.colour == null) MaterialTheme.colorScheme.onSecondaryContainer else if (background.luminance() > 0.5f) Color.Black else Color.White
+    val ink = if (ride.colour == null) MaterialTheme.colorScheme.onSecondaryContainer else inkOn(background)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(kindIcon(ride.kind), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(3.dp))
