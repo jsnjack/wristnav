@@ -4,11 +4,13 @@ import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.transit.RideLeg
+import io.github.jsnjack.wristnav.transit.Stop
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitPreference
 import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.TransitousPlanner
+import io.github.jsnjack.wristnav.transit.Trip
 import io.github.jsnjack.wristnav.transit.TripPage
 import io.github.jsnjack.wristnav.transit.WalkLeg
 import kotlinx.coroutines.runBlocking
@@ -113,6 +115,64 @@ class TransitousTest {
         assertEquals(lessWalking.map { it.walkSeconds }.sorted(), lessWalking.map { it.walkSeconds })
         val withWalk = TripPage(Transitous.parse(resource("transitous-dam-centraal.json")).trips)
         assertTrue(Transitous.sorted(withWalk, TransitOptions(preference = TransitPreference.FEWER_TRANSFERS)).trips.first().walkOnly)
+    }
+
+    @Test
+    fun theRecommendedTripIsShortWithFewChanges() {
+        val direct = made(5, 40, 0, 10)
+        assertEquals("a change that saves 8 minutes", direct, recommended(made(5, 32, 1, 10), direct))
+        val quick = made(5, 25, 1, 10)
+        assertEquals("a change that saves 15 minutes", quick, recommended(quick, direct))
+        // Leaving a little later for a shorter trip is worth it, a long wait is not.
+        val shorter = made(11, 41, 0, 10)
+        assertEquals(shorter, recommended(direct, shorter))
+        assertEquals(direct, recommended(direct, made(45, 75, 0, 10)))
+        assertNull("nothing to choose from", recommended(direct))
+    }
+
+    @Test
+    fun theRecommendedTripFollowsTheOptions() {
+        val direct = made(5, 50, 0, 10)
+        val change = made(5, 30, 1, 10)
+        assertEquals(change, recommended(direct, change))
+        assertEquals(direct, recommended(direct, change, options = TransitOptions(preference = TransitPreference.FEWER_TRANSFERS)))
+        val onFootLess = made(5, 38, 1, 2)
+        assertEquals(change, recommended(change, onFootLess))
+        assertEquals(onFootLess, recommended(change, onFootLess, options = TransitOptions(preference = TransitPreference.LESS_WALKING)))
+        // To arrive by a time, the trip that gets there closest to it.
+        val late = made(25, 50, 1, 10)
+        assertEquals(change, recommended(change, late))
+        assertEquals(late, recommended(change, late, options = TransitOptions(time = t(3600), arriveBy = true)))
+    }
+
+    @Test
+    fun aWalkIsRecommendedOnlyWhenNothingIsSooner() {
+        val ride = made(5, 25, 0, 10)
+        val walk = made(0, 24, 0, 24, ride = false)
+        assertEquals(walk, recommended(walk, ride))
+        assertEquals(ride, recommended(made(0, 26, 0, 26, ride = false), ride))
+        assertEquals(ride, recommended(walk, ride, options = TransitOptions(preference = TransitPreference.LESS_WALKING)))
+    }
+
+    @Test
+    fun aCancelledTripIsNotRecommended() {
+        val runs = made(10, 40, 1, 5)
+        assertEquals(runs, recommended(made(5, 20, 0, 5, cancelled = true), runs))
+    }
+
+    private fun recommended(vararg trips: Trip, options: TransitOptions = TransitOptions()): Trip? =
+        Transitous.sorted(TripPage(trips.toList()), options).recommended
+
+    /** A trip that [leaves] and [arrives] at these minutes: a [walk] of so many minutes, then one [ride]. */
+    private fun made(leaves: Int, arrives: Int, changes: Int, walk: Int, ride: Boolean = true, cancelled: Boolean = false): Trip {
+        val stop = Stop("", LatLon(52.37, 4.89))
+        val at = { minute: Int -> t(minute * 60L) }
+        val onFoot = WalkLeg(stop, stop, emptyList(), at(leaves), at(leaves + walk), walk * 80.0)
+        val metro = RideLeg(
+            stop, stop, emptyList(), at(leaves + walk), at(arrives), TransitKind.METRO, "52", "Noord", "GVB",
+            colour = null, stops = emptyList(), realTime = true, cancelled = cancelled,
+        )
+        return Trip(if (ride) listOf(onFoot, metro) else listOf(onFoot), at(leaves), at(arrives), changes)
     }
 
     @Test

@@ -80,6 +80,9 @@ object Transitous {
     /** The departures asked for at a time: the watch shows four and scrolls. */
     const val DEPARTURES = 8
 
+    /** A change is worth this much longer a trip to avoid: 10 minutes. */
+    private const val CHANGE_SECONDS = 600L
+
     /** Walking to the first stop and from the last, with "Less walking": 10 minutes rather than 15. */
     private const val LESS_WALKING_SECONDS = 600
 
@@ -169,7 +172,7 @@ object Transitous {
     /**
      * The trips in the order the [options] prefer: fewer transfers or less
      * walking first, and otherwise as the planner found them (by time). A
-     * walk-only trip stays first either way.
+     * walk-only trip stays first either way. One of them is recommended.
      */
     fun sorted(page: TripPage, options: TransitOptions): TripPage {
         val (walks, rides) = page.trips.partition { it.walkOnly }
@@ -178,7 +181,37 @@ object Transitous {
             TransitPreference.FEWER_TRANSFERS -> rides.sortedWith(compareBy({ it.transfers }, { it.end }))
             TransitPreference.LESS_WALKING -> rides.sortedWith(compareBy({ it.walkSeconds }, { it.end }))
         }
-        return page.copy(trips = walks + ordered)
+        return page.copy(trips = walks + ordered, recommended = recommended(page.trips, options))
+    }
+
+    /**
+     * The trip to take: a short one with few changes that leaves soon, or
+     * for an arrival time arrives close to it ([cost]). A walk all the way
+     * only when no vehicle gets there sooner. Null with nothing to choose from.
+     */
+    fun recommended(trips: List<Trip>, options: TransitOptions): Trip? {
+        if (trips.size < 2) return null
+        val (walks, rides) = trips.partition { it.walkOnly }
+        val best = rides.filter { trip -> trip.rides.none { it.cancelled } }.minByOrNull { cost(it, options) }
+        val walk = walks.firstOrNull { walk ->
+            options.preference != TransitPreference.LESS_WALKING &&
+                rides.all { if (options.arriveBy) walk.start >= it.start else walk.end <= it.end }
+        }
+        return walk ?: best
+    }
+
+    /**
+     * What a trip costs the walker, in seconds that only compare within one
+     * answer: its length, each change as [CHANGE_SECONDS] more (three times
+     * that with "Fewer transfers"), and half the wait before it leaves, or
+     * after it arrives when the arrival time is set. With "Less walking" a
+     * minute on foot counts as three.
+     */
+    private fun cost(trip: Trip, options: TransitOptions): Long {
+        val wait = if (options.arriveBy) -trip.end.epochSecond else trip.start.epochSecond
+        val change = CHANGE_SECONDS * if (options.preference == TransitPreference.FEWER_TRANSFERS) 3 else 1
+        val walking = if (options.preference == TransitPreference.LESS_WALKING) 2 * trip.walkSeconds else 0
+        return trip.seconds + wait / 2 + change * trip.transfers + walking
     }
 
     /**

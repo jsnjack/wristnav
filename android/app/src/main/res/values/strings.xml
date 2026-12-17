@@ -168,6 +168,7 @@
     <string name="trip_times">%1$s – %2$s</string>
     <string name="trip_from">%1$s from %2$s</string>
     <string name="trip_platform">platform %1$s</string>
+    <string name="trip_recommended">Recommended</string>
     <string name="trip_walk_only">Walk all the way</string>
     <string name="step_walk">Walk %1$s</string>
     <string name="step_get_off">Get off at</string>

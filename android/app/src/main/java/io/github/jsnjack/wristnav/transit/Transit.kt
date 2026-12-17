@@ -112,5 +112,11 @@ data class Trip(val legs: List<Leg>, val start: Instant, val end: Instant, val t
 /**
  * The trips for one request, and the cursors that ask the planner for
  * [earlier] and [later] ones with the same options; null when there are none.
+ * [recommended] is the one of the first answer to take ([Transitous.recommended]).
  */
-data class TripPage(val trips: List<Trip>, val earlier: String? = null, val later: String? = null)
+data class TripPage(
+    val trips: List<Trip>,
+    val earlier: String? = null,
+    val later: String? = null,
+    val recommended: Trip? = null,
+)

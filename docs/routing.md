@@ -389,6 +389,15 @@ planner's order. `pageCursor` with the answer's `previousPageCursor` or
 The POST form of the endpoint takes only offsets in its body, so it does not
 hide the positions.
 
+One trip of the answer is recommended (`Transitous.recommended`): the one
+with the least of its length, 10 minutes for each change, and half the wait
+before it leaves (or, for an arrival time, after it arrives). So a trip with
+one more change is recommended only when it saves more than 10 minutes. With
+Fewer transfers a change counts as 30 minutes, and with Less walking a minute
+on foot as three. A walk all the way is recommended only when no trip gets
+there sooner, and never with Less walking; a cancelled trip never is. Earlier
+and Later keep the recommendation where it is.
+
 `Transitous.parse` reads each itinerary's legs: a walk's line, length and
 time, and a ride's mode, line, headsign, agency, colour, trip id, stops with
 their ids, times and the platform (`track`). Stop names lose the town the Dutch feed

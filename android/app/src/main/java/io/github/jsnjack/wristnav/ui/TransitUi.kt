@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav.ui
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,10 +53,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +97,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.first
 
 /**
  * When and how to travel by public transport, as two chips above the trips:
@@ -237,23 +242,39 @@ private fun OptionsDialog(options: TransitOptions, onDone: () -> Unit, onChange:
 /**
  * The trips to choose from, as Google Maps lists them, with earlier and
  * later ones on request and the link to the planner's sources that its
- * terms ask for.
+ * terms ask for. The recommended one is outlined.
  */
 @Composable
 fun TripList(page: TripPage, loadingMore: Boolean, onChoose: (Trip) -> Unit, onMore: (Boolean) -> Unit) {
+    val list = rememberLazyListState()
+    LaunchedEffect(page.recommended) {
+        // Further down than the list shows, the recommended trip comes into view.
+        if (page.recommended == null) return@LaunchedEffect
+        val index = page.trips.indexOf(page.recommended) + if (page.earlier != null) 1 else 0
+        val layout = snapshotFlow { list.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        val shown = layout.visibleItemsInfo.lastOrNull { it.offset + it.size <= layout.viewportEndOffset }
+        if (index > (shown?.index ?: 0)) list.scrollToItem(index - 1)
+    }
     // The bar lies over the list's top edge, so the list does not move while more trips load.
     Box {
-        LazyColumn(Modifier.heightIn(max = 380.dp)) {
+        LazyColumn(Modifier.heightIn(max = 380.dp), state = list) {
             if (page.earlier != null) {
                 item { MoreTrips(Icons.Default.KeyboardArrowUp, R.string.trips_earlier, !loadingMore) { onMore(false) } }
             }
             itemsIndexed(page.trips) { index, trip ->
-                if (index > 0 || page.earlier != null) HorizontalDivider(color = MaterialTheme.colorScheme.divider)
-                TripRow(trip, Modifier.clickable { onChoose(trip) }.padding(vertical = 12.dp))
+                val recommended = trip == page.recommended
+                // The recommended trip's outline separates it from its neighbours.
+                val outlined = recommended || (index > 0 && page.trips[index - 1] == page.recommended)
+                if (!outlined && (index > 0 || page.earlier != null)) HorizontalDivider(color = MaterialTheme.colorScheme.divider)
+                if (recommended) {
+                    RecommendedTrip(trip) { onChoose(trip) }
+                } else {
+                    TripRow(trip, Modifier.clickable { onChoose(trip) }.padding(vertical = 12.dp))
+                }
             }
             if (page.later != null) {
                 item {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.divider)
+                    if (page.trips.lastOrNull() != page.recommended) HorizontalDivider(color = MaterialTheme.colorScheme.divider)
                     MoreTrips(Icons.Default.KeyboardArrowDown, R.string.trips_later, !loadingMore) { onMore(true) }
                 }
             }
@@ -261,6 +282,26 @@ fun TripList(page: TripPage, loadingMore: Boolean, onChoose: (Trip) -> Unit, onM
         if (loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
     }
     Attribution()
+}
+
+/** The trip to take, outlined and named as such. */
+@Composable
+private fun RecommendedTrip(trip: Trip, onChoose: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.padding(vertical = 4.dp).clip(shape).border(2.dp, accent, shape).clickable(onClick = onChoose).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            stringResource(R.string.trip_recommended),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(accent).padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        TripRow(trip)
+    }
 }
 
 /** Earlier or Later, in line with the trips' text. */
@@ -322,15 +363,22 @@ private fun LegChips(trip: Trip) {
     val legs = trip.legs.filter { it !is WalkLeg || it.seconds >= 60 || trip.legs.size == 1 }
     FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         legs.forEachIndexed { index, leg ->
-            if (index > 0) {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp).align(Alignment.CenterVertically),
-                )
+            // The arrow goes with the leg after it, so no line ends in one.
+            Row(
+                Modifier.align(Alignment.CenterVertically),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (index > 0) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                LegChip(leg)
             }
-            Box(Modifier.align(Alignment.CenterVertically)) { LegChip(leg) }
         }
     }
 }

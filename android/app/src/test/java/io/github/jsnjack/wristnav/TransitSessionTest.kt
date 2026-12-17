@@ -199,9 +199,10 @@ class TransitSessionTest {
 
     @Test
     fun laterTripsComeAfterTheListedOnesWithTheSameOptions() = test { scope ->
-        val metro = page("transitous-rijks-noorderpark.json")
+        val found = page("transitous-rijks-noorderpark.json")
+        val metro = found.copy(recommended = found.trips[1])
         val walk = page("transitous-dam-centraal.json")
-        val later = TripPage(metro.trips.take(1) + walk.trips, later = "LATER|2")
+        val later = TripPage(metro.trips.take(1) + walk.trips, later = "LATER|2", recommended = walk.trips[1])
         val planner = FakePlanner(metro, later)
         val session = session(scope, planner)
         val options = TransitOptions(wheelchair = true)
@@ -211,6 +212,8 @@ class TransitSessionTest {
         // The trip listed already and the walk are left out.
         assertEquals(metro.trips + walk.trips.drop(1), trips.trips)
         assertEquals("LATER|2", trips.later)
+        // More trips do not move the recommendation.
+        assertEquals(metro.trips[1], trips.recommended)
         assertEquals(options, planner.requests[1].second)
         assertEquals(metro.later, planner.requests[1].third)
         assertFalse(session.state.value.loadingMore)

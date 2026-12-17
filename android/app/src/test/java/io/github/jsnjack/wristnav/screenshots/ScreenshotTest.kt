@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -53,6 +54,7 @@ import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.FavouriteKind
 import io.github.jsnjack.wristnav.search.SavedPlaces
 import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.ui.HereColor
 import io.github.jsnjack.wristnav.ui.HistoryActions
 import io.github.jsnjack.wristnav.ui.HistoryScreen
@@ -416,6 +418,15 @@ class ScreenshotTest {
     @Test
     fun trips() = capture("8-trips") { Main(tripsUi()) }
 
+    /** The recommended trip shows even when it is the last of the list. */
+    @Test
+    fun tripsRecommendedLast() {
+        capture("8-trips-recommended-last") {
+            Main(tripsUi().let { ui -> ui.copy(nav = ui.nav.copy(trips = ui.nav.trips!!.let { it.copy(recommended = it.trips.last()) })) })
+        }
+        compose.onNodeWithText("Recommended").assertIsDisplayed()
+    }
+
     @Test
     fun trip() = capture("8-trip") { Trip(0) }
 
@@ -441,7 +452,8 @@ class ScreenshotTest {
 
     /** Public transport from the Rijksmuseum to Noorderpark, Transitous's real answer (TransitousTest). */
     private fun tripsUi(): MainUi {
-        val page = Transitous.parse(javaClass.getResource("/routes/transitous-rijks-noorderpark.json")!!.readText())
+        val found = Transitous.parse(javaClass.getResource("/routes/transitous-rijks-noorderpark.json")!!.readText())
+        val page = Transitous.sorted(found, TransitOptions())
         val noorderpark = Place("Noorderpark", LatLon(52.3893, 4.9255), "Amsterdam-Noord")
         return MainUi(
             NavState(Phase.TRIPS, noorderpark, mode = TravelMode.TRANSIT, trips = page),
