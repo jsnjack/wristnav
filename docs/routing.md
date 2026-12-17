@@ -1,15 +1,16 @@
 # Routing
 
-The phone asks three public routing servers for a walking or cycling route,
-one after another, in the order set in Settings → Route servers (`FallbackRouter` in
+The phone asks up to three public routing servers for a walking or cycling
+route, in the order set in Settings → Route servers (`FallbackRouter` in
 `route/Route.kt`, `Provider.DEFAULT_ORDER`): by default BRouter, the server
-wahoo-share uses, then Valhalla, then OSRM. The next one answers when one
-fails for any reason, or has not answered within 8 s (`FallbackRouter.LIMIT_MS`):
-a server that hangs would otherwise hold a reroute for up to 30 s, the
-HTTP connect and read timeouts. The last server in the order has nothing to
-fall back to and gets those timeouts in full. A request given up this way is
-closed at once (`UrlConnectionHttp` disconnects when its coroutine is
-cancelled), so at most two requests for one route are open at a time. All three are free, need no account or key, and route
+wahoo-share uses, then Valhalla, then OSRM. The next one is asked when one
+fails for any reason, and also when there is no answer after 1 s
+(`FallbackRouter.HEAD_START_MS`); the first route to arrive is taken and the
+slower request closed (`UrlConnectionHttp` disconnects when its coroutine is
+cancelled). BRouter answers in about 0.25 s, but when it is busy a request
+waits up to 2 s for a free slot, and on 2026-12-17 the same walk took between
+0.2 and 8 s; Valhalla and OSRM always took under 0.2 s. So a busy BRouter
+costs a second, and then the route is Valhalla's. All three are free, need no account or key, and route
 on OpenStreetMap data, the same data the watch's streets come from, so the
 route line sits on the drawn streets.
 
@@ -27,8 +28,9 @@ route line sits on the drawn streets.
 The servers ask for light use and a User-Agent that says who is calling:
 the app sends `Wristnav/<version> (Android; +https://github.com/jsnjack/wristnav)`.
 Two walks a day with a few reroutes are a few dozen requests, far below what
-the policies allow; a ride adds one upload of its profile to BRouter. There
-is no allowance to count.
+the policies allow. There is no allowance to count, but brouter.de turns away bursts with HTTP 403 or 400,
+and became slow after about 100 requests in 15 minutes from one address
+(2026-12-17), so a plan sends it one request.
 
 The order is stored as `route_order` (`BROUTER,VALHALLA,OSRM`) and read for
 every route, so a change in Settings counts for the next reroute.
@@ -149,15 +151,17 @@ in Amsterdam, and `trekking-ignore-cr` still goes round by the bridge on 3 of
 the 4 crossings.
 
 A standard profile is chosen by name; a custom one is uploaded first. The
-router POSTs the profile text to `/brouter/profile` before the first ride
-after each plan (`Router.prepare`), and reroutes reuse it. brouter.de
-answers `{"profileid": "custom_<id>"}`; the phone keeps the id
-(`brouter_profile`) and uploads to `/brouter/profile/custom_<id>` after that,
-which replaces the file instead of adding one. An upload takes about 2 s,
-because the server waits a second for more data; routing with the profile
-then is as fast as with a standard one. How long brouter.de keeps an upload is
-not documented: a route for a profile it no longer has answers HTTP 500, and
-the router uploads again and retries once. If the upload fails, the ride uses
+router POSTs the profile text to `/brouter/profile` when the app starts
+(`BRouterRouter.uploadRideProfile`), unless brouter.de has this version of it
+already. brouter.de answers `{"profileid": "custom_<id>"}`; the phone keeps
+the id and the text's hash (`brouter_profile`, `brouter_profile_version`), and
+uploads another version to `/brouter/profile/custom_<id>`, which replaces the
+file instead of adding one. An upload takes 2 to 3.5 s, because the server
+waits a second for more data, so no ride waits for it: it runs beside the
+routes, and is not cancelled when another server answers first. Routing with
+the profile is as fast as with a standard one. How long brouter.de keeps an
+upload is not documented: a route for a profile it no longer has answers HTTP
+500, and the router uploads it again. Until it is there, a ride uses
 `fastbike-lowtraffic`, which takes the ferries and avoids traffic but stays
 on cycle paths less (61%). The profile holds no data about the walker, and
 its id is a time stamp that anyone could guess.
@@ -311,7 +315,7 @@ Each router throws a `RouteException` with one reason:
 | NO_ROUTE | BRouter "not mapped", "no track found" or "island"; Valhalla 170/171/442/443; OSRM `NoRoute`, `NoSegment`, `InvalidInput` or a point snapped more than 1 km; a line with fewer than 2 points | "No route found." |
 | TOO_FAR | more than 100 km in a straight line (BRouter); Valhalla 154 (more than 100 km) | "Too far: the limit is 30 km." |
 | LIMIT_REACHED | HTTP 429 | "Routing servers are busy. Try again in a minute." |
-| SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse, no answer within 8 s | "Routing servers are not answering. Try again in a minute." |
+| SERVICE_DOWN | HTTP 401, 403 or 5xx, another 4xx, an answer that does not parse | "Routing servers are not answering. Try again in a minute." |
 
 A failed reroute shows "Reroute failed; the watch will ask again." and keeps
 the walk going; the watch asks again within 2 minutes.

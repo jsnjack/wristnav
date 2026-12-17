@@ -2,6 +2,13 @@ package io.github.jsnjack.wristnav.route
 
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.transit.TransitKind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 
@@ -250,49 +257,58 @@ class RouteException(val reason: Reason, message: String, cause: Throwable? = nu
 /** Finds a route; [bearing] is the walker's or rider's heading in degrees, when known. */
 interface Router {
     suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode = TravelMode.WALK): WalkRoute
-
-    /** A new walk or ride in [mode] is being planned; its reroutes follow without this. */
-    suspend fun prepare(mode: TravelMode) {}
 }
 
 /**
- * Tries the [routers] in order, read for each route so a new order in
- * Settings counts at once, and returns the first route found. An outage or a
- * busy server therefore still gives a route. A server that has not answered
- * within [limitMs] counts as down, so one that hangs delays a reroute by
- * 8 s instead of up to 30 s; the last has nothing to fall back to and gets
- * the HTTP timeouts in full. "Too far" stops at once, since no server makes
- * the walk shorter. When all fail, the first "no route" wins, because it is
- * about the walk, not the service; otherwise the last error.
+ * Asks the [routers] in order, read for each route so a new order in
+ * Settings counts at once, and returns the first route found. The next one
+ * is asked when one fails, and also when none has answered within
+ * [headStartMs]: a busy or hanging server then costs a second instead of
+ * many, and may still answer first. "Too far" stops at once, since no server
+ * makes the walk shorter. When all fail, the first "no route" wins, because
+ * it is about the walk, not the service; otherwise the last error.
  */
-class FallbackRouter(private val limitMs: Long = LIMIT_MS, private val routers: () -> List<Router>) : Router {
-    constructor(vararg routers: Router) : this(LIMIT_MS, { routers.toList() })
-
-    override suspend fun prepare(mode: TravelMode) {
-        for (router in routers()) router.prepare(mode)
-    }
+class FallbackRouter(private val headStartMs: Long = HEAD_START_MS, private val routers: () -> List<Router>) : Router {
+    constructor(vararg routers: Router) : this(HEAD_START_MS, { routers.toList() })
 
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
+        // Not children of the caller: closing a slower request can take as long as
+        // its connection, and the route must not wait for that.
+        val race = CoroutineScope(currentCoroutineContext() + SupervisorJob())
+        val waiting = ArrayDeque(routers())
+        val asked = ArrayList<Deferred<Result<WalkRoute>>>()
         val errors = ArrayList<RouteException>()
-        val list = routers()
-        for ((i, router) in list.withIndex()) {
-            try {
-                if (i == list.lastIndex) return router.route(from, to, bearing, mode)
-                return withTimeoutOrNull(limitMs) { router.route(from, to, bearing, mode) }
-                    ?: throw RouteException(RouteException.Reason.SERVICE_DOWN, "no answer within $limitMs ms")
-            } catch (e: RouteException) {
-                if (e.reason == RouteException.Reason.TOO_FAR) throw e
-                errors.add(e)
+        try {
+            while (waiting.isNotEmpty() || asked.isNotEmpty()) {
+                waiting.removeFirstOrNull()?.let { router -> asked.add(race.async { answer { router.route(from, to, bearing, mode) } }) }
+                val limit = if (waiting.isEmpty()) Long.MAX_VALUE else headStartMs
+                val (request, answer) = withTimeoutOrNull(limit) { firstOf(asked) } ?: continue
+                asked.remove(request)
+                val error = answer.exceptionOrNull() ?: return answer.getOrThrow()
+                if (error !is RouteException || error.reason == RouteException.Reason.TOO_FAR) throw error
+                errors.add(error)
             }
+        } finally {
+            race.cancel()
         }
         throw errors.firstOrNull { it.reason == RouteException.Reason.NO_ROUTE }
             ?: errors.lastOrNull()
             ?: RouteException(RouteException.Reason.SERVICE_DOWN, "no routing service")
     }
 
+    /** The first of [asked] to answer; the one asked first when several have. */
+    private suspend fun firstOf(asked: List<Deferred<Result<WalkRoute>>>): Pair<Deferred<Result<WalkRoute>>, Result<WalkRoute>> =
+        select { asked.forEach { request -> request.onAwait { request to it } } }
+
+    private suspend fun answer(route: suspend () -> WalkRoute): Result<WalkRoute> = try {
+        Result.success(route())
+    } catch (e: RouteException) {
+        Result.failure(e)
+    }
+
     companion object {
-        /** A server that takes longer than this counts as down, unless it is the last. */
-        const val LIMIT_MS = 8_000L
+        /** How long the servers asked so far have before the next one is asked too. */
+        const val HEAD_START_MS = 1_000L
     }
 }
 

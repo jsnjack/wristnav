@@ -20,8 +20,12 @@ import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.Valhalla
 import io.github.jsnjack.wristnav.route.ValhallaRouter
 import io.github.jsnjack.wristnav.route.WalkRoute
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -29,6 +33,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 import java.net.URLDecoder
+import kotlin.system.measureTimeMillis
 
 /**
  * The routing services. The *-dam-centraal.json fixtures are real answers
@@ -354,15 +359,45 @@ class RouteTest {
     }
 
     @Test
-    fun fallbackRouterSkipsAServerThatHangs() = runBlocking {
+    fun fallbackRouterAsksTheNextServerTooWhenOneIsSlow() = runBlocking {
+        val first = Fixtures.lRoute(provider = Provider.BROUTER)
+        val second = Fixtures.lRoute(provider = Provider.OSRM)
+        val hanging = answering { awaitCancellation() }
+        assertEquals(second, FallbackRouter(headStartMs = 20) { listOf(hanging, answering { second }) }.route(from, to, null))
+        // The slow one is still waited for, and may answer first.
+        val slow = answering { delay(60); first }
+        assertEquals(first, FallbackRouter(headStartMs = 20) { listOf(slow, hanging) }.route(from, to, null))
+        assertEquals(first, FallbackRouter(headStartMs = 20) { listOf(slow, failing(RouteException.Reason.NETWORK)) }.route(from, to, null))
+        assertEquals(first, FallbackRouter(headStartMs = 20) { listOf(slow) }.route(from, to, null))
+    }
+
+    @Test
+    fun fallbackRouterLeavesTheNextServerAloneWhenTheFirstIsQuick() = runBlocking {
+        var askedNext = false
+        val router = FallbackRouter(answering { delay(5); Fixtures.lRoute() }, answering { askedNext = true; Fixtures.lRoute() })
+        router.route(from, to, null)
+        assertTrue(!askedNext)
+    }
+
+    @Test
+    fun fallbackRouterDropsTheSlowerRequestWithoutWaitingForIt() = runBlocking {
         val good = Fixtures.lRoute(provider = Provider.OSRM)
-        val hanging = answering { delay(60_000); Fixtures.lRoute() }
-        val started = System.nanoTime()
-        assertEquals(good, FallbackRouter(limitMs = 100) { listOf(hanging, answering { good }) }.route(from, to, null))
-        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000)
-        // The last server has nothing to fall back to, so it may take longer.
-        val slow = answering { delay(300); good }
-        assertEquals(good, FallbackRouter(limitMs = 100) { listOf(slow) }.route(from, to, null))
+        var dropped = false
+        // Closing a connection that is still being made can take seconds.
+        val stubborn = answering {
+            try {
+                awaitCancellation()
+            } finally {
+                dropped = true
+                withContext(NonCancellable) { delay(2_000) }
+            }
+        }
+        val took = measureTimeMillis {
+            assertEquals(good, FallbackRouter(headStartMs = 20) { listOf(stubborn, answering { good }) }.route(from, to, null))
+        }
+        yield()
+        assertTrue("$took ms", took < 1_000)
+        assertTrue(dropped)
     }
 
     @Test

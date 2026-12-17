@@ -13,39 +13,38 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Locale
+
+/** A ride profile on brouter.de: its [id] there, and the [version] of the text it was uploaded with. */
+data class UploadedProfile(val id: String, val version: String)
 
 /**
  * Walking and cycling routes from the public BRouter server (brouter.de),
  * run by BRouter's author and used by wahoo-share (docs/routing.md). Free
  * and without a key.
  *
- * A ride uses Wristnav's own profile ([BRouter.RIDE_PROFILE_FILE]), which
- * the router uploads before the first ride after each plan ([prepare]); the
- * reroutes of that ride reuse it. brouter.de names an upload by an id that
- * [loadProfileId] and [saveProfileId] keep, so each upload replaces the
- * last instead of adding a file. If the upload fails, the ride takes
- * [BRouter.FALLBACK_RIDE_PROFILE].
+ * A ride uses Wristnav's own profile ([BRouter.RIDE_PROFILE_FILE]), which is
+ * uploaded once and again only when the app brings another version or
+ * brouter.de has lost it. [loadProfile] and [saveProfile] keep its id there,
+ * so each upload replaces the last instead of adding a file. An upload takes
+ * over 2 s, so no ride waits for it: it runs in [scope], where it also
+ * outlives a route that another server answered first, and the ride takes
+ * [BRouter.FALLBACK_RIDE_PROFILE] meanwhile.
  */
 class BRouterRouter(
     private val http: Http,
-    private val loadProfileId: () -> String? = { null },
-    private val saveProfileId: (String) -> Unit = {},
-    private val uploadLimitMs: Long = BRouter.UPLOAD_LIMIT_MS,
+    private val scope: CoroutineScope? = null,
+    private val loadProfile: () -> UploadedProfile? = { null },
+    private val saveProfile: (UploadedProfile) -> Unit = {},
 ) : Router {
-    private val uploading = Mutex()
+    private var uploading: Job? = null
 
-    /** The ride profile's id on brouter.de, once uploaded since the last plan. */
-    @Volatile
-    private var rideProfile: String? = null
-
-    override suspend fun prepare(mode: TravelMode) {
-        if (mode == TravelMode.CYCLE) rideProfile = null
-    }
+    /** brouter.de answered 500 for the profile [loadProfile] names. */
+    private var lost = false
 
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         // BRouter has no limit of its own and takes seconds for a long route.
@@ -53,33 +52,39 @@ class BRouterRouter(
             throw RouteException(RouteException.Reason.TOO_FAR, "BRouter: more than 100 km away")
         }
         if (mode != TravelMode.CYCLE) return request(BRouter.url(from, to, bearing, BRouter.PROFILE))
-        val profile = rideProfile ?: upload(null)
-        val response = get(BRouter.url(from, to, bearing, profile ?: BRouter.FALLBACK_RIDE_PROFILE))
-        if (profile == null || response.code != 500) return parse(response)
-        // brouter.de answers 500 for a profile it no longer has: upload it again, once.
-        val again = upload(profile)
-        return request(BRouter.url(from, to, bearing, again ?: BRouter.FALLBACK_RIDE_PROFILE))
+        rideProfile()?.let { profile ->
+            val response = get(BRouter.url(from, to, bearing, profile))
+            if (response.code != 500) return parse(response)
+            lost = true
+        }
+        uploadRideProfile()
+        return request(BRouter.url(from, to, bearing, BRouter.FALLBACK_RIDE_PROFILE))
     }
 
+    /** The id of this version's ride profile on brouter.de, or null when it needs an upload. */
+    private fun rideProfile(): String? =
+        loadProfile()?.takeIf { !lost && it.version == BRouter.rideProfileVersion && BRouter.isProfileId(it.id) }?.id
+
     /**
-     * Uploads the ride profile unless another call has since [stale], and
-     * returns its id, or null when brouter.de did not take it.
+     * Uploads the ride profile in the background unless brouter.de has it or
+     * an upload is under way, which it returns. The app calls it when it
+     * starts, so the first ride finds the profile there.
      */
-    private suspend fun upload(stale: String?): String? = uploading.withLock {
-        rideProfile?.takeIf { it != stale }?.let { return it }
-        val target = loadProfileId()?.takeIf(BRouter::isProfileId)
-        // An upload takes about 2 s; a server that hangs must not hold the ride for the HTTP timeouts.
-        val response = try {
-            withTimeoutOrNull(uploadLimitMs) {
+    fun uploadRideProfile(): Job? {
+        if (rideProfile() != null) return null
+        uploading?.takeIf { it.isActive }?.let { return it }
+        uploading = scope?.launch {
+            val target = loadProfile()?.id?.takeIf(BRouter::isProfileId)
+            val response = try {
                 http.post(BRouter.uploadUrl(target), BRouter.rideProfileText, "text/plain; charset=UTF-8")
+            } catch (e: IOException) {
+                return@launch
             }
-        } catch (e: IOException) {
-            null
-        } ?: return null
-        val id = BRouter.uploadedId(response) ?: return null
-        if (id != target) saveProfileId(id)
-        rideProfile = id
-        id
+            val id = BRouter.uploadedId(response) ?: return@launch
+            saveProfile(UploadedProfile(id, BRouter.rideProfileVersion))
+            lost = false
+        }
+        return uploading
     }
 
     private suspend fun request(url: String): WalkRoute = parse(get(url))
@@ -114,16 +119,16 @@ object BRouter {
      */
     const val RIDE_PROFILE_FILE = "/brouter/wristnav-ride.brf"
 
-    /** How long a profile upload may take before the ride uses [FALLBACK_RIDE_PROFILE]. */
-    const val UPLOAD_LIMIT_MS = 5_000L
-
-    /** For a ride when the upload fails: the standard profile that takes ferries and avoids traffic. */
+    /** For a ride while brouter.de does not have the profile: the standard profile that takes ferries and avoids traffic. */
     const val FALLBACK_RIDE_PROFILE = "fastbike-lowtraffic"
 
     /** The text of [RIDE_PROFILE_FILE]. */
     val rideProfileText: String by lazy {
         requireNotNull(BRouter::class.java.getResource(RIDE_PROFILE_FILE)) { "missing $RIDE_PROFILE_FILE" }.readText()
     }
+
+    /** Changes with [rideProfileText], so an update of the app uploads its new profile. */
+    val rideProfileVersion: String by lazy { Integer.toHexString(rideProfileText.hashCode()) }
 
     /** brouter.de's name for an uploaded profile. */
     private val PROFILE_ID = Regex("custom_[0-9]{1,19}")

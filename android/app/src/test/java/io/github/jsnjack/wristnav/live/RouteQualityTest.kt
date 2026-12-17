@@ -8,6 +8,7 @@ import io.github.jsnjack.wristnav.net.UrlConnectionHttp
 import io.github.jsnjack.wristnav.route.BRouterRouter
 import io.github.jsnjack.wristnav.route.RouteException
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.route.UploadedProfile
 import io.github.jsnjack.wristnav.route.WalkRoute
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -108,11 +109,13 @@ class RouteQualityTest {
         // The upload replaces the same file on brouter.de each run.
         val idFile = File(report.parentFile, "brouter-profile-id")
         val http = Tagging(UrlConnectionHttp("Wristnav-route-check (+https://github.com/jsnjack/wristnav)", readTimeoutMs = 60_000))
-        val router = BRouterRouter(http, { idFile.takeIf(File::exists)?.readText()?.trim() }, { idFile.writeText(it) })
+        // Another version each run, so the profile is uploaded.
+        var profile = idFile.takeIf(File::exists)?.let { UploadedProfile(it.readText().trim(), "") }
+        val router = BRouterRouter(http, this, { profile }, { profile = it; idFile.writeText(it.id) })
+        router.uploadRideProfile()?.join()
 
         val results = ArrayList<Result>()
         for ((mode, trips) in listOf(TravelMode.WALK to walks, TravelMode.CYCLE to rides)) {
-            router.prepare(mode)
             for (trip in trips) {
                 if (results.isNotEmpty()) delay(PAUSE_MS)
                 val route = plan(router, trip, mode)

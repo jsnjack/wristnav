@@ -123,8 +123,9 @@ class Navigator(private val context: Context) {
     private val geocoder = PlaceSearch(context)
     private val places = PlaceFinder(photon, NominatimSearch(searchHttp), geocoder::search)
     private val resolver = LinkResolver(http)
+    private val brouter = BRouterRouter(http, scope, { settings.brouterProfile }, { settings.brouterProfile = it })
     private val routers = mapOf(
-        Provider.BROUTER to BRouterRouter(http, { settings.brouterProfileId }, { settings.brouterProfileId = it }),
+        Provider.BROUTER to brouter,
         Provider.VALHALLA to ValhallaRouter(http),
         Provider.OSRM to OsrmRouter(http),
     )
@@ -186,6 +187,7 @@ class Navigator(private val context: Context) {
     val journeys: StateFlow<List<Journey>> = history.journeys
 
     init {
+        brouter.uploadRideProfile()
         scope.launch {
             history.load()
             history.journeys.value.flatMap { it.routeIds }.maxOrNull()?.let(settings::continueIdsAfter)

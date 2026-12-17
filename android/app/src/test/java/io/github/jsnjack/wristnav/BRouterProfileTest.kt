@@ -7,9 +7,16 @@ import io.github.jsnjack.wristnav.route.BRouter
 import io.github.jsnjack.wristnav.route.BRouterRouter
 import io.github.jsnjack.wristnav.route.FallbackRouter
 import io.github.jsnjack.wristnav.route.TravelMode
-import kotlinx.coroutines.delay
+import io.github.jsnjack.wristnav.route.Router
+import io.github.jsnjack.wristnav.route.UploadedProfile
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,83 +50,122 @@ class BRouterProfileTest {
         assertTrue(BRouter.rideProfileText.contains("Copyright (c) 2019 BRouter contributors"))
     }
 
+    private val current = UploadedProfile("custom_17", BRouter.rideProfileVersion)
+    private var saved: UploadedProfile? = null
+
+    private fun uploads(http: FakeHttp) = http.requests.filter { it.startsWith("https://brouter.de/brouter/profile") }
+
+    /** The profiles of the routes asked for, without the uploads. */
+    private fun routed(http: FakeHttp) = http.requests.filter { "lonlats" in it }.map(::profileIn)
+
+    private fun CoroutineScope.router(http: Http) = BRouterRouter(http, this, { saved }, { saved = it })
+
     @Test
-    fun aRideUploadsTheProfileAndItsReroutesReuseIt() = runBlocking {
+    fun theProfileIsUploadedOnceAndEveryRideUsesIt() = runBlocking {
         val http = FakeHttp(uploaded("custom_17"), route, route)
-        var saved: String? = null
-        val router = BRouterRouter(http, { saved }, { saved = it })
-        router.prepare(TravelMode.CYCLE)
-        router.route(from, to, null, TravelMode.CYCLE)
-        router.route(from, to, 90, TravelMode.CYCLE)
-        assertEquals("https://brouter.de/brouter/profile", http.requests[0])
+        router(http).uploadRideProfile()!!.join()
+        assertEquals(listOf("https://brouter.de/brouter/profile"), http.requests)
         assertEquals(BRouter.rideProfileText, http.bodies[0])
-        assertEquals(listOf("custom_17", "custom_17"), http.requests.drop(1).map(::profileIn))
-        assertEquals("custom_17", saved)
+        assertEquals(current, saved)
+        // Also after the app starts again.
+        val later = router(http)
+        assertNull(later.uploadRideProfile())
+        later.route(from, to, null, TravelMode.CYCLE)
+        later.route(from, to, 90, TravelMode.CYCLE)
+        assertEquals(listOf("custom_17", "custom_17"), routed(http))
+        assertEquals(1, uploads(http).size)
     }
 
     @Test
-    fun eachPlanUploadsAgainOverTheSameFile() = runBlocking {
-        val http = FakeHttp(uploaded("custom_17"), route, uploaded("custom_17"), route)
-        val router = BRouterRouter(http, { "custom_17" }, { error("the id has not changed") })
-        router.route(from, to, null, TravelMode.CYCLE)
-        router.prepare(TravelMode.CYCLE)
-        router.route(from, to, null, TravelMode.CYCLE)
-        assertEquals("https://brouter.de/brouter/profile/custom_17", http.requests[2])
-        // A walk's plan leaves the ride profile alone.
-        router.prepare(TravelMode.WALK)
-        assertEquals(4, http.requests.size)
+    fun anotherVersionsProfileIsReplacedInTheSameFile() = runBlocking {
+        for (old in listOf(UploadedProfile("custom_17", "another"), UploadedProfile("custom_17", ""))) {
+            saved = old
+            val http = FakeHttp(uploaded("custom_17"))
+            router(http).uploadRideProfile()!!.join()
+            assertEquals(listOf("https://brouter.de/brouter/profile/custom_17"), http.requests)
+            assertEquals(current, saved)
+        }
     }
 
     @Test
-    fun aProfileTheServerNoLongerHasIsUploadedAgain() = runBlocking {
-        val http = FakeHttp(uploaded("custom_17"), HttpResponse(500, ""), uploaded("custom_18"), route)
-        var saved: String? = "custom_17"
-        val router = BRouterRouter(http, { saved }, { saved = it })
+    fun aRideDoesNotWaitForTheUpload() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val http = FakeHttp(route, route)
+        val slow = object : Http by http {
+            var uploads = 0
+
+            override suspend fun post(url: String, body: String, contentType: String, headers: Map<String, String>): HttpResponse {
+                uploads++
+                gate.await()
+                return uploaded("custom_17")
+            }
+        }
+        val router = router(slow)
         router.route(from, to, null, TravelMode.CYCLE)
-        assertEquals("custom_18", profileIn(http.requests[3]))
-        assertEquals("custom_18", saved)
+        assertEquals(listOf("fastbike-lowtraffic"), routed(http))
+        val upload = router.uploadRideProfile()!!
+        yield()
+        assertEquals(1, slow.uploads)
+        gate.complete(Unit)
+        upload.join()
+        router.route(from, to, null, TravelMode.CYCLE)
+        assertEquals("custom_17", routed(http).last())
+    }
+
+    @Test
+    fun anUploadOutlivesTheRideThatAnotherServerAnsweredFirst() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val slow = object : Http by FakeHttp() {
+            override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean, cache: Boolean): HttpResponse = awaitCancellation()
+
+            override suspend fun post(url: String, body: String, contentType: String, headers: Map<String, String>): HttpResponse {
+                gate.await()
+                return uploaded("custom_17")
+            }
+        }
+        val router = router(slow)
+        val other = object : Router {
+            override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode) = Fixtures.lRoute()
+        }
+        FallbackRouter(headStartMs = 20) { listOf(router, other) }.route(from, to, null, TravelMode.CYCLE)
+        val upload = router.uploadRideProfile()!!
+        gate.complete(Unit)
+        upload.join()
+        assertEquals(current, saved)
+    }
+
+    @Test
+    fun aProfileTheServerHasLostIsUploadedAgain() = runBlocking {
+        saved = current
+        val http = FakeHttp(HttpResponse(500, ""), route, uploaded("custom_18"), route)
+        val router = router(http)
+        router.route(from, to, null, TravelMode.CYCLE)
+        // This ride takes the standard profile at once.
+        assertEquals(listOf("custom_17", "fastbike-lowtraffic"), routed(http))
+        router.uploadRideProfile()?.join()
+        router.route(from, to, null, TravelMode.CYCLE)
+        assertEquals("custom_18", routed(http).last())
+        assertEquals("custom_18", saved?.id)
     }
 
     @Test
     fun aRideWhoseUploadFailsTakesTheStandardProfile() = runBlocking {
-        val refused = FakeHttp(HttpResponse(200, """{"profileid": "custom_17", "error": "Profile error: x"}"""), route)
-        BRouterRouter(refused).route(from, to, null, TravelMode.CYCLE)
-        assertEquals("fastbike-lowtraffic", profileIn(refused.requests[1]))
-        val down = FakeHttp(HttpResponse(503, ""), route)
-        BRouterRouter(down).route(from, to, null, TravelMode.CYCLE)
-        assertEquals("fastbike-lowtraffic", profileIn(down.requests[1]))
-    }
-
-    @Test
-    fun anUploadThatHangsIsGivenUp() = runBlocking {
-        val http = FakeHttp(route)
-        val hanging = object : Http by http {
-            override suspend fun post(url: String, body: String, contentType: String, headers: Map<String, String>): HttpResponse {
-                delay(60_000)
-                error("not given up")
-            }
+        for (answer in listOf(HttpResponse(200, """{"profileid": "custom_17", "error": "Profile error: x"}"""), HttpResponse(503, ""))) {
+            val http = FakeHttp(answer, route)
+            val router = router(http)
+            router.uploadRideProfile()!!.join()
+            assertNull(saved)
+            router.route(from, to, null, TravelMode.CYCLE)
+            assertEquals(listOf("fastbike-lowtraffic"), routed(http))
+            coroutineContext.cancelChildren()
         }
-        BRouterRouter(hanging, uploadLimitMs = 50).route(from, to, null, TravelMode.CYCLE)
-        assertEquals(listOf("fastbike-lowtraffic"), http.requests.map(::profileIn))
     }
 
     @Test
     fun aWalkNeverUploads() = runBlocking {
         val http = FakeHttp(route)
-        val router = BRouterRouter(http)
-        router.prepare(TravelMode.WALK)
-        router.route(from, to, null, TravelMode.WALK)
+        router(http).route(from, to, null, TravelMode.WALK)
         assertEquals(listOf("hiking-mountain"), http.requests.map(::profileIn))
-    }
-
-    @Test
-    fun theFallbackRouterTellsEveryRouterOfAPlan() = runBlocking {
-        val http = FakeHttp(uploaded("custom_17"), route, uploaded("custom_17"), route)
-        val router = FallbackRouter(BRouterRouter(http))
-        router.route(from, to, null, TravelMode.CYCLE)
-        router.prepare(TravelMode.CYCLE)
-        router.route(from, to, null, TravelMode.CYCLE)
-        assertEquals(2, http.requests.count { it.startsWith("https://brouter.de/brouter/profile") })
     }
 
     @Test

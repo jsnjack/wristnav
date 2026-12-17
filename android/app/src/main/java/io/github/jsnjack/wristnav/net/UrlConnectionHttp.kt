@@ -14,8 +14,8 @@ import java.net.URL
 /**
  * [Http] over HttpURLConnection, on the IO dispatcher. Requests give up after
  * [connectTimeoutMs] to connect and [readTimeoutMs] without data, and at once
- * when the calling coroutine is cancelled (such as by FallbackRouter's time
- * limit).
+ * when the calling coroutine is cancelled (such as when another router
+ * answered FallbackRouter first).
  */
 class UrlConnectionHttp(
     private val userAgent: String,

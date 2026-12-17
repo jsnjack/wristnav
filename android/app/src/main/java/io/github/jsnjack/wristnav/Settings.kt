@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import io.github.jsnjack.wristnav.nav.SessionConfig
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
+import io.github.jsnjack.wristnav.route.UploadedProfile
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitPreference
@@ -93,10 +94,13 @@ class Settings(context: Context) {
         mutableValues.value = next
     }
 
-    /** The id brouter.de gave the uploaded ride profile, so the next upload replaces that file. */
-    var brouterProfileId: String?
-        get() = prefs.getString(BROUTER_PROFILE, null)
-        set(value) = prefs.edit { putString(BROUTER_PROFILE, value) }
+    /** The ride profile on brouter.de. Older apps kept only its id, which counts as another version. */
+    var brouterProfile: UploadedProfile?
+        get() = prefs.getString(BROUTER_PROFILE, null)?.let { UploadedProfile(it, prefs.getString(BROUTER_PROFILE_VERSION, null).orEmpty()) }
+        set(value) = prefs.edit {
+            putString(BROUTER_PROFILE, value?.id)
+            putString(BROUTER_PROFILE_VERSION, value?.version)
+        }
 
     /**
      * After a reinstall or a restore from backup, which leaves the settings
@@ -154,6 +158,7 @@ class Settings(context: Context) {
         const val WHEELCHAIR = "wheelchair"
         const val NEXT_ID = "next_id"
         const val BROUTER_PROFILE = "brouter_profile"
+        const val BROUTER_PROFILE_VERSION = "brouter_profile_version"
         const val MAX_ID = 1_000_000_000
         val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests")
     }

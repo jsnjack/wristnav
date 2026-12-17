@@ -172,8 +172,8 @@ about 30 km around you, because it answers in well under a second (to
 Nominatim instead of Photon when Photon fails); a point you tap on the map
 goes to Photon to be named; the map tiles you look at come from
 OpenFreeMap, and so do the tiles around the route for the watch's streets.
-Before a ride, the phone uploads its BRouter ride profile, which holds no
-data about you. Your favourites, last 10 destinations, saved routes and History (each
+After an install or an update, the phone uploads its BRouter ride profile,
+which holds no data about you. Your favourites, last 10 destinations, saved routes and History (each
 walk's route, the way walked and the watch's numbers, which the watch sends
 the phone when the walk ends) stay on the phone and in its Google backup
 (below). A walk's GPX file leaves the phone only when you share it. Nothing

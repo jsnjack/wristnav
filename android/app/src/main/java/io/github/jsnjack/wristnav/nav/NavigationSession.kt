@@ -225,7 +225,6 @@ class NavigationSession(
         val plan = ++planCount
         val began = clock()
         mutableState.value = NavState(Phase.PLANNING, place, mode = mode, from = from)
-        router.prepare(mode)
         val route = try {
             router.route(start, place.position, null, mode).timedFor(mode, speedFor(mode))
         } catch (e: RouteException) {
@@ -371,7 +370,6 @@ class NavigationSession(
             return false
         }
         val leadIn = if (Geometry.distance(onGrid[index], here) > TrackRoute.LEAD_IN_METRES) {
-            router.prepare(mode)
             try {
                 router.route(start, points[index], null, mode).timedFor(mode, speedFor(mode))
             } catch (e: RouteException) {
@@ -472,7 +470,6 @@ class NavigationSession(
         val on = if (planned.mode == TravelMode.TRANSIT) TravelMode.WALK else planned.mode
         val began = clock()
         mutableState.update { it.copy(problem = null) }
-        router.prepare(on)
         val route = try {
             router.route(here, goal.position, null, on).timedFor(on, speedFor(on))
         } catch (e: RouteException) {
