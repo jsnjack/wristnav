@@ -73,7 +73,6 @@
   .phone .tog.on { background: var(--bunk-accent); }
   .phone .tog.on::after { left: 16px; }
   .phone-col .cap { font-size: 13px; margin-top: 6px; }
-  .decide button { margin: 4px 6px 4px 0; }
 </style>
 </head>
 <body>
@@ -81,15 +80,15 @@
 
 <h1 id="top">Wristnav for Forerunner 255: prototypes</h1>
 
-<p class="small">Name: <b>Wristnav</b>. These are design prototypes to review before any code is written. The route and street names are made up.</p>
+<p class="small">Name: <b>Wristnav</b>. These are the approved screens and decisions. The route and street names are made up.</p>
 
 <div class="bunk-callout important">
 <p class="bunk-callout-title">Short answers</p>
 <ul>
-<li><b>Walking only, for now:</b> walking routes, the streets and footpaths a pedestrian uses, pace instead of speed, and alerts and thresholds tuned for walking speed. Bike can come later.</li>
+<li><b>Walking, cycling and public transport:</b> chosen on the phone. Routes, alerts and thresholds follow the mode, with pace on foot and speed by bike.</li>
 <li><b>Watch screen:</b> one map page that shows the streets around your route, the route line, your trail and your position. UP zooms in and DOWN zooms out. A panel at the bottom and vibrations announce each turn, and there are no other screens to learn. For anything more, you take out the phone.</li>
 <li><b>Automatic rerouting:</b> included in the first version. It needs the phone to be connected. Without the phone, the watch still guides you along the route and shows the way back to it.</li>
-<li><b>Google Routes API allowance:</b> 10,000 free route requests a month, then $5 per 1,000. Traffic-aware car routes are billed as Pro: 5,000 free, then $10 per 1,000. However, the streets on the watch come from OpenStreetMap, and Google's routes follow Google's own map data, so the route line could sit beside the drawn streets. Mapbox Directions uses OpenStreetMap data, has a walking profile and allows 100,000 free requests a month, then $2 per 1,000. Mapbox is the recommendation.</li>
+<li><b>Free routing without an account:</b> BRouter first, then Valhalla, then OSRM, in an order you can change in Settings. All three use OpenStreetMap, like the streets on the watch.</li>
 </ul>
 </div>
 
@@ -207,16 +206,14 @@
       <div class="status"><span>14:30</span><span>81%</span></div>
       <div class="pad">
         <div class="title">Settings</div>
-        <div class="row"><span>Routing</span><span class="muted">Mapbox ›</span></div>
-        <div class="row"><span>Fallback</span><span class="muted">OpenRouteService ›</span></div>
         <div class="row"><span>Automatic reroute</span><span class="tog on"></span></div>
         <div class="row"><span>Off route after</span><span class="muted">30 m for 10 s ›</span></div>
         <div class="row"><span>Turn alerts</span><span class="muted">50 m + at turn ›</span></div>
         <div class="row"><span>Streets around route</span><span class="muted">150 m ›</span></div>
-        <div class="row"><span>Mapbox requests this month</span><span class="muted">212 / 100,000</span></div>
+        <div class="row"><span>Route servers</span><span class="muted">BRouter, Valhalla, OSRM ›</span></div>
       </div>
     </div>
-    <div class="cap"><b>4.</b> Settings, with the free allowance used this month.</div>
+    <div class="cap"><b>4.</b> Settings, with the order of the route servers.</div>
   </div>
 
   <div class="phone-col">
@@ -318,7 +315,7 @@
 sequenceDiagram
   participant W as Watch
   participant P as Phone app
-  participant R as Routing API
+  participant R as Route server
   W->>W: 30 m off the route for 10 s
   W->>P: Off route (position, heading)
   P->>R: Route from here to the destination
@@ -335,7 +332,7 @@ sequenceDiagram
 <li><b>Shortcuts are not errors:</b> before it asks for a new route, the watch checks whether you joined the route further ahead. If you did, it simply continues. That happens often on foot, for example when you cut across a square.</li>
 <li><b>The new route goes to the destination:</b> it does not send you back to the missed turn. Wahoo riders complain about that behaviour.</li>
 <li><b>No reroute storms:</b> the watch asks for at most one new route every 20 seconds, and less often while the phone does not answer, so a GPS glitch can't flood the routing service.</li>
-<li><b>No needless "turn around":</b> the phone sends your direction of travel with the request (Mapbox's <code>bearings</code> parameter), so the new route starts in the direction you are walking.</li>
+<li><b>No needless "turn around":</b> the phone sends your direction of travel with the request, so the new route prefers to start in the direction you are walking.</li>
 <li><b>Fast first:</b> the phone sends the next 2 km first, so guidance resumes before the whole route has transferred.</li>
 </ul>
 
@@ -351,25 +348,19 @@ sequenceDiagram
 </tbody>
 </table>
 
-<h2 id="routing">Routing service and cost</h2>
+<h2 id="routing">Routing services</h2>
+
+<p>The phone asks the first server in the order, and the next one when it fails or has not answered within 8 seconds. You can change the order in Settings. All three are free, need no account or key, and use OpenStreetMap, so the route lies on the streets the watch draws. Public transport trips and departures come from Transitous, also free and without a key.</p>
 
 <table>
-<thead><tr><th></th><th>Mapbox Directions</th><th>Google Routes API</th><th>OpenRouteService</th></tr></thead>
+<thead><tr><th></th><th>BRouter</th><th>Valhalla</th><th>OSRM</th></tr></thead>
 <tbody>
-<tr><td>Map data</td><td>OpenStreetMap, the same data as the streets on the watch</td><td>Google's own map data, so the route line can sit beside the drawn streets</td><td>OpenStreetMap</td></tr>
-<tr><td>Free allowance</td><td>100,000 requests a month</td><td>10,000 requests a month</td><td>2,000 requests a day, 40 a minute</td></tr>
-<tr><td>Above the allowance</td><td>$2 per 1,000</td><td>$5 per 1,000 (Pro, which covers traffic-aware car routes: $10)</td><td>Paid plan or self-hosting</td></tr>
-<tr><td>Walking routes</td><td>Walking profile</td><td>Walking mode</td><td>Walking and hiking profiles</td></tr>
-<tr><td>Your use (estimate)</td><td colspan="3">2 walks a day × (1 route + up to 5 reroutes) ≈ 360 requests a month, so $0 with any of them</td></tr>
-<tr><td>Reliability</td><td>Commercial service</td><td>Google's infrastructure</td><td>Free service run by HeiGIT, a non-profit. I found no uptime promise.</td></tr>
-<tr><td>Terms</td><td>Apps "related to vehicle usage" need a separate licence. A walking app has nothing to do with vehicles, so this should not apply. Ask Mapbox if you add bike routes later.</td><td>Google restricts using its results with non-Google maps. Whether a route line on a watch counts is unclear, because the terms page wouldn't load.</td><td>Open data, attribution required</td></tr>
+<tr><td>Default order</td><td>first</td><td>second</td><td>third</td></tr>
+<tr><td>Server</td><td>brouter.de, run by BRouter's author</td><td>FOSSGIS, for openstreetmap.org</td><td>FOSSGIS, for openstreetmap.org</td></tr>
+<tr><td>Walking</td><td>hiking profile: footpaths, steps and trails</td><td>pedestrian</td><td>foot</td></tr>
+<tr><td>Cycling</td><td>Wristnav's own profile for a city bike</td><td>city bike</td><td>bike</td></tr>
 </tbody>
 </table>
-
-<div class="bunk-callout tip">
-<p class="bunk-callout-title">Recommendation</p>
-<p>Use Mapbox as the main routing service, and fall back to OpenRouteService automatically if a Mapbox request fails. Both use OpenStreetMap data, so the route always matches the streets on the watch, and both are free at your volume. If you add bike routes later and Mapbox says that its vehicle licence covers bikes, swap the order: OpenRouteService first, with no other change.</p>
-</div>
 
 <h2 id="limits">Limits of the FR255</h2>
 <ul>
@@ -381,18 +372,10 @@ sequenceDiagram
 </ul>
 
 <h2 id="decisions">Decisions</h2>
-<div class="decide">
-<p><b>Routing service</b><br>
-<button data-bunk-reply="Routing: Mapbox as main, OpenRouteService as automatic fallback.">Mapbox + OpenRouteService fallback (Recommended)</button>
-<button data-bunk-reply="Routing: OpenRouteService only, no Mapbox account.">OpenRouteService only</button>
-<button data-bunk-reply="Routing: Google Routes, even though the route may not line up with the OpenStreetMap streets.">Google Routes</button></p>
-<p><b>Automatic rerouting</b><br>
-<button data-bunk-reply="Rerouting: keep automatic rerouting in v1.">Keep it automatic (Recommended)</button>
-<button data-bunk-reply="Rerouting: drop it. When I'm off route I'll take the phone and send a new route myself.">Drop it: I reroute from the phone</button></p>
-<p><b>Next step</b><br>
-<button data-bunk-reply="Prototypes look right. Start with the watch app in the Connect IQ simulator, using a fake route and streets, and measure the drawing speed first.">Prototypes look right: build the watch app first (Recommended)</button>
-<button data-bunk-reply="I want changes to the prototypes:">Change the prototypes</button></p>
-</div>
+<ul>
+<li><b>Routing:</b> BRouter, Valhalla and OSRM. The first design proposed Mapbox with OpenRouteService; both need an account and a key, so neither is used.</li>
+<li><b>Automatic rerouting:</b> kept, with a switch in Settings.</li>
+</ul>
 
 </article>
 
