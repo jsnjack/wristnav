@@ -52,16 +52,17 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order), Turns (which turns buzz)
     transit/               Transitous (public transport trips, departures and options), TripRoute (a trip as one route with rides)
+    search/SavedPlaces.kt  favourites, recent destinations, saved routes (start, destination, mode)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
-    nav/                   NavigationSession: plan, send, hello, reroute, departures, street retries; HistoryLog
+    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; HistoryLog
     history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Speeds, Heatmap, Estimate; the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
-    ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi
+    ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi, SavedRoutesUi
     Navigator.kt           wires session, watch link, location, search; one per process
     WatchLink.kt           Connect IQ SDK: device status, send queue with retries
     NavigationService.kt   connectedDevice foreground service and its notification

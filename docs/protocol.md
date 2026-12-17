@@ -137,7 +137,7 @@ and main streets on top whatever the order.
 | `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). A walk whose summary the phone has not had yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
-| `arrived` | `id` | The walker is within 20 m of the end. |
+| `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
 | `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after this reached the phone. |
 
 ### The walk's summary

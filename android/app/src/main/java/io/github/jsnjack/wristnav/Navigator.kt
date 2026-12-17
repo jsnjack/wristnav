@@ -30,6 +30,7 @@ import io.github.jsnjack.wristnav.search.PhotonSearch
 import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.PlaceFinder
 import io.github.jsnjack.wristnav.search.SavedPlaces
+import io.github.jsnjack.wristnav.search.SavedRoute
 import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
@@ -73,8 +74,17 @@ sealed interface Shared {
     /** A track from a GPX file, or the way walked again from History. */
     data class File(val track: Track) : Shared
 
-    /** A place known already: History's Go there. */
-    data class Destination(val place: Place) : Shared
+    /** A place known already: History's Go there, or a saved route with its start ([from], null for here). */
+    data class Destination(val place: Place, val from: Place? = null) : Shared
+}
+
+/** Send to watch for a route with a start the walker chose ([Navigator.sendToWatch]). */
+sealed interface Sending {
+    /** The phone's position, or the way from it, is on its way. */
+    data object Busy : Sending
+
+    /** The walker is [here], [metres] from the start, and must say where to go first. */
+    data class Away(val metres: Double, val here: LatLon) : Sending
 }
 
 /**
@@ -141,18 +151,22 @@ class Navigator(private val context: Context) {
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
     private val mutableHeldShare = MutableStateFlow<Shared?>(null)
+    private val mutableSending = MutableStateFlow<Sending?>(null)
     /** The last track opened, planned again when the walker switches between walk and cycle. */
     private var lastTrack: Track? = null
     private var job: Job? = null
     private var suggestJob: Job? = null
     private var fixJob: Job? = null
+    private var sendJob: Job? = null
+    /** Android refused the service that keeps the app running ([keepRunning]). */
+    private var serviceRefused = false
     /** When the current search began, for the timing log; 0 when none is under way. */
     private var findStartedMs = 0L
 
     val state: StateFlow<NavState> = session.state
     val search: StateFlow<SearchState> = mutableSearch
 
-    /** The walker's favourites and recent destinations, which answer a search at once. */
+    /** The walker's favourites and recent destinations, which answer a search at once, and the saved routes. */
     val saved: StateFlow<SavedPlaces> = savedStore.saved
 
     /** The phone's last known position: the map's centre and the distances to places. */
@@ -164,6 +178,9 @@ class Navigator(private val context: Context) {
      * null otherwise.
      */
     val heldShare: StateFlow<Shared?> = mutableHeldShare
+
+    /** Where Send to watch is for a route with a chosen start; null when nothing waits. */
+    val sending: StateFlow<Sending?> = mutableSending
 
     /** Every walk, ride and trip sent to the watch, newest first (docs/navigation.md, "History"). */
     val journeys: StateFlow<List<Journey>> = history.journeys
@@ -185,6 +202,11 @@ class Navigator(private val context: Context) {
             state.collect { now ->
                 // During a walk the link to the watch mends itself (WatchLink.keepConnected).
                 watch.keepConnected = now.phase == Phase.NAVIGATING
+                // A plan that left the screen has nothing to send.
+                if (now.phase != Phase.PREVIEW && mutableSending.value != null) {
+                    sendJob?.cancel()
+                    mutableSending.value = null
+                }
                 // A walk that ends while a share waits has nothing left to replace.
                 val held = mutableHeldShare.value
                 if (held != null && now.phase != Phase.NAVIGATING) {
@@ -214,8 +236,9 @@ class Navigator(private val context: Context) {
     /**
      * Suggests places for the text typed so far, once typing pauses. Links and
      * coordinates get no suggestions: they are a destination by themselves.
+     * For a [start], the places near the destination come first.
      */
-    fun suggest(text: String) {
+    fun suggest(text: String, start: Boolean = false) {
         suggestJob?.cancel()
         val query = text.trim()
         if (query.length < MIN_QUERY || SharedText.parse(query) !is PlaceInput.Query) {
@@ -231,7 +254,7 @@ class Navigator(private val context: Context) {
             delay(TYPING_PAUSE_MS)
             mutableSearch.update { it.copy(suggesting = true) }
             val askedMs = SystemClock.elapsedRealtime()
-            val near = near()
+            val near = if (start) nearDestination() else near()
             // The phone's geocoder usually answers within a second, Photon in two
             // or three: the geocoder's places show until Photon's replace them,
             // and stay when Photon finds nothing, as for a misspelt name. While
@@ -307,7 +330,7 @@ class Navigator(private val context: Context) {
             // ask for it now, while the link resolves and the place is found.
             val start = if (pickFirst || input !is PlaceInput.Query) startFix() else null
             try {
-                findAndPlan(input, pickFirst, origin, start)
+                findPlace(input, pickFirst, ::near) { plan(it, origin, start) }
             } finally {
                 // Nothing to plan (a failed link, no match): GPS can rest.
                 start?.cancel()
@@ -315,8 +338,26 @@ class Navigator(private val context: Context) {
         }
     }
 
-    /** Resolves a link, finds the place and plans the way to it ([find]). */
-    private suspend fun findAndPlan(parsed: PlaceInput?, pickFirst: Boolean, origin: Grid?, start: Deferred<LatLon?>?) {
+    /**
+     * Finds the start of the route on the screen in typed text, as [find]
+     * does a destination: a name lists places, and a link or coordinates
+     * start there at once.
+     */
+    fun findStart(text: String) {
+        val place = state.value.place ?: return
+        job?.cancel()
+        suggestJob?.cancel()
+        job = scope.launch {
+            mutableSearch.value = SearchState(busy = true)
+            findPlace(SharedText.parse(text), pickFirst = false, ::nearDestination) { plan(place, from = it) }
+        }
+    }
+
+    /**
+     * Resolves a link and finds the place: one goes to [found], several
+     * become suggestions. Searches look [near] there first.
+     */
+    private suspend fun findPlace(parsed: PlaceInput?, pickFirst: Boolean, near: () -> LatLon?, found: suspend (Place) -> Unit) {
         val input = if (parsed is PlaceInput.Link) {
             resolver.resolve(parsed) ?: run {
                 mutableSearch.value = SearchState(problem = SearchProblem.LINK_FAILED)
@@ -326,17 +367,17 @@ class Navigator(private val context: Context) {
             parsed
         }
         when (input) {
-            is PlaceInput.Coordinates -> plan(Place(input.name ?: describe(input.position), input.position), origin, start)
+            is PlaceInput.Coordinates -> found(Place(input.name ?: describe(input.position), input.position))
             is PlaceInput.Query -> {
                 val results = try {
-                    searchPlaces(input.text, broaden = pickFirst)
+                    searchPlaces(input.text, near(), broaden = pickFirst)
                 } catch (e: IOException) {
                     mutableSearch.value = SearchState(problem = SearchProblem.SEARCH_FAILED)
                     return
                 }
                 when {
                     results.isEmpty() -> mutableSearch.value = SearchState(problem = SearchProblem.NOT_FOUND)
-                    pickFirst -> plan(results.first().let { if (input.name != null) it.copy(name = input.name) else it }, origin, start)
+                    pickFirst -> found(results.first().let { if (input.name != null) it.copy(name = input.name) else it })
                     else -> mutableSearch.value = SearchState(suggestions = results)
                 }
             }
@@ -346,11 +387,14 @@ class Navigator(private val context: Context) {
     }
 
     /** A share's text ([broaden]) or typed text the walker searched for, by [PlaceFinder]. */
-    private suspend fun searchPlaces(text: String, broaden: Boolean): List<Place> =
-        if (broaden) places.searchShared(text, near()) else places.search(text, near())
+    private suspend fun searchPlaces(text: String, near: LatLon?, broaden: Boolean): List<Place> =
+        if (broaden) places.searchShared(text, near) else places.search(text, near)
 
     /** Where searches look first: the phone's last known position. */
     private fun near(): LatLon? = location.lastKnown() ?: here.value
+
+    /** Where a search for a start looks first: the destination, which may be in another town than the walker. */
+    private fun nearDestination(): LatLon? = state.value.place?.position ?: near()
 
     /**
      * A place shared from another app, or a geo: link. During a walk it waits
@@ -419,7 +463,7 @@ class Navigator(private val context: Context) {
             is Shared.Destination -> {
                 job?.cancel()
                 suggestJob?.cancel()
-                job = scope.launch { plan(shared.place, origin) }
+                job = scope.launch { plan(shared.place, origin, from = shared.from) }
             }
         }
     }
@@ -440,10 +484,37 @@ class Navigator(private val context: Context) {
     }
 
     /** Plans a walk from here to a place the walker picked. */
-    fun choose(place: Place) {
+    fun choose(place: Place) = planAgain(place, null)
+
+    /**
+     * Plans the way to the place on the screen again, from a start the
+     * walker chose, or with null from where the phone is. A new destination
+     * goes back to the phone's position by itself ([choose]).
+     */
+    fun startFrom(from: Place?) {
+        val now = state.value
+        val place = now.place ?: return
+        if (now.phase !in REPLAN_PHASES || now.isTrack) return
+        session.preparing(place, from, settings.values.value.travelMode)
+        planAgain(place, from)
+    }
+
+    private fun planAgain(place: Place, from: Place?) {
         job?.cancel()
         suggestJob?.cancel()
-        job = scope.launch { plan(place) }
+        job = scope.launch { plan(place, from = from) }
+    }
+
+    /** Starts the route on the screen at a point tapped on the map, named as [pick] names one. */
+    fun pickStart(point: LatLon) {
+        val now = state.value
+        val place = now.place ?: return
+        if (now.phase !in REPLAN_PHASES || now.isTrack) return
+        job?.cancel()
+        suggestJob?.cancel()
+        val unnamed = Place(describe(point), point)
+        session.preparing(place, unnamed, settings.values.value.travelMode)
+        job = scope.launch { plan(place, from = nameOf(point) ?: unnamed) }
     }
 
     /**
@@ -458,19 +529,22 @@ class Navigator(private val context: Context) {
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true, pin = point)
             val start = startFix()
-            // While Photon rests after a failure, the coordinates name the point at once.
-            val named = if (places.photonResting) {
+            plan(nameOf(point) ?: Place(describe(point), point), early = start)
+        }
+    }
+
+    /**
+     * The place at [point] by Photon; null without an answer within
+     * [NAME_TIMEOUT_MS], and at once while Photon rests after a failure.
+     */
+    private suspend fun nameOf(point: LatLon): Place? {
+        if (places.photonResting) return null
+        return withTimeoutOrNull(NAME_TIMEOUT_MS) {
+            try {
+                photon.reverse(point)
+            } catch (e: IOException) {
                 null
-            } else {
-                withTimeoutOrNull(NAME_TIMEOUT_MS) {
-                    try {
-                        photon.reverse(point)
-                    } catch (e: IOException) {
-                        null
-                    }
-                }
             }
-            plan(named ?: Place(describe(point), point), early = start)
         }
     }
 
@@ -478,29 +552,32 @@ class Navigator(private val context: Context) {
     private fun CoroutineScope.startFix(): Deferred<LatLon?> = async { location.current() }
 
     /**
-     * Plans from the phone's position: the fix [early] asked for while the
-     * place was being found, else a new one.
+     * Plans [from] a start the walker chose, or else from the phone's
+     * position: the fix [early] asked for while the place was being found,
+     * else a new one.
      */
-    private suspend fun plan(place: Place, origin: Grid? = null, early: Deferred<LatLon?>? = null) {
+    private suspend fun plan(place: Place, origin: Grid? = null, early: Deferred<LatLon?>? = null, from: Place? = null) {
         mutableSearch.value = SearchState(busy = true, pin = place.position)
         logFind("place found")
+        val mode = settings.values.value.travelMode
         // An early fix that found nothing already waited its 20 s.
-        val start = if (early != null) early.await() else location.current()
-        logFind(if (start == null) "no phone position" else "phone position known")
+        val here = if (from != null) null else if (early != null) early.await() else location.current()
+        val start = from?.position ?: here
+        logFind(if (from != null) "start chosen" else if (start == null) "no phone position" else "phone position known")
         findStartedMs = 0L
         if (start == null) {
+            session.noStart(place, mode)
             mutableSearch.value = SearchState(problem = SearchProblem.NO_LOCATION)
             return
         }
-        mutableHere.value = start
+        if (here != null) mutableHere.value = here
         mutableSearch.value = SearchState()
         // A tapped point Photon could not name has only its coordinates: not worth a place among the recents.
         if (place.name != describe(place.position)) savedStore.update { it.visited(place) }
-        val mode = settings.values.value.travelMode
         if (mode == TravelMode.TRANSIT) {
-            session.planTrips(start, place, transitOptions(), origin)
+            session.planTrips(start, place, transitOptions(), origin, from)
         } else {
-            session.plan(start, place, mode, origin)
+            session.plan(start, place, mode, origin, from)
         }
     }
 
@@ -517,7 +594,7 @@ class Navigator(private val context: Context) {
         settings.update { it.copy(transitKinds = options.kinds, transitPreference = options.preference, wheelchair = options.wheelchair) }
         val now = state.value
         val place = now.place ?: return
-        if (settings.values.value.travelMode == TravelMode.TRANSIT && now.phase in REPLAN_PHASES) choose(place)
+        if (settings.values.value.travelMode == TravelMode.TRANSIT && now.phase in REPLAN_PHASES) planAgain(place, now.from)
     }
 
     /** Shows one of the listed trips on the map. */
@@ -570,16 +647,107 @@ class Navigator(private val context: Context) {
         val place = now.place ?: return
         if (now.phase !in REPLAN_PHASES) return
         val track = lastTrack
-        if (now.isTrack && track != null) start(Shared.File(track)) else choose(place)
+        if (now.isTrack && track != null) start(Shared.File(track)) else planAgain(place, now.from)
     }
 
-    /** Sends the planned route and keeps the app running while the walk lasts. */
+    /**
+     * Sends the planned route and keeps the app running while the walk
+     * lasts. For a start the walker chose, it first asks where the phone is:
+     * away from that start the watch would be off route at once, so the
+     * walker says whether to go there first ([sending], [sendFromHere]).
+     * Without a position the route goes as it is.
+     */
     fun sendToWatch() {
-        session.send()
-        context.startForegroundService(Intent(context, NavigationService::class.java))
+        if (state.value.from == null) {
+            sendNow()
+            return
+        }
+        if (mutableSending.value == Sending.Busy) return
+        mutableSending.value = Sending.Busy
+        sendJob = scope.launch {
+            val here = location.current()
+            if (here != null) mutableHere.value = here
+            val metres = here?.let(session::metresFromStart) ?: 0.0
+            if (here != null && metres > 0) {
+                mutableSending.value = Sending.Away(metres, here)
+            } else {
+                mutableSending.value = null
+                sendNow()
+            }
+        }
     }
+
+    /**
+     * The walker's answer to [Sending.Away]: to the start first, or from
+     * here straight to the destination, which by public transport lists the
+     * trips from here.
+     */
+    fun sendFromHere(viaStart: Boolean) {
+        val away = mutableSending.value as? Sending.Away ?: return
+        val now = state.value
+        val place = now.place ?: return
+        if (!viaStart && now.mode == TravelMode.TRANSIT) {
+            mutableSending.value = null
+            startFrom(null)
+            return
+        }
+        mutableSending.value = Sending.Busy
+        sendJob = scope.launch {
+            val sent = session.sendFrom(away.here, viaStart)
+            mutableSending.value = null
+            if (sent) keepRunning()
+        }
+    }
+
+    /** The walker neither goes to the start nor sends: the plan stays on the screen. */
+    fun cancelSending() {
+        sendJob?.cancel()
+        mutableSending.value = null
+    }
+
+    private fun sendNow() {
+        session.send()
+        keepRunning()
+    }
+
+    /**
+     * Starts the service that keeps the app running during a walk. Android
+     * refuses it once the app left the screen, as while [sendFromHere] found
+     * the way; [resumed] then starts it.
+     */
+    private fun keepRunning() {
+        if (state.value.phase != Phase.NAVIGATING) return
+        try {
+            context.startForegroundService(Intent(context, NavigationService::class.java))
+            serviceRefused = false
+        } catch (e: IllegalStateException) {
+            serviceRefused = true
+            Log.w(WatchLink.TAG, "service: not started, the app is not on the screen")
+        }
+    }
+
+    /** The app is on the screen (again). */
+    fun resumed() {
+        if (serviceRefused) keepRunning()
+    }
+
+    /** On the way to the start of the planned route: sends that route now. */
+    fun skipStart() = session.startNext()
 
     fun rerouteNow() = session.rerouteNow()
+
+    /** Saves the route on the screen: its start, destination and mode. */
+    fun saveRoute(route: SavedRoute) = savedStore.update { it.saveRoute(route) }
+
+    fun removeRoute(route: SavedRoute) = savedStore.update { it.removeRoute(route) }
+
+    fun renameRoute(route: SavedRoute, name: String) = savedStore.update { it.renameRoute(route, name) }
+
+    /** Plans a saved route again, in its mode, which then stays chosen as after the switch. */
+    fun openRoute(route: SavedRoute) {
+        settings.update { it.copy(travelMode = route.mode) }
+        open(Shared.Destination(route.to, route.from))
+    }
 
     fun stop() {
         mutableHeldShare.value = null

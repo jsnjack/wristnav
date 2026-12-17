@@ -153,6 +153,20 @@ whose label, name or address matches every typed word (the same rule as
 place within 30 m of one already listed. Neither ever leaves the phone or
 reaches a log.
 
+### Saved routes
+
+The same store keeps the routes the walker saved (`SavedRoute`): a start, or
+none for wherever the phone is then, a destination, a mode and a name, which
+is the destination's until the walker changes it. The way itself is not kept.
+A route with the same mode and both ends within 30 m is the same route, so
+saving it again replaces it. They are in the Google backup with the
+favourites ([navigation.md](navigation.md#saved-routes)).
+
+A search for a start ([navigation.md](navigation.md#a-start-of-your-own))
+works as one for a destination, but looks near the destination first, whose
+position goes to Photon and Nominatim rounded to two decimals too: the walk
+may be in another town. A start chosen there is not a recent destination.
+
 ### When Photon fails
 
 Photon answered in 3 to 5 s in December 2026, so a search request gives up

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Favourites and recent destinations, as JSON in app-private preferences.
+ * Favourites, recent destinations and saved routes, as JSON in app-private preferences.
  * They hold positions, so they stay on the phone: never in a log, never sent.
  */
 class SavedPlaceStore(context: Context) {

@@ -105,6 +105,11 @@ simulator ([docs/simulator.md](docs/simulator.md)).
    watch**. With **Public transport** it lists trips instead, as Google Maps
    does: choose when to leave or arrive and which modes to ride under
    **Options**, then tap a trip to see its steps and send it.
+   To start somewhere else, tap **From: My location** and search for a place
+   or choose it on the map. If you are not there when you send the route, the
+   app asks whether the watch takes you to the start first or straight to the
+   destination. **Save route** keeps the start, the destination and the mode
+   under **Saved routes** on the start panel; opening one plans it again.
 3. The watch asks to open Wristnav (or opens it, if it is already running).
    The route appears at once; the streets follow within a minute.
 4. Walk. Two buzzes 50 m before a turn, three at the turn. If you walk past
@@ -161,14 +166,14 @@ Privacy: the start, the destination and the walker's position at a reroute go
 to the routing servers, or for public transport to Transitous, rounded to
 about 10 m; during a trip the phone asks Transitous for the departures
 between your two stops about once a minute; what you type in the search bar goes to Photon with
-your position rounded to about 1 km, and at the same time to Android's
+your position (or the destination's, when you search for a start) rounded to about 1 km, and at the same time to Android's
 geocoder (Google's on most phones, through Play services) with a box of
 about 30 km around you, because it answers in well under a second (to
 Nominatim instead of Photon when Photon fails); a point you tap on the map
 goes to Photon to be named; the map tiles you look at come from
 OpenFreeMap, and so do the tiles around the route for the watch's streets.
 Before a ride, the phone uploads its BRouter ride profile, which holds no
-data about you. Your favourites, last 10 destinations and History (each
+data about you. Your favourites, last 10 destinations, saved routes and History (each
 walk's route, the way walked and the watch's numbers, which the watch sends
 the phone when the walk ends) stay on the phone and in its Google backup
 (below). A walk's GPX file leaves the phone only when you share it. Nothing
@@ -176,8 +181,8 @@ else leaves the phone, and neither app logs positions.
 
 ### Backup
 
-Your phone's Google backup includes History, the favourites and the recent
-destinations with no setup: they go to your Google account about once a day
+Your phone's Google backup includes History, the favourites, the saved routes
+and the recent destinations with no setup: they go to your Google account about once a day
 (when the phone is idle, charging and on Wi-Fi) and come back by themselves
 when you set up a new phone or reinstall Wristnav. `adb shell bmgr backupnow
 io.github.jsnjack.wristnav` runs it at once. The settings are not backed up.

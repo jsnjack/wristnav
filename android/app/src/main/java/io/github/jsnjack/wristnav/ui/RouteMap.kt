@@ -49,7 +49,8 @@ import org.maplibre.geojson.Point
 
 /**
  * What the map shows: the route, the destination and the walker, and the
- * route's rides on public transport. Once the walk ended on the watch, the
+ * route's rides on public transport, and the [start] the walker chose, when
+ * that is not where they are. Once the walk ended on the watch, the
  * way [walked] takes the route's place. A journey in History shows instead
  * the route as [planned] (dashed), the way [walked] in parts, [marks]
  * where the walker left the route and [stops] where they stopped. History
@@ -69,10 +70,15 @@ data class MapModel(
     val heat: List<MapHeat> = emptyList(),
     /** The area the camera fits for [heat]; the lines themselves may reach beyond it. */
     val heatFocus: List<LatLon> = emptyList(),
+    val start: LatLon? = null,
 ) {
     /** Everything the camera fits on screen. */
     val lines: List<LatLon>
         get() = route.orEmpty() + planned.orEmpty() + walked.flatten() + heatFocus
+
+    /** With a chosen start the walker may be in another town, so the camera leaves them out. */
+    val fitsHere: Boolean
+        get() = route != null && start == null
 }
 
 /** A faint line of History's heatmap in [colour] (ARGB): a street taken often turns solid where its lines overlap. */
@@ -198,17 +204,21 @@ fun RouteMap(model: MapModel, padding: PaddingValues, onPick: ((LatLon) -> Unit)
         loaded.getSourceAs<GeoJsonSource>(HEAT)?.setGeoJson(FeatureCollection.fromFeatures(heat))
         loaded.getSourceAs<GeoJsonSource>(DESTINATION)?.setGeoJson(model.destination.toFeatures())
         loaded.getSourceAs<GeoJsonSource>(HERE)?.setGeoJson(model.here.toFeatures())
+        loaded.getSourceAs<GeoJsonSource>(START)?.setGeoJson(model.start.toFeatures())
+        loaded.getLayerAs<CircleLayer>(START)?.setProperties(PropertyFactory.circleStrokeColor(routeColor(model.ride).toArgb()))
         loaded.getLayerAs<LineLayer>(ROUTE)?.setProperties(PropertyFactory.lineColor(routeColor(model.ride).toArgb()))
         loaded.getLayerAs<SymbolLayer>(DESTINATION)?.setProperties(PropertyFactory.iconImage(if (model.ride) PIN_RIDE else PIN))
     }
 
     // Moves the camera only when what it should show changes, not on every redraw.
     val lines = model.lines
-    val cameraKey = Triple(lines.size to lines.firstOrNull(), model.destination, model.here?.takeIf { lines.isEmpty() && model.destination == null })
+    val cameraKey = listOf(
+        lines.size, lines.firstOrNull(), model.destination, model.start, model.here?.takeIf { lines.isEmpty() && model.destination == null },
+    )
     LaunchedEffect(map, cameraKey, insets.toList()) {
         val m = map ?: return@LaunchedEffect
         m.uiSettings.setAttributionMargins(insets[0] + margin, 0, 0, insets[3] + margin)
-        val focus = (lines + listOfNotNull(model.destination, model.here.takeIf { model.route != null }))
+        val focus = (lines + listOfNotNull(model.destination, model.start, model.here.takeIf { model.fitsHere }))
         when {
             focus.size >= 2 -> {
                 val bounds = LatLngBounds.Builder().apply { focus.forEach { include(LatLng(it.lat, it.lon)) } }.build()
@@ -239,6 +249,7 @@ private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource(RIDES))
     style.addSource(GeoJsonSource(DESTINATION))
     style.addSource(GeoJsonSource(HERE))
+    style.addSource(GeoJsonSource(START))
     style.addSource(GeoJsonSource(HEAT))
     style.addImage(PIN, pinBitmap(RouteColor))
     style.addImage(PIN_RIDE, pinBitmap(CyclingColor))
@@ -315,6 +326,14 @@ private fun addLayers(style: Style) {
             PropertyFactory.circleColor(Color.Transparent.toArgb()),
             PropertyFactory.circleStrokeColor(RerouteColor.toArgb()),
             PropertyFactory.circleStrokeWidth(3f),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(START, START).withProperties(
+            PropertyFactory.circleRadius(6f),
+            PropertyFactory.circleColor(Color.White.toArgb()),
+            PropertyFactory.circleStrokeColor(RouteColor.toArgb()),
+            PropertyFactory.circleStrokeWidth(4f),
         ),
     )
     style.addLayer(
@@ -399,6 +418,7 @@ private const val COLOUR = "colour"
 private const val RIDE_GREY = 0x607D8B
 private const val DESTINATION = "destination"
 private const val HERE = "here"
+private const val START = "start"
 private const val HEAT = "heat"
 
 /** One line of the heatmap; about four on one street look solid. */

@@ -693,9 +693,9 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
     }
 }
 
-/** A journey's own name, which History shows instead of the destination's; blank gives that back. */
+/** A journey's or a saved route's own name, which shows instead of the destination's; blank gives that back. */
 @Composable
-private fun RenameDialog(name: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun RenameDialog(name: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
     val focus = remember { FocusRequester() }
     AlertDialog(

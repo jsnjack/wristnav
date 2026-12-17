@@ -145,10 +145,15 @@ class HistoryBook(
         val parts = list.filter { journey ->
             journey.routeIds.any { it in summary.routeIds } && !journey.sent.isBefore(from) && !journey.sent.isAfter(to)
         }.sortedBy { it.sent }
+        // The watch reports its last arrival, which may be at the start of the planned route, where the way
+        // to it ended and the route to the destination was sent (NavigationSession.startNext).
+        val last = parts.lastOrNull()?.takeIf { parts.size > 1 }
+        val early = last != null && summary.arrived?.isBefore(last.sent.plus(ARRIVAL_SLACK)) == true
+        val numbers = if (early) summary.copy(arrived = null) else summary
         val joined = if (parts.isEmpty()) ownJourney(summary, list) else parts.reduce(::joined)
         joined ?: return@edit null
         list.removeAll(parts)
-        val recorded = joined.recorded?.plus(summary) ?: Recorded.of(summary)
+        val recorded = joined.recorded?.plus(numbers) ?: Recorded.of(numbers)
         val done = if (recorded === joined.recorded) {
             joined
         } else {
@@ -229,6 +234,9 @@ class HistoryBook(
 
         /** The phone's and the watch's clocks may differ a little. */
         val CLOCK_SLACK: Duration = Duration.ofMinutes(10)
+
+        /** An arrival up to this long after a route was sent was at the end of the one before, by the watch's clock. */
+        val ARRIVAL_SLACK: Duration = Duration.ofSeconds(30)
 
         /** A planned route is kept to this many metres, which is plenty for its map. */
         const val PLANNED_TOLERANCE_METRES = 3.0

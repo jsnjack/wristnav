@@ -319,7 +319,7 @@ as it can (`NavController.updatePosition`, `MapView`):
   fill in chunk by chunk. A frame reads the phone link from the last 5-second check
   instead of asking the system.
 
-The phone does no periodic work: it reads its position only when it plans,
+The phone does no periodic work: it reads its position only when it plans or sends from a chosen start,
 sends to the watch only when there is something new, and retries a failed
 street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
 
@@ -411,13 +411,60 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), **History** with the last walk, ride or trip (its mode's icon, destination and distance), a problem if the last plan failed, and the watch when it needs attention |
-| PLANNING | the place, the switch and "Finding a route…" (or "Finding trips…") with a spinner |
-| TRIPS | the place; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves, the recommended one outlined and marked **Recommended** ([routing.md](routing.md)); **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
+| IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), **Saved routes** with their names once there are any, **History** with the last walk, ride or trip (its mode's icon, destination and distance), and the watch when it needs attention |
+| IDLE after a plan failed | the place, where the route starts, the switch and the problem, so another start or mode plans again |
+| PLANNING | the place, where the route starts ("From: My location"; see "A start of your own"), the switch and "Finding a route…" (or "Finding trips…") with a spinner |
+| TRIPS | the place; where the trips start, with **Save route**; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves, the recommended one outlined and marked **Recommended** ([routing.md](routing.md)); **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
 | PREVIEW of a trip | **All trips**, the trip's times and length as its title, and under a line its steps as a timetable (`TripSteps`): the times in a column, each ride a line in its colour from the stop and platform to get on to the stop to get off, with the vehicle and the number of stops, the walks between, and the destination; a long trip's steps scroll; a failed street download, the watch when it needs attention, **Send trip to watch** |
-| PREVIEW | the place; the switch; distance, time (at the walker's own average from History, or else 4.5 km/h walking and 15 km/h cycling; on foot the server's time where longer) and turns; a failed street download; the watch when it needs attention; **Send walk to watch** (**Send ride to watch** for a bike), so the last tap names the mode the watch records |
-| NAVIGATING | "On your watch", the route's distance and time (the new route's after a reroute), a failed street download, what reached the watch ("The route is on the watch. Sending the map…" with a bar for the street chunks, `NavState.delivery`), a failed reroute, the watch when it needs attention, **Reroute now** and **Stop** |
+| PREVIEW | the place; where the route starts, with **Save route**; the switch; distance, time (at the walker's own average from History, or else 4.5 km/h walking and 15 km/h cycling; on foot the server's time where longer) and turns; a failed street download; the watch when it needs attention; **Send walk to watch** (**Send ride to watch** for a bike), so the last tap names the mode the watch records |
+| NAVIGATING | "On your watch"; on the way to a chosen start, that start, "Then to" the destination and **Skip the start**; the route's distance and time (the new route's after a reroute), a failed street download, what reached the watch ("The route is on the watch. Sending the map…" with a bar for the street chunks, `NavState.delivery`), a failed reroute, the watch when it needs attention, **Reroute now** and **Stop** |
 | ARRIVED | "You have arrived" and **Done**; once the walk ends on the watch, also its distance, avg pace (avg speed for a ride), total time and moving time (not for a trip), with **History** beside **Done**; a ride at a walking speed adds "4.5 km/h is a walking speed" and **Change to walk** (see History) |
+
+### A start of your own
+
+A route starts where the phone is. "From: My location" under the place
+changes that: a tap opens the search with "Search for a start", whose first
+rows are **My location** and **Choose on the map** (the next tap there is the
+start), then the favourites and recent destinations. The place chosen plans
+the same destination again from there (`Navigator.startFrom`,
+`NavState.from`), as do a new mode and new public transport options. A new
+destination starts at the phone again. A chosen start needs no position, so
+it also works with location off, and after "Too far" for a walk in another
+town. The map marks it with a ring in the route's colour and leaves the
+walker's dot out of the view, which may be far away. A GPX track starts where
+it is drawn and has no such row.
+
+A walker away from that start would be off route within seconds, and the
+reroute would lead straight to the destination, so Send to watch first asks
+for the phone's position (`Navigator.sendToWatch`). Within 50 m of the start,
+or without a position, the route goes as it is. Otherwise the phone says
+"You are 1.2 km from Dam" and offers:
+
+- **Go to the start first** (`NavigationSession.sendFrom`): the watch gets a
+  route to the start, walked also for a public transport trip, and the phone
+  keeps the planned route (`NavState.next`, dashed on the map). When the watch
+  says it arrived there, or at **Skip the start**, the planned route follows
+  (`startNext`). Until then a reroute leads to the start. Both routes use one
+  grid, so the watch keeps its track, and one recording covers both.
+- **Go straight to the destination**: a new route from here, sent at once.
+  By public transport the trips from here are listed instead.
+
+When no way is found the plan stays, with the problem. The two routes are
+not joined into one, as a GPX track's lead-in is: the watch matches a position
+to the nearest segment without looking at the direction, so where the way to
+the start and the route from it share a street, as on a walk that ends at
+home, it would jump past the start.
+
+### Saved routes
+
+**Save route** keeps the start, the destination and the mode
+(`SavedRoute`, [sharing.md](sharing.md)); **Saved** takes it back. Opening
+one from **Saved routes** plans it afresh in its mode, so the way can differ
+from last time, and public transport lists the trips of that moment with the
+options set then. A route saved from "My location" starts where the phone is
+when it is opened. ⋮ on a saved route holds **Rename** and **Remove**.
+
+### The map and the search
 
 The map shows the walker (blue dot), the route (magenta, as on the watch;
 blue for a bike, History's cycling colour, so a route planned for the wrong
@@ -498,7 +545,9 @@ summary names every route the recording followed
 ([protocol.md](protocol.md#the-walks-summary)), so the phone finds the
 journey in any phase, even days later. Journeys the same recording followed,
 as when a place shared during a walk replaced it, become one, to the last
-destination ("New destination" in its timeline). A second recording of the
+destination ("New destination" in its timeline). The way to a chosen start
+and the route from there join the same way; arriving at the start is no
+arrival (`HistoryBook.ARRIVAL_SLACK`), though the watch reports it. A second recording of the
 same journey, after the watch app restarted, adds up; a summary sent twice
 counts once. A recording the phone has no journey for (its data cleared)
 gets one of its own, named after the watch's destination, when it has a

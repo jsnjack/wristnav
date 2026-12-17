@@ -37,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -675,4 +676,167 @@ class NavigationSessionTest {
         assertEquals(listOf(TurnCode.RIGHT, TurnCode.ARRIVE), route.turns.drop(1).map { it.code })
     }
 
+    // A start the walker chose: 1 km east of them, with the way there and the planned route from it.
+    private val station = Place("Station", at(1000.0, 10.0), "Stationsplein")
+
+    private fun line(vararg points: Pair<Double, Double>): WalkRoute {
+        val line = points.map { at(it.first, it.second) }
+        return WalkRoute(line, listOf(Turn(line.size - 1, TurnCode.ARRIVE, "")), 500.0, 400.0, Provider.VALHALLA)
+    }
+
+    private val fromStation = line(1000.0 to 0.0, 1000.0 to 200.0, 200.0 to 200.0)
+    private val toStation = line(0.0 to 0.0, 1000.0 to 0.0)
+
+    private suspend fun Harness.plannedFromStation(): Harness {
+        assertTrue(session.plan(station.position, place, from = station))
+        session.streetsJob?.join()
+        return this
+    }
+
+    private fun routesSent(h: Harness) = h.watch.sent.filter { it["t"] == "route" }
+
+    @Test
+    fun aChosenStartIsPlannedFromAndStaysWhenThePlanFails() = test { scope ->
+        val failed = RouteException(RouteException.Reason.NO_ROUTE, "island")
+        val h = Harness(FakeRouter(fromStation, failed), scope = scope).plannedFromStation()
+        assertEquals(Triple(station.position, place.position, null), h.router.calls.single())
+        assertEquals(station, h.state.from)
+        assertFalse(h.session.plan(station.position, place, TravelMode.CYCLE, from = station))
+        assertEquals(Phase.IDLE, h.state.phase)
+        assertEquals(station, h.state.from)
+        assertEquals(place, h.state.place)
+    }
+
+    @Test
+    fun theWalkerIsAtTheStartWithin50MetresOfItOrOfItsRoute() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), fromStation), scope = scope).planned()
+        // From the phone's position there is no start to be away from.
+        assertEquals(null, h.session.metresFromStart(at(500.0, 0.0)))
+        h.plannedFromStation()
+        assertEquals(0.0, h.session.metresFromStart(at(1000.0, 55.0))!!, 0.0)
+        assertEquals(0.0, h.session.metresFromStart(at(1000.0, -45.0))!!, 0.0)
+        assertEquals(1000.0, h.session.metresFromStart(at(0.0, 0.0))!!, 1.0)
+        // Home is the destination too: being there is not being at the start.
+        assertTrue(h.session.metresFromStart(place.position)!! > 800)
+    }
+
+    @Test
+    fun awayFromTheStartTheWatchGoesThereFirstAndThenGetsThePlannedRoute() = test { scope ->
+        val h = Harness(FakeRouter(fromStation, toStation), scope = scope).plannedFromStation()
+        assertTrue(h.session.sendFrom(start, viaStart = true))
+        h.session.streetsJob?.join()
+        assertEquals(Triple(start, fromStation.points.first(), null), h.router.calls.last())
+        assertEquals(Phase.NAVIGATING, h.state.phase)
+        assertEquals("Station", h.state.place?.name)
+        assertEquals(toStation, h.state.route)
+        assertEquals(place, h.state.next?.place)
+        assertEquals("Station", routesSent(h).single()["dest"])
+
+        h.session.onWatchMessage(WatchMessage.Arrived(h.lastRouteId() as Int))
+        h.session.streetsJob?.join()
+        assertEquals(Phase.NAVIGATING, h.state.phase)
+        assertEquals(place, h.state.place)
+        assertEquals(fromStation, h.state.route)
+        assertEquals(null, h.state.next)
+        assertEquals(StreetsStatus.READY, h.state.streets)
+        val (first, second) = routesSent(h)
+        assertEquals("Café De Haven", second["dest"])
+        // One grid, so the watch keeps the way walked so far.
+        assertEquals(first["lat0"] to first["lon0"], second["lat0"] to second["lon0"])
+        assertEquals(1, h.watch.opened)
+
+        h.session.onWatchMessage(WatchMessage.Arrived(second["id"] as Int))
+        assertEquals(Phase.ARRIVED, h.state.phase)
+        // The start is no arrival of its own in History.
+        assertEquals(
+            listOf("sent ${first["id"]} Station", "sent ${second["id"]} Café De Haven", "arrived ${second["id"]}"),
+            h.history.calls,
+        )
+    }
+
+    @Test
+    fun aSecondArrivalAtTheStartIsNotTheDestinations() = test { scope ->
+        val h = Harness(FakeRouter(fromStation, toStation), scope = scope).plannedFromStation()
+        h.session.sendFrom(start, viaStart = true)
+        val toStart = h.lastRouteId() as Int
+        h.session.onWatchMessage(WatchMessage.Arrived(toStart))
+        h.session.onWatchMessage(WatchMessage.Arrived(toStart))
+        assertEquals(Phase.NAVIGATING, h.state.phase)
+        assertEquals(place, h.state.place)
+    }
+
+    @Test
+    fun aRerouteOnTheWayLeadsToTheStartAndALateAnswerLeavesThePlannedRoute() = test { scope ->
+        val again = line(300.0 to 80.0, 1000.0 to 0.0)
+        val h = Harness(FakeRouter(fromStation, toStation, again, again), scope = scope).plannedFromStation()
+        h.session.sendFrom(start, viaStart = true)
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(300.0, 80.0), 90))
+        assertEquals(fromStation.points.first(), h.router.calls.last().second)
+        assertEquals(again, h.state.route)
+        assertEquals(place, h.state.next?.place)
+
+        // The walker reaches the start while the server still looks for another way to it.
+        val gate = CompletableDeferred<Unit>()
+        h.router.gate = gate
+        val late = async { h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(900.0, 80.0), 90)) }
+        yield()
+        h.session.startNext()
+        gate.complete(Unit)
+        late.await()
+        assertEquals(fromStation, h.state.route)
+        assertEquals(place, h.state.place)
+        assertEquals("Café De Haven", routesSent(h).last()["dest"])
+    }
+
+    @Test
+    fun awayFromTheStartTheWalkerMayGoStraightToTheDestination() = test { scope ->
+        val h = Harness(FakeRouter(fromStation, Fixtures.lRoute()), scope = scope).plannedFromStation()
+        assertTrue(h.session.sendFrom(start, viaStart = false))
+        assertEquals(Triple(start, place.position, null), h.router.calls.last())
+        assertEquals(Phase.NAVIGATING, h.state.phase)
+        assertEquals(place, h.state.place)
+        assertEquals(null, h.state.next)
+        assertEquals("Café De Haven", routesSent(h).single()["dest"])
+    }
+
+    @Test
+    fun thePlanStaysWhenThereIsNoWayFromHere() = test { scope ->
+        val failed = RouteException(RouteException.Reason.NETWORK, "offline")
+        val far = line(60_000.0 to 0.0, 1000.0 to 0.0)
+        val h = Harness(FakeRouter(fromStation, failed, far), scope = scope).plannedFromStation()
+        assertFalse(h.session.sendFrom(start, viaStart = true))
+        assertEquals(Phase.PREVIEW, h.state.phase)
+        assertEquals(Problem.NO_NETWORK, h.state.problem)
+        assertEquals(fromStation, h.state.route)
+        assertFalse(h.session.sendFrom(at(60_000.0, 0.0), viaStart = true))
+        assertEquals(Problem.TOO_FAR, h.state.problem)
+        assertTrue(h.watch.sent.isEmpty())
+        // The walker got there meanwhile: the plan can still go.
+        h.session.send()
+        assertEquals(fromStation, h.state.route)
+        assertEquals(null, h.state.problem)
+    }
+
+    @Test
+    fun aPlanChangedWhileTheWayFromHereIsSoughtIsNotSent() = test { scope ->
+        val h = Harness(FakeRouter(fromStation, toStation), scope = scope).plannedFromStation()
+        val gate = CompletableDeferred<Unit>()
+        h.router.gate = gate
+        val sending = async { h.session.sendFrom(start, viaStart = true) }
+        yield()
+        h.session.cancel()
+        gate.complete(Unit)
+        assertFalse(sending.await())
+        assertEquals(NavState(), h.state)
+        assertTrue(h.watch.sent.isEmpty())
+    }
+
+    @Test
+    fun withoutAPositionTheDestinationStaysForAStart() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.session.preparing(place, null, TravelMode.CYCLE)
+        assertEquals(Phase.PLANNING, h.state.phase)
+        h.session.noStart(place, TravelMode.CYCLE)
+        assertEquals(NavState(Phase.IDLE, place, mode = TravelMode.CYCLE), h.state)
+    }
 }

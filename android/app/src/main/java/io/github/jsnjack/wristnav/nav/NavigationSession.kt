@@ -41,13 +41,19 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.Locale
 
-/** A destination. */
+/** A destination, or a start the walker chose. */
 data class Place(val name: String, val position: LatLon, val address: String? = null)
 
 /** Where the walk is; TRIPS lists the public transport trips to choose from (docs/navigation.md). */
 enum class Phase { IDLE, PLANNING, TRIPS, PREVIEW, NAVIGATING, ARRIVED }
 
 enum class StreetsStatus { NONE, LOADING, READY, FAILED }
+
+/**
+ * The route to follow once the walker reaches its start: they sent it from
+ * somewhere else and go to the start first ([NavigationSession.sendFrom]).
+ */
+data class NextRoute(val place: Place, val route: WalkRoute, val mode: TravelMode, val trip: Trip? = null)
 
 /** What went wrong, for the UI to explain. */
 enum class Problem { NO_NETWORK, NO_ROUTE, LIMIT_REACHED, SERVICE_DOWN, TOO_FAR, REROUTE_FAILED }
@@ -74,6 +80,10 @@ data class NavState(
     val loadingMore: Boolean = false,
     /** ARRIVED: what the watch recorded, once the walker ended the walk there. */
     val ended: WatchSummary? = null,
+    /** NAVIGATING to the start of the planned route ([place] is that start): the route that follows there. */
+    val next: NextRoute? = null,
+    /** Where the walker chose to start; null starts where the phone is. */
+    val from: Place? = null,
 )
 
 /**
@@ -163,6 +173,8 @@ class NavigationSession(
     private val heldChunks = HashSet<Int>()
     private var rerouting = false
     private var planCount = 0
+    /** The last route to a start the walker reached: its arrival may come again, and is not the destination's. */
+    private var startRouteId = NONE
     /** Public transport: where the trips start, their options, and the grid of a walk they replace. */
     private var tripStart: LatLon? = null
     private var tripOptions = TransitOptions()
@@ -197,55 +209,85 @@ class NavigationSession(
      * With an [origin] (the grid of a walk this one replaces, from
      * [endForReplacement]), the route uses that grid when it fits, so the
      * watch carries its track on (docs/navigation.md).
+     *
+     * [from] is the start the walker chose, at [start]; null when [start] is
+     * where the phone is.
      */
-    suspend fun plan(start: LatLon, place: Place, mode: TravelMode = TravelMode.WALK, origin: Grid? = null): Boolean {
+    suspend fun plan(
+        start: LatLon,
+        place: Place,
+        mode: TravelMode = TravelMode.WALK,
+        origin: Grid? = null,
+        from: Place? = null,
+    ): Boolean {
         if (phase == Phase.NAVIGATING) stopWatch()
         reset()
         val plan = ++planCount
         val began = clock()
-        mutableState.value = NavState(Phase.PLANNING, place, mode = mode)
+        mutableState.value = NavState(Phase.PLANNING, place, mode = mode, from = from)
         router.prepare(mode)
         val route = try {
             router.route(start, place.position, null, mode).timedFor(mode, speedFor(mode))
         } catch (e: RouteException) {
             log("plan: no route after ${since(began)} s, ${e.reason}")
-            if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = mode)
+            if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = mode, from = from)
             return false
         }
         log("plan: ${describe(route)} in ${since(began)} s")
         if (plan != planCount) return false
-        return preview(place, route, mode, origin)
+        return preview(place, route, mode, origin, from = from)
+    }
+
+    /**
+     * Shows [place] as being planned [from] a start the walker chose (null
+     * for the phone's position), while that start is still being named or
+     * found; [plan], [planTrips] or [noStart] follows. Not during a walk.
+     */
+    fun preparing(place: Place, from: Place?, mode: TravelMode) {
+        if (phase == Phase.NAVIGATING) return
+        reset()
+        planCount++
+        mutableState.value = NavState(Phase.PLANNING, place, mode = mode, from = from)
+    }
+
+    /** The phone does not know where it is: [place] stays, for the walker to choose a start. */
+    fun noStart(place: Place, mode: TravelMode) {
+        if (phase == Phase.NAVIGATING) return
+        reset()
+        planCount++
+        mutableState.value = NavState(Phase.IDLE, place, mode = mode)
     }
 
     /**
      * Plans public transport from [start] to [place] with [options] and lists
      * the trips (Phase.TRIPS) for the walker to choose one ([chooseTrip]),
-     * as Google Maps does. A walk in progress ends first, as in [plan].
+     * as Google Maps does. A walk in progress ends first, as in [plan],
+     * whose [from] this takes too.
      */
-    suspend fun planTrips(start: LatLon, place: Place, options: TransitOptions, origin: Grid? = null): Boolean {
+    suspend fun planTrips(start: LatLon, place: Place, options: TransitOptions, origin: Grid? = null, from: Place? = null): Boolean {
         if (phase == Phase.NAVIGATING) stopWatch()
         reset()
         val plan = ++planCount
         val began = clock()
-        mutableState.value = NavState(Phase.PLANNING, place, mode = TravelMode.TRANSIT)
-        val planner = transit ?: return noTrips(plan, place, RouteException(RouteException.Reason.SERVICE_DOWN, "no planner"))
+        mutableState.value = NavState(Phase.PLANNING, place, mode = TravelMode.TRANSIT, from = from)
+        val planner = transit ?: return noTrips(plan, place, from, RouteException(RouteException.Reason.SERVICE_DOWN, "no planner"))
         val page = try {
             planner.plan(start, place.position, options)
         } catch (e: RouteException) {
             log("plan: no trip after ${since(began)} s, ${e.reason}")
-            return noTrips(plan, place, e)
+            return noTrips(plan, place, from, e)
         }
         log("plan: ${page.trips.size} trips in ${since(began)} s")
         if (plan != planCount) return false
         tripStart = start
         tripOptions = options
         tripOrigin = origin
-        mutableState.value = NavState(Phase.TRIPS, place, mode = TravelMode.TRANSIT, trips = page)
+        mutableState.value = NavState(Phase.TRIPS, place, mode = TravelMode.TRANSIT, trips = page, from = from)
         return true
     }
 
-    private fun noTrips(plan: Int, place: Place, e: RouteException): Boolean {
-        if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = TravelMode.TRANSIT)
+    private fun noTrips(plan: Int, place: Place, from: Place?, e: RouteException): Boolean {
+        if (plan == planCount) mutableState.value = NavState(Phase.IDLE, place, problem = problemFor(e), mode = TravelMode.TRANSIT, from = from)
         return false
     }
 
@@ -292,7 +334,7 @@ class NavigationSession(
         reset()
         val route = TripRoute.of(trip)
         log("plan: trip, ${describe(route)}, ${route.rides.size} rides")
-        if (!preview(place, route, TravelMode.TRANSIT, tripOrigin)) return false
+        if (!preview(place, route, TravelMode.TRANSIT, tripOrigin, from = state.from)) return false
         mutableState.update { it.copy(trips = page, trip = trip) }
         return true
     }
@@ -302,7 +344,7 @@ class NavigationSession(
         val state = mutableState.value
         if (phase != Phase.PREVIEW || state.trips == null) return
         reset()
-        mutableState.value = NavState(Phase.TRIPS, state.place, mode = TravelMode.TRANSIT, trips = state.trips)
+        mutableState.value = NavState(Phase.TRIPS, state.place, mode = TravelMode.TRANSIT, trips = state.trips, from = state.from)
     }
 
     /**
@@ -350,7 +392,14 @@ class NavigationSession(
     }
 
     /** Encodes [route] for the watch and shows it; false when it is too far for the grid. */
-    private fun preview(place: Place, route: WalkRoute, mode: TravelMode, origin: Grid?, isTrack: Boolean = false): Boolean {
+    private fun preview(
+        place: Place,
+        route: WalkRoute,
+        mode: TravelMode,
+        origin: Grid?,
+        isTrack: Boolean = false,
+        from: Place? = null,
+    ): Boolean {
         val kept = origin?.let { old ->
             try {
                 old to Protocol.watchRoute(route, old)
@@ -362,20 +411,120 @@ class NavigationSession(
         val encoded = kept?.second ?: try {
             Protocol.watchRoute(route, newGrid)
         } catch (e: TooFarException) {
-            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR, mode = mode, isTrack = isTrack)
+            mutableState.value = NavState(Phase.IDLE, place, problem = Problem.TOO_FAR, mode = mode, isTrack = isTrack, from = from)
             return false
         }
-        grid = newGrid
+        show(newGrid, encoded, NavState(Phase.PREVIEW, place, route, StreetsStatus.LOADING, mode = mode, isTrack = isTrack, from = from))
+        return true
+    }
+
+    /** Makes [state]'s route, [encoded] on [grid], the current one, and downloads its streets. */
+    private fun show(grid: Grid, encoded: WatchRoute, state: NavState) {
+        this.grid = grid
         watchRoute = encoded
         routeId = nextId()
-        mutableState.value = NavState(Phase.PREVIEW, place, route, StreetsStatus.LOADING, mode = mode, isTrack = isTrack)
+        mutableState.value = state
         loadStreets()
-        return true
     }
 
     /** Starts navigating: the route goes to the watch now, the streets when they are ready. */
     fun send() {
         if (phase != Phase.PREVIEW) return
+        begin()
+        watch.openApp()
+    }
+
+    /**
+     * How far [here] is from the start the walker chose, once its route is
+     * on the screen; null when the route starts where the phone was, and 0
+     * within [AT_START_METRES], where [send] will do.
+     */
+    fun metresFromStart(here: LatLon): Double? {
+        val state = mutableState.value
+        val from = state.from ?: return null
+        val route = state.route ?: return null
+        // The router moves a start to the nearest way, so either counts.
+        val metres = minOf(Geometry.metres(here, from.position), Geometry.metres(here, route.points.first()))
+        return if (metres <= AT_START_METRES) 0.0 else metres
+    }
+
+    /**
+     * Sends the route on the screen for a walker who is [here], away from
+     * the start they chose: first the way to that start, with the planned
+     * route to follow there ([NavState.next]), or without [viaStart] a new
+     * route from here straight to the destination. Two routes rather than
+     * one, since the watch matches positions by distance alone and would
+     * skip the start where both run along the same street.
+     *
+     * When no way is found the plan stays on the screen with the problem.
+     * Straight by public transport needs new trips instead ([planTrips]).
+     */
+    suspend fun sendFrom(here: LatLon, viaStart: Boolean): Boolean {
+        val planned = mutableState.value
+        val place = planned.place ?: return false
+        val from = planned.from ?: return false
+        val start = planned.route?.points?.first() ?: return false
+        val planGrid = grid ?: return false
+        if (phase != Phase.PREVIEW || (planned.mode == TravelMode.TRANSIT && !viaStart)) return false
+        val id = routeId
+        val goal = if (viaStart) Place(from.name, start, from.address) else place
+        // The way to a trip's start is walked.
+        val on = if (planned.mode == TravelMode.TRANSIT) TravelMode.WALK else planned.mode
+        val began = clock()
+        mutableState.update { it.copy(problem = null) }
+        router.prepare(on)
+        val route = try {
+            router.route(here, goal.position, null, on).timedFor(on, speedFor(on))
+        } catch (e: RouteException) {
+            log("send: no way from here after ${since(began)} s, ${e.reason}")
+            return notSent(id, problemFor(e))
+        }
+        if (id != routeId || phase != Phase.PREVIEW) return false
+        val encoded = try {
+            // The planned route's grid, so the watch keeps its track from one route to the next.
+            Protocol.watchRoute(route, planGrid)
+        } catch (e: TooFarException) {
+            return notSent(id, Problem.TOO_FAR)
+        }
+        log("send: from elsewhere, ${if (viaStart) "to the start" else "straight"}, ${describe(route)} in ${since(began)} s")
+        // The state now: the streets may have named the planned route's turns meanwhile.
+        val now = mutableState.value
+        val next = now.route?.takeIf { viaStart }?.let { NextRoute(place, it, planned.mode, now.trip) }
+        reset()
+        show(planGrid, encoded, NavState(Phase.PREVIEW, goal, route, StreetsStatus.LOADING, mode = on, next = next))
+        send()
+        return true
+    }
+
+    /** The plan [id] stays on the screen, with what went wrong; false for [sendFrom] to return. */
+    private fun notSent(id: Int, problem: Problem): Boolean {
+        if (id == routeId && phase == Phase.PREVIEW) mutableState.update { it.copy(problem = problem) }
+        return false
+    }
+
+    /**
+     * Sends the planned route after the way to its start: the watch arrived
+     * there, or the walker skips the start on the phone.
+     */
+    fun startNext() {
+        val next = mutableState.value.next ?: return
+        val current = grid ?: return
+        if (phase != Phase.NAVIGATING) return
+        val encoded = try {
+            Protocol.watchRoute(next.route, current)
+        } catch (e: TooFarException) {
+            // Not from sendFrom, which takes the planned route's own grid.
+            mutableState.update { it.copy(problem = Problem.TOO_FAR) }
+            return
+        }
+        startRouteId = routeId
+        reset()
+        show(current, encoded, NavState(Phase.NAVIGATING, next.place, next.route, StreetsStatus.LOADING, mode = next.mode, trip = next.trip))
+        begin()
+    }
+
+    /** The current route goes to the watch, and into History. */
+    private fun begin() {
         mutableState.update { it.copy(phase = Phase.NAVIGATING, problem = null) }
         waitFor("the walk started")
         log("send: walk started")
@@ -385,7 +534,6 @@ class NavigationSession(
         if (place != null && route != null) history.sent(routeId, place, state.mode, route, state.isTrack)
         sendRoute()
         if (streetSet != null) sendStreets()
-        watch.openApp()
         loadDepartures()
     }
 
@@ -429,7 +577,10 @@ class NavigationSession(
             }
             is WatchMessage.Reroute -> if (!rerouting) reroute(message)
             is WatchMessage.Departures -> if (message.routeId == routeId) askDepartures(message.ride, message.from)
-            is WatchMessage.Arrived -> {
+            is WatchMessage.Arrived -> if (mutableState.value.next != null) {
+                log("watch: at the start")
+                startNext()
+            } else if (message.routeId != startRouteId || message.routeId == NONE) {
                 streetsJob?.cancel()
                 history.arrived(routeId)
                 mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
@@ -489,7 +640,7 @@ class NavigationSession(
             }
             val route = withContext(Dispatchers.Default) { named(found, currentGrid) }
             log("reroute: ${describe(route)} in ${since(waitingSince)} s")
-            if (phase != Phase.NAVIGATING) return
+            if (phase != Phase.NAVIGATING || !goingTo(place)) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
             val replaced = routeId
             routeId = nextId()
@@ -509,14 +660,17 @@ class NavigationSession(
         } catch (e: RouteException) {
             log("reroute: no route after ${since(waitingSince)} s, ${e.reason}")
             val problem = if (e.reason == RouteException.Reason.NETWORK) Problem.NO_NETWORK else Problem.REROUTE_FAILED
-            mutableState.update { it.copy(problem = problem) }
+            if (goingTo(place)) mutableState.update { it.copy(problem = problem) }
         } catch (e: TooFarException) {
             log("reroute: the route leaves the walk's grid")
-            mutableState.update { it.copy(problem = Problem.TOO_FAR) }
+            if (goingTo(place)) mutableState.update { it.copy(problem = Problem.TOO_FAR) }
         } finally {
             rerouting = false
         }
     }
+
+    /** False once another route replaced the one to [place], as at the start of the planned route ([startNext]). */
+    private fun goingTo(place: Place) = mutableState.value.place === place
 
     /**
      * Public transport again from where the walker is, leaving now: the
@@ -828,6 +982,9 @@ class NavigationSession(
 
         /** The name of a track whose file has none. */
         const val TRACK_NAME = "Track"
+
+        /** This close to the start the walker chose they are at it: about what the phone's GPS is off by. */
+        const val AT_START_METRES = 50.0
 
         /** A track farther than this from the walker is too far for the watch's grid. */
         const val MAX_LEAD_IN_METRES = 30_000.0

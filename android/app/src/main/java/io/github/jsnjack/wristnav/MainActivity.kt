@@ -23,6 +23,7 @@ import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.search.Favourite
+import io.github.jsnjack.wristnav.search.SavedRoute
 import io.github.jsnjack.wristnav.share.SharedText
 import io.github.jsnjack.wristnav.ui.HistoryActions
 import io.github.jsnjack.wristnav.ui.HistoryScreen
@@ -33,6 +34,8 @@ import io.github.jsnjack.wristnav.transit.Trip
 import io.github.jsnjack.wristnav.ui.MainScreen
 import io.github.jsnjack.wristnav.ui.MainUi
 import io.github.jsnjack.wristnav.ui.RouteMap
+import io.github.jsnjack.wristnav.ui.SavedRoutesActions
+import io.github.jsnjack.wristnav.ui.SavedRoutesScreen
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
 import kotlinx.coroutines.launch
@@ -65,9 +68,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private val actions = object : MainActions {
-        override fun query(text: String) = navigator.suggest(text)
+        override fun query(text: String, start: Boolean) = navigator.suggest(text, start)
 
         override fun search(text: String) = withLocation { navigator.find(text, pickFirst = false) }
+
+        // A start the walker names needs no position.
+        override fun searchStart(text: String) = navigator.findStart(text)
+
+        override fun startFrom(place: Place?) = if (place == null) withLocation { navigator.startFrom(null) } else navigator.startFrom(place)
+
+        override fun pickStart(point: LatLon) = navigator.pickStart(point)
 
         override fun choose(place: Place) = withLocation { navigator.choose(place) }
 
@@ -84,6 +94,20 @@ class MainActivity : ComponentActivity() {
         override fun moreTrips(later: Boolean) = navigator.moreTrips(later)
 
         override fun send() = this@MainActivity.send()
+
+        override fun sendFromHere(viaStart: Boolean) = navigator.sendFromHere(viaStart)
+
+        override fun cancelSending() = navigator.cancelSending()
+
+        override fun skipStart() = navigator.skipStart()
+
+        override fun saveRoute(route: SavedRoute) = navigator.saveRoute(route)
+
+        override fun removeRoute(route: SavedRoute) = navigator.removeRoute(route)
+
+        override fun savedRoutes() {
+            showRoutes.value = true
+        }
 
         override fun cancel() = navigator.cancel()
 
@@ -110,6 +134,21 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun changeToWalk() = navigator.changeEndedToWalk()
+    }
+
+    private val routesActions = object : SavedRoutesActions {
+        override fun back() {
+            showRoutes.value = false
+        }
+
+        override fun open(route: SavedRoute) {
+            showRoutes.value = false
+            if (route.from == null) withLocation { navigator.openRoute(route) } else navigator.openRoute(route)
+        }
+
+        override fun rename(route: SavedRoute, name: String) = navigator.renameRoute(route, name)
+
+        override fun remove(route: SavedRoute) = navigator.removeRoute(route)
     }
 
     private val historyActions = object : HistoryActions {
@@ -157,6 +196,7 @@ class MainActivity : ComponentActivity() {
 
     private val showSettings = mutableStateOf(false)
     private val showHistory = mutableStateOf(false)
+    private val showRoutes = mutableStateOf(false)
 
     /** The journey open in History, by id, so it closes when deleted. */
     private val openJourney = mutableStateOf<Long?>(null)
@@ -172,6 +212,7 @@ class MainActivity : ComponentActivity() {
             WristnavTheme {
                 var settingsOpen by showSettings
                 val historyOpen by showHistory
+                val routesOpen by showRoutes
                 val journeyId by openJourney
                 if (historyOpen && !settingsOpen) {
                     val journeys by navigator.journeys.collectAsStateWithLifecycle()
@@ -196,6 +237,10 @@ class MainActivity : ComponentActivity() {
                     val watch by navigator.watch.state.collectAsStateWithLifecycle()
                     BackHandler { settingsOpen = false }
                     SettingsScreen(values, BuildConfig.VERSION_NAME, watch.app, navigator.settings::update) { settingsOpen = false }
+                } else if (routesOpen) {
+                    val saved by navigator.saved.collectAsStateWithLifecycle()
+                    BackHandler { routesActions.back() }
+                    SavedRoutesScreen(saved.routes, routesActions)
                 } else {
                     val nav by navigator.state.collectAsStateWithLifecycle()
                     val search by navigator.search.collectAsStateWithLifecycle()
@@ -206,12 +251,14 @@ class MainActivity : ComponentActivity() {
                     val transitWhen by navigator.transitWhen.collectAsStateWithLifecycle()
                     val saved by navigator.saved.collectAsStateWithLifecycle()
                     val journeys by navigator.journeys.collectAsStateWithLifecycle()
+                    val sending by navigator.sending.collectAsStateWithLifecycle()
                     val ui = MainUi(
                         nav, search, watch, here, values.travelMode,
                         shareDuringWalk = heldShare != null,
                         transit = navigator.transitOptions(values, transitWhen),
                         saved = saved,
                         lastJourney = journeys.firstOrNull(),
+                        sending = sending,
                     )
                     MainScreen(ui, actions) { model, padding, onPick ->
                         RouteMap(model, padding, onPick, Modifier.fillMaxSize())
@@ -230,6 +277,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         navigator.watch.refresh()
         navigator.refreshHere()
+        navigator.resumed()
     }
 
     /** Starts on a shared place, a geo: link or a GPX file; false when the intent has none. */
@@ -258,8 +306,9 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
-    /** A share or a file goes to the map, from Settings or History too. */
+    /** A share or a file goes to the map, from Settings, History or the saved routes too. */
     private fun closeScreens() {
+        showRoutes.value = false
         showSettings.value = false
         showHistory.value = false
         openJourney.value = null

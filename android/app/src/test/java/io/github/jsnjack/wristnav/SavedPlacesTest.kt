@@ -2,9 +2,11 @@ package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.FavouriteKind
 import io.github.jsnjack.wristnav.search.SavedPlaces
+import io.github.jsnjack.wristnav.search.SavedRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -80,5 +82,43 @@ class SavedPlacesTest {
         assertEquals(emptyList<Place>(), read.recents)
         assertEquals(SavedPlaces(), SavedPlaces.fromJson("not json"))
         assertEquals(SavedPlaces(), SavedPlaces.fromJson(null))
+    }
+
+    @Test
+    fun aRouteIsSavedOnceForItsEndsAndModeNewestFirst() {
+        val walk = SavedRoute(home, office, TravelMode.WALK)
+        val near = office.copy(name = "WTC", position = LatLon(52.3419, 4.8738))
+        val saved = SavedPlaces()
+            .saveRoute(walk)
+            .saveRoute(walk.copy(mode = TravelMode.CYCLE))
+            .saveRoute(walk.copy(from = null))
+            .saveRoute(SavedRoute(home, near, TravelMode.WALK))
+        assertEquals(listOf("WTC", "WTC Amsterdam", "WTC Amsterdam"), saved.routes.map { it.name })
+        assertEquals("WTC", saved.savedRoute(walk)?.name)
+        // From wherever the phone is then is not the same route as from home.
+        assertEquals(null, saved.savedRoute(walk.copy(from = null))?.from)
+        assertNull(saved.removeRoute(walk).savedRoute(walk))
+        assertEquals(2, saved.removeRoute(walk).routes.size)
+    }
+
+    @Test
+    fun aRouteTakesAnotherNameUntilABlankOne() {
+        val route = SavedRoute(null, office, TravelMode.CYCLE)
+        val named = SavedPlaces().saveRoute(route).renameRoute(route, " To work ")
+        assertEquals("To work", named.routes.single().name)
+        assertEquals("WTC Amsterdam", named.renameRoute(named.routes.single(), " ").routes.single().name)
+    }
+
+    @Test
+    fun savedRoutesSurviveJsonAndAreAbsentFromAnOlderApps() {
+        val saved = SavedPlaces()
+            .saveRoute(SavedRoute(home, office, TravelMode.TRANSIT, "To work"))
+            .saveRoute(SavedRoute(null, gym, TravelMode.CYCLE))
+        assertEquals(saved, SavedPlaces.fromJson(saved.toJson()))
+        assertEquals(emptyList<SavedRoute>(), SavedPlaces.fromJson("""{"favourites":[],"recents":[]}""").routes)
+        // A start that cannot be read must not turn into "from here".
+        val to = """{"name":"WTC","lat":52.34,"lon":4.87}"""
+        val broken = """{"routes":[{"mode":"WALK","from":{"name":"x"},"to":$to},{"mode":"HOP","to":$to},{"mode":"WALK","to":$to}]}"""
+        assertEquals(listOf(null), SavedPlaces.fromJson(broken).routes.map { it.from })
     }
 }

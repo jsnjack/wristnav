@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.jsnjack.wristnav.SearchState
+import io.github.jsnjack.wristnav.Sending
 import io.github.jsnjack.wristnav.SettingsValues
 import io.github.jsnjack.wristnav.WatchLink
 import io.github.jsnjack.wristnav.geo.Geometry
@@ -43,6 +44,7 @@ import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.Recorded
 import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.NavState
+import io.github.jsnjack.wristnav.nav.NextRoute
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
@@ -53,6 +55,7 @@ import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.FavouriteKind
 import io.github.jsnjack.wristnav.search.SavedPlaces
+import io.github.jsnjack.wristnav.search.SavedRoute
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.ui.HereColor
@@ -68,6 +71,8 @@ import io.github.jsnjack.wristnav.ui.MapModel
 import io.github.jsnjack.wristnav.ui.RerouteColor
 import io.github.jsnjack.wristnav.ui.StopColor
 import io.github.jsnjack.wristnav.ui.RouteColor
+import io.github.jsnjack.wristnav.ui.SavedRoutesActions
+import io.github.jsnjack.wristnav.ui.SavedRoutesScreen
 import io.github.jsnjack.wristnav.ui.routeColor
 import io.github.jsnjack.wristnav.ui.WalkedColor
 import io.github.jsnjack.wristnav.watch.RideTaken
@@ -135,7 +140,63 @@ class ScreenshotTest {
     }
 
     @Test
+    fun startSavedRoutes() = capture("1-start-saved-routes") {
+        Main(MainUi(watch = connected, here = dam, saved = withRoutes, lastJourney = journeys().first()))
+    }
+
+    @Test
     fun preview() = capture("3-preview") { Main(previewUi()) }
+
+    @Test
+    fun previewFrom() = capture("3-preview-from") { Main(fromUi()) }
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun previewFromSavedDark() = capture("3-preview-from-saved-dark") {
+        Main(fromUi().let { it.copy(saved = it.saved.saveRoute(SavedRoute(damSquare, centraal, TravelMode.WALK))) })
+    }
+
+    @Test
+    fun chooseStart() {
+        // "From" tapped: where the phone is, a point on the map, then the saved places.
+        compose.setContent { Screen { Main(previewUi().copy(saved = saved)) } }
+        compose.onNodeWithText("From: My location").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("3-choose-start"))
+        compose.onNodeWithText("Choose on the map").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("3-choose-start-on-map"))
+    }
+
+    @Test
+    fun awayFromStart() = capture("3-away-from-start") { Main(fromUi().copy(sending = Sending.Away(1240.0, oosterpark))) }
+
+    @Test
+    fun sendingFrom() = capture("3-sending-from") { Main(fromUi().copy(sending = Sending.Busy)) }
+
+    @Test
+    fun navigatingToStart() = capture("4-navigating-to-start") {
+        val route = previewUi().nav.route!!
+        val way = route(listOf(oosterpark, LatLon(52.3660, 4.9060), LatLon(52.3690, 4.8960), route.points.first())).copy(distanceMetres = 1840.0, durationSeconds = 1470.0)
+        Main(
+            MainUi(
+                NavState(
+                    Phase.NAVIGATING, damSquare, way, StreetsStatus.READY, delivery = Delivery(true, 11, 11),
+                    next = NextRoute(centraal, route, TravelMode.WALK),
+                ),
+                watch = connected,
+                here = oosterpark,
+            ),
+        )
+    }
+
+    @Test
+    fun savedRoutes() = capture("1-saved-routes") { SavedRoutesScreen(withRoutes.routes, object : SavedRoutesActions {}) }
+
+    @Test
+    fun tripsFrom() = capture("8-trips-from") {
+        Main(tripsUi().let { it.copy(nav = it.nav.copy(from = Place("Rijksmuseum", LatLon(52.3600, 4.8852))), here = oosterpark) })
+    }
 
     @Test
     fun previewRide() = capture("3-preview-ride") {
@@ -495,6 +556,9 @@ class ScreenshotTest {
         return MainUi(NavState(Phase.PREVIEW, centraal, route, StreetsStatus.READY), watch = connected, here = dam)
     }
 
+    /** The preview from a start the walker chose, while they are elsewhere. */
+    private fun fromUi() = previewUi().let { it.copy(nav = it.nav.copy(from = damSquare), here = oosterpark) }
+
     @Composable
     private fun Main(ui: MainUi) = MainScreen(ui, object : MainActions {}) { model, padding, _ -> StandInMap(model, padding) }
 
@@ -517,6 +581,8 @@ class ScreenshotTest {
     private companion object {
         val dam = LatLon(52.3731, 4.8926)
         val centraal = Place("Amsterdam Centraal", LatLon(52.3791, 4.9003), "Stationsplein, Amsterdam")
+        val damSquare = Place("Dam", dam, "Amsterdam")
+        val oosterpark = LatLon(52.3610, 4.9190)
         val today: LocalDate = LocalDate.parse("2026-12-10")
         val amsterdam: ZoneId = ZoneId.of("Europe/Amsterdam")
         val connected = WatchLink.State(WatchLink.Status.CONNECTED, "Forerunner 255")
@@ -526,6 +592,10 @@ class ScreenshotTest {
             .save(Favourite(FavouriteKind.OTHER, Place("Sportfondsenbad Oost", LatLon(52.3580, 4.9300)), "Pool"))
             .visited(Place("Station Sloterdijk", LatLon(52.3889, 4.8380), "Amsterdam"))
             .visited(Place("Vondelpark", LatLon(52.3580, 4.8686), "Amsterdam"))
+        val withRoutes = saved
+            .saveRoute(SavedRoute(null, Place("Station Sloterdijk", LatLon(52.3889, 4.8380)), TravelMode.TRANSIT))
+            .saveRoute(SavedRoute(damSquare, centraal, TravelMode.WALK))
+            .saveRoute(SavedRoute(Place("Kees Broekmanstraat 12", LatLon(52.3712, 4.9590)), Place("WTC Amsterdam", LatLon(52.3418, 4.8737)), TravelMode.CYCLE, "To work"))
         val suggestions = listOf(
             Place("Albert Heijn", LatLon(52.3727, 4.8997), "Nieuwmarkt 18, Amsterdam"),
             Place("Albert Heijn", LatLon(52.3688, 4.9037), "Jodenbreestraat 21, Amsterdam"),
@@ -551,7 +621,7 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
         val top = padding.calculateTopPadding().toPx() + 90f
         val bottom = size.height - padding.calculateBottomPadding().toPx()
         // Projection: the route (or the walker) fitted into the uncovered part of the screen.
-        val focus = model.lines + listOfNotNull(model.destination, model.here)
+        val focus = model.lines + listOfNotNull(model.destination, model.start, model.here.takeIf { model.start == null })
         val minLat = focus.minOfOrNull { it.lat } ?: 52.37
         val maxLat = focus.maxOfOrNull { it.lat } ?: 52.38
         val minLon = focus.minOfOrNull { it.lon } ?: 4.88
@@ -601,6 +671,10 @@ private fun StandInMap(model: MapModel, padding: PaddingValues) {
         for (stop in model.stops) {
             drawCircle(Color.White, 21f, at(stop))
             drawCircle(StopColor, 16f, at(stop))
+        }
+        model.start?.let {
+            drawCircle(routeColor(model.ride), 24f, at(it))
+            drawCircle(Color.White, 14f, at(it))
         }
         model.here?.let {
             drawCircle(Color.White, 25f, at(it))

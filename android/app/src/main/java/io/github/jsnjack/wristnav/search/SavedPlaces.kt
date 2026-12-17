@@ -3,6 +3,7 @@ package io.github.jsnjack.wristnav.search
 import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Place
+import io.github.jsnjack.wristnav.route.TravelMode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -24,11 +25,28 @@ enum class FavouriteKind { HOME, WORK, OTHER }
 data class Favourite(val kind: FavouriteKind, val place: Place, val name: String = place.name)
 
 /**
- * The walker's favourites and the last [RECENT_LIMIT] destinations, newest
- * first. Kept only on the phone (SavedPlaceStore); they answer a search at
- * once, before any server does.
+ * A start, a destination and how to travel, kept to plan again later: the
+ * way between them is planned afresh each time. Without [from] it starts
+ * where the phone is then.
  */
-data class SavedPlaces(val favourites: List<Favourite> = emptyList(), val recents: List<Place> = emptyList()) {
+data class SavedRoute(val from: Place?, val to: Place, val mode: TravelMode, val name: String = to.name) {
+    /** The same ends and mode, whatever their names. */
+    fun isLike(other: SavedRoute): Boolean = mode == other.mode && SavedPlaces.samePlace(to, other.to) && when {
+        from == null || other.from == null -> from == other.from
+        else -> SavedPlaces.samePlace(from, other.from)
+    }
+}
+
+/**
+ * The walker's favourites, the last [RECENT_LIMIT] destinations and the
+ * saved [routes], newest first. Kept only on the phone (SavedPlaceStore);
+ * the places answer a search at once, before any server does.
+ */
+data class SavedPlaces(
+    val favourites: List<Favourite> = emptyList(),
+    val recents: List<Place> = emptyList(),
+    val routes: List<SavedRoute> = emptyList(),
+) {
     val home: Favourite? get() = favourites.firstOrNull { it.kind == FavouriteKind.HOME }
     val work: Favourite? get() = favourites.firstOrNull { it.kind == FavouriteKind.WORK }
 
@@ -50,6 +68,18 @@ data class SavedPlaces(val favourites: List<Favourite> = emptyList(), val recent
     }
 
     fun remove(favourite: Favourite): SavedPlaces = copy(favourites = favourites.filterNot { it == favourite })
+
+    /** The saved route with the ends and mode of [route], if there is one. */
+    fun savedRoute(route: SavedRoute): SavedRoute? = routes.firstOrNull { it.isLike(route) }
+
+    /** Saves [route] first; one with the same ends and mode gives way. */
+    fun saveRoute(route: SavedRoute): SavedPlaces = copy(routes = listOf(route) + routes.filterNot { it.isLike(route) })
+
+    fun removeRoute(route: SavedRoute): SavedPlaces = copy(routes = routes.filterNot { it.isLike(route) })
+
+    /** Gives [route] a name of its own; blank gives it the destination's back. */
+    fun renameRoute(route: SavedRoute, name: String): SavedPlaces =
+        copy(routes = routes.map { if (it.isLike(route)) it.copy(name = name.trim().ifEmpty { it.to.name }) else it })
 
     /** Puts [place] first among the recents, once, and forgets the oldest beyond [RECENT_LIMIT]. */
     fun visited(place: Place): SavedPlaces =
@@ -74,6 +104,7 @@ data class SavedPlaces(val favourites: List<Favourite> = emptyList(), val recent
     fun toJson(): String = buildJsonObject {
         put("favourites", buildJsonArray { favourites.forEach { add(favouriteJson(it)) } })
         put("recents", buildJsonArray { recents.forEach { add(placeJson(it)) } })
+        put("routes", buildJsonArray { routes.forEach { add(routeJson(it)) } })
     }.toString()
 
     companion object {
@@ -99,13 +130,30 @@ data class SavedPlaces(val favourites: List<Favourite> = emptyList(), val recent
                 Favourite(kind, place, o.string("name") ?: place.name)
             }
             val recents = (root["recents"] as? JsonArray).orEmpty().mapNotNull { place(it as? JsonObject) }
-            return SavedPlaces(favourites, recents.take(RECENT_LIMIT))
+            val routes = (root["routes"] as? JsonArray).orEmpty().mapNotNull { route(it as? JsonObject) }
+            return SavedPlaces(favourites, recents.take(RECENT_LIMIT), routes)
         }
 
         private fun favouriteJson(f: Favourite) = buildJsonObject {
             put("kind", JsonPrimitive(f.kind.name))
             put("name", JsonPrimitive(f.name))
             put("place", placeJson(f.place))
+        }
+
+        private fun routeJson(r: SavedRoute) = buildJsonObject {
+            put("name", JsonPrimitive(r.name))
+            put("mode", JsonPrimitive(r.mode.name))
+            r.from?.let { put("from", placeJson(it)) }
+            put("to", placeJson(r.to))
+        }
+
+        private fun route(o: JsonObject?): SavedRoute? {
+            o ?: return null
+            val mode = TravelMode.entries.firstOrNull { it.name == o.string("mode") } ?: return null
+            val to = place(o["to"] as? JsonObject) ?: return null
+            // A start that cannot be read is not the phone's position.
+            val from = o["from"]?.let { place(it as? JsonObject) ?: return null }
+            return SavedRoute(from, to, mode, o.string("name") ?: to.name)
         }
 
         private fun placeJson(p: Place) = buildJsonObject {

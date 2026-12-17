@@ -222,6 +222,23 @@ class HistoryTest {
     }
 
     @Test
+    fun arrivingAtTheStartOfThePlannedRouteIsNotArriving() = runBlocking {
+        // The way to a chosen start, then the route from there; the watch reports its last arrival.
+        suspend fun ended(secondSent: (arrived: Instant) -> Instant): Journey {
+            val b = Book()
+            val summary = summary(listOf(5, 7))
+            b.book.sent(5, station, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+            b.now = secondSent(summary.arrived!!)
+            b.book.sent(7, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+            return b.book.ended(summary)!!
+        }
+        val atTheStart = ended { it.plusSeconds(2) }
+        assertEquals(cafe, atTheStart.destination)
+        assertNull(atTheStart.recorded!!.arrived)
+        assertNotNull(ended { it.minusSeconds(900) }.recorded!!.arrived)
+    }
+
+    @Test
     fun aRecordingOfNoKnownJourneyMakesItsOwnWhenItHasATrack() = runBlocking {
         val b = Book()
         val own = b.book.ended(summary(listOf(41), ride = true))!!

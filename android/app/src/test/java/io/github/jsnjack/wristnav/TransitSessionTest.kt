@@ -100,9 +100,15 @@ class TransitSessionTest {
         }
     }
 
-    private fun session(scope: CoroutineScope, planner: FakePlanner, streets: FakeStreets = FakeStreets(), watch: Watch = Watch()): NavigationSession {
+    private fun session(
+        scope: CoroutineScope,
+        planner: FakePlanner,
+        streets: FakeStreets = FakeStreets(),
+        watch: Watch = Watch(),
+        router: Router = noRouter,
+    ): NavigationSession {
         var id = 100
-        return NavigationSession(noRouter, streets, watch, scope, { id++ }, transit = planner)
+        return NavigationSession(router, streets, watch, scope, { id++ }, transit = planner)
     }
 
     @Test
@@ -249,5 +255,41 @@ class TransitSessionTest {
         assertNull(planner.requests[1].second.time)
         assertFalse(planner.requests[1].second.arriveBy)
         assertTrue(watch.sent.last { it["t"] == "route" }["id"] != first)
+    }
+
+    @Test
+    fun awayFromATripsStartTheWatchWalksThereAndThenGetsTheTrip() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val watch = Watch()
+        val modes = ArrayList<TravelMode>()
+        val walks = object : Router {
+            override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
+                modes.add(mode)
+                return WalkRoute(listOf(from, to), WalkRoute.withArrival(listOf(from, to), emptyList()), 700.0, 560.0, null)
+            }
+        }
+        val session = session(scope, FakePlanner(metro), watch = watch, router = walks)
+        val museum = Place("Rijksmuseum", rijksmuseum)
+        val here = LatLon(52.3540, 4.8852)
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions(), from = museum)
+        assertEquals(museum, session.state.value.from)
+        val trip = metro.trips.first()
+        session.chooseTrip(trip)
+        session.backToTrips()
+        session.chooseTrip(trip)
+        assertEquals(museum, session.state.value.from)
+
+        // Straight there takes other trips, from here.
+        assertFalse(session.sendFrom(here, viaStart = false))
+        assertTrue(session.sendFrom(here, viaStart = true))
+        assertEquals(listOf(TravelMode.WALK), modes)
+        assertEquals(TravelMode.WALK, session.state.value.mode)
+        assertNull(session.state.value.trip)
+        session.onWatchMessage(WatchMessage.Arrived(watch.sent.last { it["t"] == "route" }["id"] as Int))
+        val state = session.state.value
+        assertEquals(TravelMode.TRANSIT, state.mode)
+        assertEquals(trip, state.trip)
+        assertEquals(noorderpark, state.place)
+        assertEquals(1, (watch.sent.last { it["t"] == "route" }["legs"] as List<*>).size)
     }
 }
