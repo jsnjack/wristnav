@@ -56,11 +56,18 @@ The aim is all three within 2 s: on 2026-12-17 eight trips in Amsterdam took
 - The times are those the route card shows: `WalkRoute.timedFor` at the
   walker's own speeds, and for public transport the length of the
   recommended trip, or of the best one that rides when a walk is recommended.
-- A switch of mode within a minute (`FRESH_MS`) keeps the start, and takes the
-  trips, or a route shown before, that are there already, or joins their
-  request. After that the phone's position and every mode are asked for
-  again, as they are for another start or destination. New public transport
-  options ask for the trips alone.
+- The answers are kept for 5 minutes (`KEPT_MS`) by place: the same
+  destination, from within 25 m of the same start (`SAME_PLACE_METRES`), takes
+  the route shown before, or joins a request under way, and starts where that
+  one did. This goes for a switch of mode, and for a destination chosen or
+  shared again. A start the walker chose must be the same to the metre, and
+  another order of the servers in Settings asks for everything again.
+- A switch of mode within a minute (`FRESH_MS`) does not ask for the phone's
+  position either. Trips older than a minute are asked for again when they are
+  to be shown, since some have left. New public transport options ask for the
+  trips alone.
+- Choosing a mode that has only an estimate still asks the servers in
+  Settings for its route, once: OSRM's is not the one to follow.
 - "–" means no time: no way, no answer, or a way that leaves the watch's grid
   (about 32 km), which for a mode not on the screen is not even asked for when
   the destination itself lies outside. A failure is not kept, so choosing the

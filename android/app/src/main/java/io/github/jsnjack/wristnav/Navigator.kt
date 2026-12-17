@@ -151,6 +151,7 @@ class Navigator(private val context: Context) {
         speed = { speeds.value.of(it) },
         clock = SystemClock::elapsedRealtime,
         log = { Log.i(WatchLink.TAG, it) },
+        servers = { settings.values.value.routeOrder },
     )
 
     private val session = NavigationSession(
@@ -528,7 +529,8 @@ class Navigator(private val context: Context) {
         job?.cancel()
         suggestJob?.cancel()
         val start = if (sameStart) plans.startTo(place.position) else null
-        if (start == null) plans.clear()
+        // The same place keeps its times on the screen while the phone's position is asked for again.
+        if (!sameStart) plans.clear()
         job = scope.launch { plan(place, early = start?.let(::CompletableDeferred), from = from) }
     }
 
@@ -595,6 +597,7 @@ class Navigator(private val context: Context) {
         logFind(if (from != null) "start chosen" else if (start == null) "no phone position" else "phone position known")
         findStartedMs = 0L
         if (start == null) {
+            plans.clear()
             session.noStart(place, mode)
             mutableSearch.value = SearchState(problem = SearchProblem.NO_LOCATION)
             return
@@ -604,11 +607,11 @@ class Navigator(private val context: Context) {
         // A tapped point Photon could not name has only its coordinates: not worth a place among the recents.
         if (place.name != describe(place.position)) savedStore.update { it.visited(place) }
         val options = transitOptions()
-        plans.begin(start, place.position, mode, options)
+        val planned = plans.begin(start, place.position, mode, options, exact = from != null)
         if (mode == TravelMode.TRANSIT) {
-            session.planTrips(start, place, options, origin, from)
+            session.planTrips(planned, place, options, origin, from)
         } else {
-            session.plan(start, place, mode, origin, from)
+            session.plan(planned, place, mode, origin, from)
         }
     }
 

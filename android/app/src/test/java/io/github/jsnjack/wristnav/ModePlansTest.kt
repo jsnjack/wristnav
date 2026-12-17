@@ -47,6 +47,7 @@ class ModePlansTest {
     private val failing = HashSet<String>()
     private var routeTo: LatLon? = null
     private var clock = 0L
+    private var servers = listOf(Provider.BROUTER)
 
     private val router = router("", 1500.0)
     private val quick = router("quick ", 1600.0)
@@ -78,7 +79,7 @@ class ModePlansTest {
         val scope = CoroutineScope(coroutineContext + Job())
         try {
             // A rider of 18 km/h: 5 m/s.
-            block(ModePlans(router, transit, quick, scope, { if (it == TravelMode.CYCLE) 5.0 else it.speed }, { clock }))
+            block(ModePlans(router, transit, quick, scope, { if (it == TravelMode.CYCLE) 5.0 else it.speed }, { clock }, servers = { servers }))
         } finally {
             scope.cancel()
         }
@@ -189,20 +190,81 @@ class ModePlansTest {
     }
 
     @Test
-    fun afterAMinuteOrForOtherEndsEverythingIsAskedAgain() = test { plans ->
+    fun forOtherEndsOrServersOrAfterFiveMinutesEverythingIsAskedAgain() = test { plans ->
         val everything = listOf("TRANSIT", "WALK", "quick CYCLE")
+        suspend fun asks(from: LatLon = start, to: LatLon = goal): List<String> {
+            asked.clear()
+            plans.begin(from, to, TravelMode.WALK, now)
+            settle()
+            return asked.sorted()
+        }
+        assertEquals(everything, asks())
+        assertEquals(emptyList<String>(), asks())
+        clock = ModePlans.KEPT_MS + 1
+        assertEquals(everything, asks())
+        val away = at(ModePlans.SAME_PLACE_METRES + 1, 0.0)
+        assertEquals(everything, asks(from = away))
+        assertEquals(everything, asks(from = away, to = at(5.0, 1000.0)))
+        servers = listOf(Provider.VALHALLA)
+        assertEquals(everything, asks(from = away, to = at(5.0, 1000.0)))
+    }
+
+    @Test
+    fun inTheSamePlaceAfterAMinuteOnlyTripsToShowAreAskedAgain() = test { plans ->
         plans.begin(start, goal, TravelMode.WALK, now)
+        plans.begin(start, goal, TravelMode.CYCLE, now)
         settle()
         asked.clear()
         clock = ModePlans.FRESH_MS + 1
+        // The walker may be elsewhere by now, so the phone's position is asked for, and is a few metres off.
         assertNull(plans.startTo(goal))
+        val here = at(20.0, 0.0)
+        for (mode in listOf(TravelMode.WALK, TravelMode.CYCLE)) {
+            assertEquals(start, plans.begin(here, goal, mode, now))
+            plans.route(start, goal, null, mode)
+        }
+        settle()
+        assertEquals(emptyList<String>(), asked)
+        assertEquals(start, plans.startTo(goal))
+        // Trips leave. The old ones' time stays until the new ones are there.
+        gates["TRANSIT"] = CompletableDeferred()
+        plans.begin(start, goal, TravelMode.TRANSIT, now)
+        settle()
+        assertEquals(ModeTime.Takes(page.recommended!!.seconds.toDouble()), plans.time(TravelMode.TRANSIT))
+        gates.getValue("TRANSIT").complete(Unit)
+        plans.plan(start, goal, now)
+        assertEquals(listOf("TRANSIT"), asked)
+    }
+
+    @Test
+    fun theSameDestinationAgainTakesWhatWasAnswered() = test { plans ->
+        gates["quick CYCLE"] = CompletableDeferred()
         plans.begin(start, goal, TravelMode.WALK, now)
         settle()
-        assertEquals(everything, asked.sorted())
+        val times = plans.times.value.times
+        plans.clear()
+        assertEquals(ModeTimes(), plans.times.value)
         asked.clear()
-        plans.begin(at(5.0, 0.0), goal, TravelMode.WALK, now)
+        gates.clear()
+        assertEquals(start, plans.begin(at(3.0, 4.0), goal, TravelMode.WALK, now))
+        assertEquals(times, plans.times.value.times)
+        plans.route(start, goal, null, TravelMode.WALK)
         settle()
-        assertEquals(everything, asked.sorted())
+        // Only what had no answer yet.
+        assertEquals(listOf("quick CYCLE"), asked)
+        assertEquals(ModeTime.Takes(320.0), plans.time(TravelMode.CYCLE))
+    }
+
+    @Test
+    fun aChosenStartIsKeptToTheMetre() = test { plans ->
+        plans.begin(start, goal, TravelMode.WALK, now)
+        settle()
+        asked.clear()
+        // Across the canal from the phone, perhaps.
+        val chosen = at(10.0, 0.0)
+        assertEquals(chosen, plans.begin(chosen, goal, TravelMode.WALK, now, exact = true))
+        settle()
+        assertEquals(listOf("TRANSIT", "WALK", "quick CYCLE"), asked.sorted())
     }
 
     @Test

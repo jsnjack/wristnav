@@ -1,5 +1,6 @@
 package io.github.jsnjack.wristnav.nav
 
+import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.route.RouteException
@@ -18,7 +19,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -44,6 +44,10 @@ data class ModeTimes(val to: LatLon? = null, val times: Map<TravelMode, ModeTime
  * one gets an estimate from [quick] until the walker chooses it. Every other
  * request, such as a reroute, passes through.
  *
+ * The answers are kept by place: while the phone stays where it was
+ * ([SAME_PLACE_METRES]), the same destination takes them again for
+ * [KEPT_MS], also after it left the screen ([clear]).
+ *
  * Call everything from one thread, the one [scope] runs on.
  */
 class ModePlans(
@@ -58,9 +62,13 @@ class ModePlans(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Writes how long each answer took to the timing log (docs/navigation.md, "Measuring a walk"); never a position. */
     private val log: (String) -> Unit = {},
+    /** The servers the routes come from, in order: with others, what is kept no longer counts. */
+    private val servers: () -> Any = {},
 ) : Router, TransitPlanner by transit {
-    /** The ends [begin] was given, which the answers kept are for. */
-    private data class Plan(val from: LatLon, val to: LatLon, val began: Long)
+    /** The ends and the [servers] the answers kept are for; the phone was last found at [from] at [located]. */
+    private class Plan(val from: LatLon, val to: LatLon, val servers: Any, val began: Long) {
+        var located = began
+    }
 
     private val mutableTimes = MutableStateFlow(ModeTimes())
     val times: StateFlow<ModeTimes> = mutableTimes
@@ -69,39 +77,68 @@ class ModePlans(
     private val routes = HashMap<TravelMode, Deferred<Result<WalkRoute>>>()
     private var trips: Deferred<Result<TripPage>>? = null
     private var tripOptions = TransitOptions()
+    private var tripsAsked = 0L
     private val estimates = HashMap<TravelMode, Job>()
+
+    /** The times known for [plan], on the screen or not. */
+    private var known = emptyMap<TravelMode, ModeTime>()
+    private var onScreen = false
 
     /**
      * Asks for the way by the [chosen] mode and by public transport, and
      * for the time alone by the rest, all at once. What is known for the same
-     * ends stays.
+     * place stays: for a start within [SAME_PLACE_METRES] of the one before,
+     * or with [exact] (a start the walker chose) for that very start.
+     * Returns the start to plan from, which is then the one before.
      */
-    fun begin(from: LatLon, to: LatLon, chosen: TravelMode, options: TransitOptions) {
-        val known = fresh()?.takeIf { it.from == from && it.to == to }
-        if (known == null) clear()
-        plan = known ?: Plan(from, to, clock())
-        mutableTimes.update { it.copy(to = to) }
-        askTrips(options)
+    fun begin(from: LatLon, to: LatLon, chosen: TravelMode, options: TransitOptions, exact: Boolean = false): LatLon {
+        val kept = plan?.takeIf { old ->
+            isKept(old) && old.to == to && (old.from == from || !exact && Geometry.metres(old.from, from) <= SAME_PLACE_METRES)
+        }
+        if (kept == null) {
+            clear()
+            routes.clear()
+            trips = null
+            known = emptyMap()
+        } else {
+            log("times: the answers of ${(clock() - kept.began) / 1000} s ago are for this place too")
+            // The same position again may be the one this plan gave out (startTo).
+            if (kept.from != from) kept.located = clock()
+        }
+        val now = kept ?: Plan(from, to, servers(), clock())
+        plan = now
+        onScreen = true
+        publish()
+        // Old trips may have left; when they are not on the screen, their time will do.
+        askTrips(options, if (chosen == TravelMode.TRANSIT) FRESH_MS else KEPT_MS)
         for (mode in ROUTED) if (mode == chosen) askRoute(mode) else estimate(mode)
-    }
-
-    /** Forgets the plan and drops what is still being asked. */
-    fun clear() {
-        estimates.values.forEach { it.cancel() }
-        estimates.clear()
-        routes.values.forEach { it.cancel() }
-        routes.clear()
-        trips?.cancel()
-        trips = null
-        plan = null
-        mutableTimes.value = ModeTimes()
+        return now.from
     }
 
     /**
-     * Where the plan to [to] starts, while its answers count: a switch of
-     * mode keeps it instead of asking for the phone's position again.
+     * Takes the times off the screen and drops what is still being asked.
+     * The answers stay, for the walker who comes back to the same place.
      */
-    fun startTo(to: LatLon): LatLon? = fresh()?.takeIf { it.to == to }?.from
+    fun clear() {
+        estimates.values.forEach { it.cancel() }
+        estimates.clear()
+        routes.values.filter { !it.isCompleted }.forEach { it.cancel() }
+        routes.values.removeAll { it.isCancelled }
+        if (trips?.isCompleted == false) {
+            trips?.cancel()
+            trips = null
+        }
+        known = known.filterValues { it is ModeTime.Takes }
+        onScreen = false
+        publish()
+    }
+
+    /**
+     * Where the plan to [to] starts, while it is on the screen and the phone
+     * was there within [FRESH_MS]: a switch of mode then does not ask for the
+     * phone's position again.
+     */
+    fun startTo(to: LatLon): LatLon? = plan?.takeIf { onScreen && it.to == to && clock() - it.located <= FRESH_MS }?.from
 
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         if (bearing != null || !isPlanned(from, to)) return router.route(from, to, bearing, mode)
@@ -110,25 +147,25 @@ class ModePlans(
 
     override suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String?): TripPage {
         if (cursor != null || !isPlanned(from, to)) return transit.plan(from, to, options, cursor)
-        return askTrips(options).await().getOrThrow()
+        return askTrips(options, FRESH_MS).await().getOrThrow()
     }
 
-    private fun fresh(): Plan? = plan?.takeIf { clock() - it.began <= FRESH_MS }
+    private fun isKept(plan: Plan) = clock() - plan.began <= KEPT_MS && plan.servers == servers()
 
-    private fun isPlanned(from: LatLon, to: LatLon) = fresh()?.let { it.from == from && it.to == to } ?: false
+    private fun isPlanned(from: LatLon, to: LatLon) = onScreen && plan?.let { isKept(it) && it.from == from && it.to == to } ?: false
 
     /** The request for [mode], under way or answered; a new one after a failure. */
     private fun askRoute(mode: TravelMode): Deferred<Result<WalkRoute>> = routes.getOrPut(mode) {
-        val (from, to) = checkNotNull(plan)
+        val (from, to) = ends()
         // An estimate stays on the screen until the route's own time.
-        if (times.value.times[mode] !is ModeTime.Takes) show(mode, ModeTime.Asking)
+        if (known[mode] !is ModeTime.Takes) show(mode, ModeTime.Asking)
         ask(mode, { routes.remove(mode) }, { seconds(it, mode) }) { router.route(from, to, null, mode) }
     }
 
     /** The time by [mode] from a quick server, unless it is known or on its way. */
     private fun estimate(mode: TravelMode) {
-        if (mode in routes || estimates[mode]?.isActive == true || times.value.times[mode] is ModeTime.Takes) return
-        val (from, to) = checkNotNull(plan)
+        if (mode in routes || estimates[mode]?.isActive == true || known[mode] is ModeTime.Takes) return
+        val (from, to) = ends()
         if (!fits(listOf(from, to))) {
             // The servers would work on a long route that the watch cannot hold.
             show(mode, ModeTime.Unknown)
@@ -145,7 +182,7 @@ class ModePlans(
             ensureActive()
             logAnswer(mode, began, "estimate")
             // The walker may have chosen the mode meanwhile: its route knows better.
-            if (times.value.times[mode] !is ModeTime.Takes && (time != null || mode !in routes)) show(mode, timeOf(time))
+            if (known[mode] !is ModeTime.Takes && (time != null || mode !in routes)) show(mode, timeOf(time))
         }
     }
 
@@ -153,11 +190,15 @@ class ModePlans(
     private fun seconds(route: WalkRoute, mode: TravelMode): Double? =
         route.takeIf { fits(it.points) }?.timedFor(mode, speed(mode))?.durationSeconds
 
-    private fun askTrips(options: TransitOptions): Deferred<Result<TripPage>> {
-        trips?.let { if (tripOptions == options) return it else it.cancel() }
-        val (from, to) = checkNotNull(plan)
+    /** The trips with [options], under way or answered; new ones for other options, after a failure or [limit] ms. */
+    private fun askTrips(options: TransitOptions, limit: Long): Deferred<Result<TripPage>> {
+        val same = tripOptions == options
+        trips?.let { if (same && clock() - tripsAsked <= limit) return it else it.cancel() }
+        val (from, to) = ends()
         tripOptions = options
-        show(TravelMode.TRANSIT, ModeTime.Asking)
+        tripsAsked = clock()
+        // The old trips' time stays on the screen until the new ones' own.
+        if (!same || known[TravelMode.TRANSIT] !is ModeTime.Takes) show(TravelMode.TRANSIT, ModeTime.Asking)
         return ask(TravelMode.TRANSIT, { trips = null }, { seconds(it, options) }) {
             transit.plan(from, to, options)
         }.also { trips = it }
@@ -192,11 +233,26 @@ class ModePlans(
     private fun logAnswer(mode: TravelMode, began: Long, what: String) =
         log("times: ${mode.name.lowercase(Locale.ROOT)} $what after ${"%.1f".format(Locale.ROOT, (clock() - began) / 1000.0)} s")
 
-    private fun show(mode: TravelMode, time: ModeTime) = mutableTimes.update { it.copy(times = it.times + (mode to time)) }
+    private fun ends(): Pair<LatLon, LatLon> = checkNotNull(plan).let { it.from to it.to }
+
+    private fun show(mode: TravelMode, time: ModeTime) {
+        known = known + (mode to time)
+        publish()
+    }
+
+    private fun publish() {
+        mutableTimes.value = if (onScreen) ModeTimes(plan?.to, known) else ModeTimes()
+    }
 
     companion object {
-        /** How long the answers and the start count: after this the walker may be elsewhere, and other trips leave. */
+        /** How long the trips and the phone's position count: after this others leave, and the walker may be elsewhere. */
         const val FRESH_MS = 60_000L
+
+        /** How long the answers for one place are kept. */
+        const val KEPT_MS = 300_000L
+
+        /** A start this near the one before is the same place: GPS is often this far off, and the watch allows 30 m off the route. */
+        const val SAME_PLACE_METRES = 25.0
 
         /** The modes the routers plan. */
         private val ROUTED = listOf(TravelMode.WALK, TravelMode.CYCLE)
