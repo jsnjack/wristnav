@@ -205,6 +205,16 @@ whenever it sees the phone connect again (it checks every 5 seconds), so a
 walk survives the phone going out of range. A chunk that arrives after the
 hello left the watch may still be sent twice; the watch ignores the copy.
 
+The hello comes only when the app starts or the phone connects again, and the
+link can fail for minutes without that: on a ride of 17 December 2026 the
+first chunk of a set, the streets nearest the walker, did not get through for
+100 s and was dropped, and stayed missing until a reroute brought another set
+4 minutes later. So when `WatchLink` drops a street chunk, the phone sends the chunks
+not reported delivered again after 15 s, then after 30 s, 60 s … up to 5
+minutes while none gets through (`NavigationSession.resendStreets`), until a
+newer set replaces this one or the walk ends. A dropped route needs none of
+this: the watch asks again while it is off route.
+
 The phone shows what reached the watch (`Delivery`): a message counts once
 Connect IQ reports it delivered, and each hello replaces the count with what
 the watch says it holds, so a lost message never shows as delivered for long.

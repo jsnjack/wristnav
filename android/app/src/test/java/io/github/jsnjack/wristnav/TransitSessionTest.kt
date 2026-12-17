@@ -79,7 +79,7 @@ class TransitSessionTest {
     private class Watch : WatchChannel {
         val sent = ArrayList<Map<String, Any>>()
 
-        override fun send(message: Map<String, Any>, onDelivered: () -> Unit) {
+        override fun send(message: Map<String, Any>, onDropped: () -> Unit, onDelivered: () -> Unit) {
             sent.add(message)
         }
 

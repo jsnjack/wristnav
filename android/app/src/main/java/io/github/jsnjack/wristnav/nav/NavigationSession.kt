@@ -98,8 +98,8 @@ data class SessionConfig(val watch: WatchConfig = WatchConfig(), val streetRadiu
 
 /** Delivers messages to the watch app; delivery is best effort (docs/protocol.md). */
 interface WatchChannel {
-    /** Sends [message]; [onDelivered] runs if the watch app gets it. */
-    fun send(message: Map<String, Any>, onDelivered: () -> Unit = {})
+    /** Sends [message]; [onDelivered] runs if the watch app gets it, [onDropped] if the link gives it up after a few tries. */
+    fun send(message: Map<String, Any>, onDropped: () -> Unit = {}, onDelivered: () -> Unit = {})
 
     /** Asks the watch to open the app; it shows a prompt when the app is closed. */
     fun openApp()
@@ -171,6 +171,8 @@ class NavigationSession(
     private var track: TrackWalk? = null
     /** The chunks of the current street set the watch has. */
     private val heldChunks = HashSet<Int>()
+    /** How often street chunks were sent again since the watch last got one ([resendStreets]). */
+    private var resends = 0
     private var rerouting = false
     private var planCount = 0
     /** The last route to a start the walker reached: its arrival may come again, and is not the destination's. */
@@ -189,6 +191,10 @@ class NavigationSession(
 
     /** The street download in progress or waiting to retry; tests join it. */
     var streetsJob: Job? = null
+        private set
+
+    /** The wait before street chunks the link gave up go again; tests join it. */
+    var resendJob: Job? = null
         private set
 
     /** The first departures of a trip on their way; tests join it. */
@@ -792,6 +798,7 @@ class NavigationSession(
                 streetWays = result.ways
                 streetsId = nextId()
                 heldChunks.clear()
+                stopResending()
                 nameTurns()
                 val chunks = Protocol.streetChunks(result.set.records)
                 log("streets: set $streetsId, ${kilobytes(chunks.sumOf { it.size })} KB in ${chunks.size} chunks, ready in ${since(began)} s")
@@ -887,8 +894,9 @@ class NavigationSession(
         val set = streetSet ?: return
         val id = streetsId
         for (chunk in Protocol.streetMessages(id, set).filter { it["seq"] !in held }) {
-            watch.send(chunk) {
+            watch.send(chunk, onDropped = { resendStreets(id) }) {
                 if (id == streetsId && heldChunks.add(chunk["seq"] as Int)) {
+                    resends = 0
                     mutableState.update { it.copy(delivery = it.delivery.copy(chunks = heldChunks.size)) }
                     if (heldChunks.size == mutableState.value.delivery.of) {
                         log("watch: street set $id complete ${since(waitingSince)} s after $waitingFor")
@@ -896,6 +904,29 @@ class NavigationSession(
                 }
             }
         }
+    }
+
+    /**
+     * Sends what the watch misses of the street set [id] again, after the
+     * link gave up on a chunk: after 15 s, then less and less often while
+     * none gets through. A hello would repair it too, but comes only when the
+     * watch starts or connects again, and a link can fail for minutes without
+     * that (docs/protocol.md, "Delivery").
+     */
+    private fun resendStreets(id: Int) {
+        if (id != streetsId || phase != Phase.NAVIGATING || resendJob?.isActive == true) return
+        resendJob = scope.launch {
+            retryDelay(resends++)
+            if (id != streetsId || phase != Phase.NAVIGATING) return@launch
+            log("watch: street set $id again, ${heldChunks.size} of ${mutableState.value.delivery.of} chunks there")
+            sendStreets(heldChunks.toSet())
+        }
+    }
+
+    private fun stopResending() {
+        resendJob?.cancel()
+        resendJob = null
+        resends = 0
     }
 
     private fun waitFor(what: String) {
@@ -928,6 +959,7 @@ class NavigationSession(
     private fun reset() {
         streetsJob?.cancel()
         streetsJob = null
+        stopResending()
         grid = null
         watchRoute = null
         routeId = NONE

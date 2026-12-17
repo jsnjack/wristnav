@@ -10,8 +10,8 @@ package io.github.jsnjack.wristnav.watch
  * way is not queued twice.
  */
 class SendQueue {
-    /** A message, how often it was tried, and what to do once the watch has it. */
-    class Item(val message: Map<String, Any>, val onDelivered: () -> Unit = {}) {
+    /** A message, how often it was tried, and what to do once the watch has it or the link gave it up. */
+    class Item(val message: Map<String, Any>, val onDropped: () -> Unit = {}, val onDelivered: () -> Unit = {}) {
         var attempts = 0
 
         /** When it was queued and when its last attempt began, in ms of [nowMs], for the link's timing log. */
@@ -28,9 +28,15 @@ class SendQueue {
 
     /**
      * Queues [message]; [sending] is the message on its way now, if any.
-     * [onDelivered] runs when the watch has it, never for a message dropped.
+     * [onDelivered] runs when the watch has it, and [onDropped] when the link
+     * gave it up; neither for a message that a newer one replaced.
      */
-    fun add(message: Map<String, Any>, sending: Map<String, Any>? = null, onDelivered: () -> Unit = {}) {
+    fun add(
+        message: Map<String, Any>,
+        sending: Map<String, Any>? = null,
+        onDropped: () -> Unit = {},
+        onDelivered: () -> Unit = {},
+    ) {
         when (message["t"]) {
             "route" -> items.removeAll { it.message["t"] == "route" || (it.message["t"] == "deps" && it.message["id"] != message["id"]) }
             "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" || it.message["t"] == "deps" }
@@ -40,7 +46,7 @@ class SendQueue {
                 if (sameChunk(message, sending) || items.any { sameChunk(message, it.message) }) return
             }
         }
-        insert(Item(message, onDelivered))
+        insert(Item(message, onDropped, onDelivered))
     }
 
     /**

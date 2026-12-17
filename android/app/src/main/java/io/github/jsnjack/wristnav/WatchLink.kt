@@ -22,7 +22,8 @@ import java.util.Locale
  * The link to the watch app through Garmin Connect and the Connect IQ SDK
  * (docs/protocol.md). Messages go one at a time, guidance before street
  * chunks ([SendQueue]); a failed one is retried a few times and then
- * dropped, because the watch's hello asks for whatever it is missing.
+ * dropped. The watch's hello asks for whatever it is missing, and the
+ * session sends a dropped street chunk again later.
  */
 class WatchLink(private val context: Context) : WatchChannel {
     enum class Status { STARTING, NO_GARMIN_CONNECT, UPDATE_GARMIN_CONNECT, SDK_ERROR, NO_WATCH, DISCONNECTED, CONNECTED }
@@ -166,8 +167,8 @@ class WatchLink(private val context: Context) : WatchChannel {
         }
     }
 
-    override fun send(message: Map<String, Any>, onDelivered: () -> Unit) {
-        queue.add(message, sending?.message, onDelivered)
+    override fun send(message: Map<String, Any>, onDropped: () -> Unit, onDelivered: () -> Unit) {
+        queue.add(message, sending?.message, onDropped, onDelivered)
         next()
     }
 
@@ -233,10 +234,13 @@ class WatchLink(private val context: Context) : WatchChannel {
             return
         }
         Log.w(TAG, "sending '$type' failed after $took s (attempt ${outgoing.attempts}): $status")
-        if (outgoing.attempts < MAX_ATTEMPTS && status != ConnectIQ.IQMessageStatus.FAILURE_MESSAGE_TOO_LARGE) {
+        if (status == ConnectIQ.IQMessageStatus.FAILURE_MESSAGE_TOO_LARGE) {
+            next()
+        } else if (outgoing.attempts < MAX_ATTEMPTS) {
             queue.retry(outgoing)
             main.postDelayed({ next() }, RETRY_MS)
         } else {
+            outgoing.onDropped()
             next()
         }
     }

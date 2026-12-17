@@ -39,6 +39,7 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -50,17 +51,18 @@ class NavigationSessionTest {
     private class RecordingWatch : WatchChannel {
         val sent = ArrayList<Map<String, Any>>()
         var opened = 0
-        private val receipts = ArrayList<() -> Unit>()
+        private val waiting = ArrayList<Triple<Map<String, Any>, () -> Unit, () -> Unit>>()
 
-        override fun send(message: Map<String, Any>, onDelivered: () -> Unit) {
+        override fun send(message: Map<String, Any>, onDropped: () -> Unit, onDelivered: () -> Unit) {
             sent.add(message)
-            receipts.add(onDelivered)
+            waiting.add(Triple(message, onDropped, onDelivered))
         }
 
-        /** The watch gets every message sent so far. */
-        fun deliver() {
-            receipts.forEach { it() }
-            receipts.clear()
+        /** The watch gets every message sent so far, but for those the link gives up, the [lost] ones. */
+        fun deliver(lost: (Map<String, Any>) -> Boolean = { false }) {
+            val now = waiting.toList()
+            waiting.clear()
+            for ((message, onDropped, onDelivered) in now) if (lost(message)) onDropped() else onDelivered()
         }
 
         override fun openApp() {
@@ -329,6 +331,42 @@ class NavigationSessionTest {
         h.watch.sent.clear()
         h.session.onWatchMessage(WatchMessage.Hello(routeId, -1, partialStreetsId = streetsId - 1, heldChunks = setOf(0, 2)))
         assertEquals((0 until chunks.size).toList(), h.watch.sent.map { it["seq"] })
+    }
+
+    /** The ride of 17 December 2026: the nearest streets never came, since the watch stayed connected and said no hello. */
+    @Test
+    fun aStreetChunkTheLinkGaveUpIsSentAgain() = test { scope ->
+        val ways = (0 until 1600).map { Way(StreetKind.MINOR, listOf(at(-20.0, it * 0.125), at(20.0, it * 0.125))) }
+        val h = Harness(FakeRouter(Fixtures.lRoute()), FakeStreets(ways = ways), scope).planned()
+        h.session.send()
+        val chunks = h.state.delivery.of
+        assertTrue("$chunks", chunks >= 3)
+        h.watch.sent.clear()
+        h.watch.deliver(lost = { it["seq"] == 0 || it["seq"] == 2 })
+        assertEquals(chunks - 2, h.state.delivery.chunks)
+        h.session.resendJob?.join()
+        assertEquals(listOf<Any?>(0, 2), h.watch.sent.map { it["seq"] })
+        // A link that stays bad is tried less and less often, one that mends soon again.
+        h.watch.deliver(lost = { true })
+        h.session.resendJob?.join()
+        h.watch.deliver(lost = { it["seq"] == 2 })
+        h.session.resendJob?.join()
+        assertEquals(listOf(0, 1, 0), h.delays)
+        h.watch.sent.clear()
+        h.watch.deliver()
+        assertEquals(Delivery(route = true, chunks = chunks, of = chunks), h.state.delivery)
+        assertTrue(h.watch.sent.isEmpty())
+    }
+
+    @Test
+    fun streetsOfAWalkThatEndedAreNotSentAgain() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        h.session.stop()
+        h.watch.sent.clear()
+        h.watch.deliver(lost = { it["t"] == "streets" })
+        assertNull(h.session.resendJob)
+        assertTrue(h.watch.sent.isEmpty())
     }
 
     @Test
