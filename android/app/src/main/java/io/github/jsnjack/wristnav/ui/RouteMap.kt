@@ -253,12 +253,14 @@ private fun addLayers(style: Style) {
     style.addSource(GeoJsonSource(HEAT))
     style.addImage(PIN, pinBitmap(RouteColor))
     style.addImage(PIN_RIDE, pinBitmap(CyclingColor))
-    // The route goes over the buildings and under the street names, so both
-    // stay readable. Liberty draws one-way arrows (a symbol layer) below its
-    // buildings, so the first symbol layer after the buildings is the place.
+    // The route goes under the street names, so they stay readable, and over
+    // everything else. Liberty draws one-way arrows (a symbol layer) below its
+    // bridges and buildings, and the dark style draws railways and borders
+    // after its one-way arrows, so the place is the first symbol layer after
+    // the last layer that is not one.
     val layers = style.layers
-    val buildings = layers.indexOfLast { it.id.startsWith("building") }
-    val labels = layers.drop(buildings + 1).firstOrNull { it is SymbolLayer }?.id
+    val shapes = layers.indexOfLast { it !is SymbolLayer }
+    val labels = layers.drop(shapes + 1).firstOrNull { it is SymbolLayer }?.id
     val casing = LineLayer("$ROUTE-casing", ROUTE).withProperties(
         PropertyFactory.lineColor(Color.White.toArgb()),
         PropertyFactory.lineWidth(10f),
