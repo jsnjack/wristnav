@@ -525,8 +525,17 @@ is walked, also when Public transport is chosen.
 
 `make phone-screenshots` renders every state into `bin/phone-shots` with
 Robolectric and Roborazzi (`screenshots/ScreenshotTest.kt`). MapLibre's
-renderer is a native library that does not load on the JVM, so those images
-draw a stand-in map; only a device shows the real one.
+renderer is a native library that does not load on the JVM, so the map in
+those images is a picture. `make phone-maps` makes the pictures: each
+screenshot saves the map views on screen (RouteMap's model and colours, the
+padding the search bar and the sheet cover, light or dark) to
+`bin/phone-maps/<view>.json`, named by a hash of the view;
+`scripts/phone-maps.mjs` draws each with MapLibre GL JS, OpenFreeMap's
+styles and a copy of RouteMap's layers and camera in headless Chrome (Node 22
+and the network needed); and the tests draw `<view>.png`. A view without a
+picture gets a drawn stand-in map. A change to RouteMap's layers or camera
+belongs in the script too, and then `bin/phone-maps` is deleted so every
+view is drawn again.
 
 ## History (`history/`, `ui/HistoryUi.kt`)
 

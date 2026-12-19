@@ -1,5 +1,7 @@
 // make screenshots passes -Pscreenshots=DIR: the screenshot tests then run alone and write there.
 val screenshotDir = (findProperty("screenshots") as String?)?.takeIf { it.isNotBlank() }
+// and -Pmaps=DIR: where they keep the map views that scripts/phone-maps.mjs renders.
+val mapsDir = (findProperty("maps") as String?)?.takeIf { it.isNotBlank() }
 val liveRoutesReport = (findProperty("liveRoutes") as String?)?.takeIf { it.isNotBlank() }
 
 plugins {
@@ -59,6 +61,7 @@ android {
                 if (screenshotDir != null) {
                     test.filter.includeTestsMatching("io.github.jsnjack.wristnav.screenshots.*")
                     test.systemProperty("wristnav.screenshots", screenshotDir)
+                    mapsDir?.let { test.systemProperty("wristnav.maps", it) }
                     test.systemProperty("roborazzi.test.record", "true")
                     // Render every time, also when the PNGs were deleted.
                     test.outputs.upToDateWhen { false }

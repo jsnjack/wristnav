@@ -1,11 +1,16 @@
 package io.github.jsnjack.wristnav.screenshots
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -14,8 +19,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,6 +39,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.jsnjack.wristnav.SearchState
 import io.github.jsnjack.wristnav.Sending
@@ -61,6 +70,7 @@ import io.github.jsnjack.wristnav.search.SavedPlaces
 import io.github.jsnjack.wristnav.search.SavedRoute
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.TransitOptions
+import io.github.jsnjack.wristnav.ui.CyclingColor
 import io.github.jsnjack.wristnav.ui.HereColor
 import io.github.jsnjack.wristnav.ui.HistoryActions
 import io.github.jsnjack.wristnav.ui.HistoryScreen
@@ -82,6 +92,13 @@ import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,6 +107,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -104,8 +122,10 @@ private const val DARK = "w411dp-h891dp-port-night-420dpi"
 /**
  * Renders the phone screens with made-up state, as a Galaxy A56 shows them,
  * into the directory `make phone-screenshots` names. They are for looking at:
- * nothing compares them. The map is a drawn stand-in, because MapLibre's
- * native renderer does not run on the JVM; on the phone it is OpenFreeMap.
+ * nothing compares them. MapLibre's native renderer does not run on the JVM,
+ * so the map is a picture: OpenFreeMap rendered by `make phone-maps`
+ * (scripts/phone-maps.mjs) for exactly what the screen shows, or a drawn
+ * stand-in until it has been.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -295,18 +315,18 @@ class ScreenshotTest {
 
     @Composable
     private fun History(journeys: List<Journey>) =
-        HistoryScreen(journeys, today, amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+        HistoryScreen(journeys, today, amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
 
     @Test
     fun journey() = capture("9-journey") {
-        JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+        JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
     }
 
     @Test
     fun journeyMap() {
         // A tap on the journey's map shows it full screen.
         compose.setContent {
-            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) } }
         }
         compose.onNodeWithContentDescription("Full screen").performClick()
         compose.waitForIdle()
@@ -317,7 +337,7 @@ class ScreenshotTest {
     fun journeyMenu() {
         // ⋮ on a walk: Change to ride, for a walk sent as a ride or the other way round, and Delete.
         compose.setContent {
-            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) } }
         }
         compose.onNodeWithContentDescription("More options").performClick()
         compose.waitForIdle()
@@ -328,7 +348,7 @@ class ScreenshotTest {
     fun journeySpeed() {
         // A touch on the speed chart marks a moment and shows its time and speed.
         compose.setContent {
-            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) } }
         }
         compose.onNodeWithTag("speed").performTouchInput { click(Offset(width * 0.3f, height / 2f)) }
         compose.waitForIdle()
@@ -339,7 +359,7 @@ class ScreenshotTest {
     fun journeyRename() {
         // ⋮ › Rename: the journey's own name, which History shows instead of the destination's.
         compose.setContent {
-            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+            Screen { JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) } }
         }
         compose.onNodeWithContentDescription("More options").performClick()
         compose.waitForIdle()
@@ -359,12 +379,12 @@ class ScreenshotTest {
         // Today's walk, sent as a ride.
         val walk = journeys().first()
         val ride = walk.copy(mode = TravelMode.CYCLE, recorded = walk.recorded!!.copy(ride = true))
-        JourneyScreen(ride, amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+        JourneyScreen(ride, amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
     }
 
     @Test
     fun journeyTransit() = capture("9-journey-transit") {
-        JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+        JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
     }
 
     /**
@@ -407,14 +427,14 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = DARK)
     fun journeyTransitDark() = capture("9-journey-transit-dark") {
-        JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) }
+        JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
     }
 
     @Test
     fun journeyRides() {
         // The end of a trip's page: the lines ridden, between sent and arrived.
         compose.setContent {
-            Screen { JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> StandInMap(model, padding) } }
+            Screen { JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) } }
         }
         compose.onNodeWithText("Arrived", substring = true).performScrollTo()
         compose.waitForIdle()
@@ -596,7 +616,7 @@ class ScreenshotTest {
     private fun fromUi() = previewUi().let { it.copy(nav = it.nav.copy(from = damSquare), here = oosterpark) }
 
     @Composable
-    private fun Main(ui: MainUi) = MainScreen(ui, object : MainActions {}) { model, padding, _ -> StandInMap(model, padding) }
+    private fun Main(ui: MainUi) = MainScreen(ui, object : MainActions {}) { model, padding, _ -> TestMap(model, padding) }
 
     private fun capture(name: String, content: @Composable () -> Unit) {
         compose.setContent { Screen(content) }
@@ -611,6 +631,7 @@ class ScreenshotTest {
 
     private fun file(name: String): String {
         val dir = System.getProperty("wristnav.screenshots") ?: error("run through make phone-screenshots")
+        MapViews.save()
         return File(dir, "$name.png").path
     }
 
@@ -640,6 +661,99 @@ class ScreenshotTest {
             Place("Albert Heijn", LatLon(52.3573, 4.8971), "Stadhouderskade 101, Amsterdam"),
         )
     }
+}
+
+/**
+ * The map. MapLibre's renderer does not run on the JVM, so with
+ * `make phone-maps` (system property `wristnav.maps`) it is the picture that
+ * scripts/phone-maps.mjs drew of exactly this view, `<view>.png`, where
+ * `<view>` is a hash of what the map shows ([MapViews]). Without one, it is
+ * the drawn stand-in.
+ */
+@Composable
+private fun TestMap(model: MapModel, padding: PaddingValues) {
+    val dir = MapViews.dir ?: return StandInMap(model, padding)
+    val view = mapView(model, padding, isSystemInDarkTheme())
+    val token = remember { Any() }
+    SideEffect { MapViews.shown[token] = view }
+    DisposableEffect(token) { onDispose { MapViews.shown.remove(token) } }
+    val image = remember(view) {
+        File(dir, "${MapViews.name(view)}.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
+    }
+    if (image == null) StandInMap(model, padding) else Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+}
+
+/**
+ * The map views on screen. Each screenshot saves them to `<view>.json` in the
+ * maps directory, for scripts/phone-maps.mjs to draw as `<view>.png`.
+ */
+private object MapViews {
+    val dir: File? = System.getProperty("wristnav.maps")?.takeIf { it.isNotBlank() }?.let(::File)
+    val shown = mutableMapOf<Any, String>()
+
+    fun name(view: String): String =
+        MessageDigest.getInstance("SHA-256").digest(view.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+
+    fun save() {
+        val dir = dir ?: return
+        dir.mkdirs()
+        shown.values.forEach { File(dir, "${name(it)}.json").writeText(it) }
+    }
+}
+
+/**
+ * What RouteMap would show, as JSON for scripts/phone-maps.mjs: the model,
+ * the colours RouteMap draws it in, the padding in dp and light or dark.
+ * Points are [lon, lat].
+ */
+private fun mapView(model: MapModel, padding: PaddingValues, dark: Boolean): String {
+    fun point(p: LatLon) = JsonArray(listOf(JsonPrimitive(p.lon), JsonPrimitive(p.lat)))
+    fun line(points: List<LatLon>) = JsonArray(points.map(::point))
+    fun hex(argb: Int) = "#%06x".format(argb and 0xFFFFFF)
+    return buildJsonObject {
+        put("dark", dark)
+        putJsonObject("colours") {
+            put("route", hex(RouteColor.toArgb()))
+            put("cycling", hex(CyclingColor.toArgb()))
+            put("here", hex(HereColor.toArgb()))
+            put("walked", hex(WalkedColor.toArgb()))
+            put("stop", hex(StopColor.toArgb()))
+            put("reroute", hex(RerouteColor.toArgb()))
+        }
+        putJsonObject("padding") {
+            put("left", padding.calculateLeftPadding(LayoutDirection.Ltr).value)
+            put("top", padding.calculateTopPadding().value)
+            put("right", padding.calculateRightPadding(LayoutDirection.Ltr).value)
+            put("bottom", padding.calculateBottomPadding().value)
+        }
+        put("ride", model.ride)
+        model.route?.let { put("route", line(it)) }
+        model.planned?.let { put("planned", line(it)) }
+        put("walked", JsonArray(model.walked.map(::line)))
+        put("marks", JsonArray(model.marks.map(::point)))
+        put("stops", JsonArray(model.stops.map(::point)))
+        putJsonArray("rides") {
+            // RouteMap draws a ride without a colour of its own in grey.
+            model.rides.forEach { ride ->
+                addJsonObject {
+                    put("points", line(ride.points))
+                    put("colour", hex(ride.colour ?: 0x607D8B))
+                }
+            }
+        }
+        putJsonArray("heat") {
+            model.heat.forEach { heat ->
+                addJsonObject {
+                    put("points", line(heat.points))
+                    put("colour", hex(heat.colour))
+                }
+            }
+        }
+        put("heatFocus", line(model.heatFocus))
+        model.destination?.let { put("destination", point(it)) }
+        model.here?.let { put("here", point(it)) }
+        model.start?.let { put("start", point(it)) }
+    }.toString()
 }
 
 /** A drawn street map in OpenFreeMap's colours, with the route, the pin and the walker on it. */

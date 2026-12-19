@@ -27,6 +27,7 @@ APK      := bin/$(APP).apk
 SHOTS    := bin/shots
 PHONE_SHOTS := $(CURDIR)/bin/phone-shots
 ROUTE_REPORT := $(CURDIR)/bin/route-check/report.md
+PHONE_MAPS := $(CURDIR)/bin/phone-maps
 WATCH_SRC = $(shell find watch -type f)
 WATCH_VERSION := bin/version/version.xml
 # The simulator runs in rootless Podman, which needs the desktop's runtime directory.
@@ -45,7 +46,7 @@ INSTALL_PAGE := jsnjack/android-apps
 
 .NOTPARALLEL:
 .PHONY: check vet build watch demo apk test test-watch test-android lint lint-android android-check \
-        screenshots phone-screenshots route-check install install-watch logs release-preflight release-apk release publish-apk \
+        screenshots phone-screenshots phone-maps route-check install install-watch logs release-preflight release-apk release publish-apk \
         agents-size standards clean version need-sdk need-key need-podman
 
 check: vet build test lint agents-size
@@ -125,12 +126,21 @@ android-check: apk test-android lint-android
 	@echo "==> make android-check: all green"
 
 # The phone screens rendered on the JVM with made-up state (Robolectric and
-# Roborazzi) into bin/phone-shots. The map there is a drawn stand-in, because
-# MapLibre's renderer needs a device. Not part of make check.
+# Roborazzi) into bin/phone-shots. MapLibre's renderer needs a device, so the
+# map is a picture from bin/phone-maps, or a drawn stand-in for a view that
+# make phone-maps has not rendered. Not part of make check.
 phone-screenshots: version
 	@rm -rf $(PHONE_SHOTS) && mkdir -p $(PHONE_SHOTS)
-	@$(ANDROID_GRADLE) :app:testDebugUnitTest -Pscreenshots=$(PHONE_SHOTS)
+	@$(ANDROID_GRADLE) :app:testDebugUnitTest -Pscreenshots=$(PHONE_SHOTS) -Pmaps=$(PHONE_MAPS)
 	@echo "==> phone screenshots in $(PHONE_SHOTS)"
+
+# The real maps for the phone screenshots: the screenshot tests write each
+# screen's map view to bin/phone-maps, scripts/phone-maps.mjs renders the
+# views with MapLibre GL JS and OpenFreeMap in headless Chrome (network
+# needed), and the screenshots are taken again with them.
+phone-maps: phone-screenshots
+	node scripts/phone-maps.mjs $(PHONE_MAPS)
+	@$(MAKE) --no-print-directory phone-screenshots
 
 # The app's BRouter profiles on 9 walks and 9 rides in Amsterdam against the
 # live brouter.de (docs/routing.md, "Checking the profiles"): fails when a

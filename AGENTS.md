@@ -83,6 +83,7 @@ make test           # watch unit tests in the headless simulator, then Android J
 make screenshots    # demo walk in the headless simulator -> bin/shots
 make phone-screenshots  # phone screens via Robolectric/Roborazzi -> bin/phone-shots
 make route-check    # BRouter profiles on 18 Amsterdam trips, live brouter.de (docs/routing.md)
+make phone-maps     # real OpenFreeMap maps for those screens (headless Chrome), then retake them
 make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav
@@ -172,7 +173,8 @@ and the APK to the install page (`make publish-apk` retries that step).
   seen), so `Osrm.parse` rejects a waypoint more than 1 km from its point.
 - MapLibre's renderer is a native library: it does not load under Robolectric,
   so `MapLibre.getInstance` runs inside `RouteMap` (never in `Application`),
-  and the screenshot tests pass a stand-in map. R8 keeps `org.maplibre.**`.
+  and the screenshot tests draw a map rendered by `make phone-maps` (or a
+  stand-in). R8 keeps `org.maplibre.**`.
 - Read shares with `getCharSequenceExtra`: Google Maps sends formatted text,
   for which `getStringExtra` returns null. Short links need a desktop browser
   User-Agent, or Google redirects to `intent://` and the Play Store.
