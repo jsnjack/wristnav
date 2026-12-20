@@ -152,11 +152,11 @@ route-check: version
 	@cat $(ROUTE_REPORT)
 
 # Runs the demo build (a walk with a missed turn and a reroute, then a trip by
-# public transport and a free walk) in the headless simulator: 52 screenshots, 5 seconds
+# public transport and a free walk) in the headless simulator: 53 screenshots, 5 seconds
 # apart, in bin/shots.
 screenshots: $(DEMO_PRG) | need-podman
 	rm -rf $(SHOTS)
-	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 52 5 >/dev/null
+	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 53 5 >/dev/null
 	@echo "==> screenshots in $(SHOTS)"
 
 install: apk

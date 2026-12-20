@@ -138,8 +138,10 @@ route at any time, and **Stop** to end the navigation.
 
 To only record a ride or a walk, press **START** on the waiting page and
 choose **Free ride** or **Free walk**. The watch records at once and shows the
-timer, distance, speed (pace on foot) and heart rate, without a map. **START**
-or **BACK** pauses it; end it as any walk with **End ride** or **Save to
+timer, distance, speed (pace on foot) and heart rate, without a map. **UP**
+or **DOWN** shows the Explore page: an arrow back to where you started with
+its distance, and the wind (headwind, tailwind or crosswind) from Garmin's
+weather. **START** or **BACK** pauses it; end it as any walk with **End ride** or **Save to
 Garmin**. It shows in History as "Free ride". If you send a route from the
 phone during a free ride, the watch guides you and the recording carries on.
 

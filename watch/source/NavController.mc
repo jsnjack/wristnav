@@ -165,6 +165,9 @@ class NavController {
     public var y as Float = 0.0f;
     //! Direction of travel in radians clockwise from north.
     public var heading as Float = 0.0f;
+    //! The free ride's page: 0 its numbers, 1 Explore (the way back and the
+    //! wind); UP and DOWN switch.
+    public var freePage as Number = 0;
     private var _hasHeading as Boolean = false;
     public var rerouting as Boolean = false;
     public var autoReroute as Boolean = true;
@@ -206,6 +209,10 @@ class NavController {
     private var _walkStart as Number = 0;
     private var _walkIds as Array<Number> = [] as Array<Number>;
     private var _walkDestination as String = "";
+    // Where the recording began, its first fix, for the way back.
+    private var _startLat as Double = 0.0d;
+    private var _startLon as Double = 0.0d;
+    private var _hasStart as Boolean = false;
     private var _aboardSeconds as Number = 0;
     private var _aboardSince as Number = -1;
     // The rides taken, as "rides" of the summary lists them, and the one the
@@ -604,11 +611,40 @@ class NavController {
         _endedGrid = null;
         hasFix = false;
         showData = false;
+        freePage = 0;
         beginWalk();
         recorder.start(ride);
         Log.line("recording: on, free " + (ride ? "ride" : "walk"));
         Buzz.short();
         WatchUi.requestUpdate();
+    }
+
+    //! The way back to where the recording began: [metres, direction in
+    //! radians clockwise from the heading], or null before a fix.
+    function wayBack() as Array<Float>? {
+        var grid = projection;
+        if (grid == null || !hasFix || !_hasStart) {
+            return null;
+        }
+        var start = grid.toLocal(_startLat, _startLon);
+        var dx = start[0] - x;
+        var dy = start[1] - y;
+        return [Math.sqrt(dx * dx + dy * dy).toFloat(), angleBetween(heading, Math.atan2(dx, dy).toFloat())] as Array<Float>;
+    }
+
+    //! The wind from the watch's weather: [metres per second, the direction
+    //! it comes from in radians clockwise from the heading], or null when
+    //! the watch has no weather.
+    function wind() as Array<Float>? {
+        if (!(Toybox has :Weather) || !(Weather has :getCurrentConditions)) {
+            return null;
+        }
+        var conditions = Weather.getCurrentConditions();
+        if (conditions == null || conditions.windSpeed == null || conditions.windBearing == null) {
+            return null;
+        }
+        var from = Math.toRadians((conditions.windBearing as Number).toFloat()).toFloat();
+        return [conditions.windSpeed as Float, angleBetween(heading, from)] as Array<Float>;
     }
 
     //! "walk" or "ride", as recordsRide.
@@ -907,6 +943,7 @@ class NavController {
         _walkStart = epochNow();
         _walkIds = [] as Array<Number>;
         _walkDestination = "";
+        _hasStart = false;
         _aboardSeconds = 0;
         _aboardSince = -1;
         _aboardRide = null;
@@ -1362,8 +1399,17 @@ class NavController {
         if (guidance.ridePhase < RidePhase.ABOARD) {
             track.add(x, y, epochNow());
         }
+        if (recorder.hasSession() && !_hasStart) {
+            _startLat = lat;
+            _startLon = lon;
+            _hasStart = true;
+        }
         if (guidance.route == null) {
-            // A free ride's page redraws every second (tick).
+            // A free ride's page redraws every second (tick); its arrows
+            // turn with the heading.
+            if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
+                steerHeading(headingRadians);
+            }
             return false;
         }
         guidance.speed = speed;

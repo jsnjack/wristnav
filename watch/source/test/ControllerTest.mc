@@ -968,3 +968,30 @@ function controllerMovesAFreeRidesGridAfterThirtyKilometres(logger as Logger) as
     Application.Storage.deleteValue("free.ride");
     return true;
 }
+
+//! The Explore page's arrow points back to where the recording began,
+//! turned with the heading.
+(:test)
+function controllerPointsTheWayBackToTheStart(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(true);
+    Test.assert(c.wayBack() == null);
+    var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 5.0f, 0);
+    var north = grid.toDegrees(0.0f, 1000.0f);
+    c.updatePosition(north[0], north[1], 0.0f, 5.0f, 200);
+    var back = c.wayBack() as Array<Float>;
+    Test.assert((back[0] - 1000.0f).abs() < 1.0f);
+    // Heading north, the start lies behind.
+    Test.assert((back[1].abs() - Math.PI).abs() < 0.01f);
+    // Heading east from (1000, 1000), the start at (0, 0) lies south-west.
+    var east = grid.toDegrees(1000.0f, 1000.0f);
+    for (var i = 0; i < 20; i++) {
+        c.updatePosition(east[0], east[1], (Math.PI / 2).toFloat(), 5.0f, 300 + i);
+    }
+    back = c.wayBack() as Array<Float>;
+    // South-west is 135° clockwise from east.
+    Test.assert((back[1] - 3 * Math.PI / 4).abs() < 0.05f);
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}

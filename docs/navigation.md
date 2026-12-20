@@ -191,8 +191,15 @@ page's layout (`MapView.drawFree`): "Free ride" in the top strip ("Ride
 paused" while paused), the timer, the distance, the speed (pace for a walk)
 and the heart rate from the activity, the time of day, and the GPS ring
 while GPS searches. The page redraws every second (`NavController.tick`).
-UP and DOWN do nothing; START and BACK pause it and show the pause menu,
-which ends it as any walk. The same page shows whenever a recording runs
+UP and DOWN switch to the Explore page and back (`MapView.drawExplore`):
+an arrow to where the recording began, its first fix, with the distance
+in a straight line (`NavController.wayBack`), and the wind from the watch's
+weather, Garmin's forecast that the phone syncs (`NavController.wind`):
+headwind within 45° of ahead, tailwind within 45° of behind, otherwise
+crosswind (`Format.windSide`), with its speed in km/h and an arrow where the
+air goes. Both arrows turn with the heading, which follows the GPS course
+from 0.8 m/s. START and BACK pause the recording and show the pause menu,
+which ends it as any walk. These pages show whenever a recording runs
 without a route, so also after the phone's Stop.
 
 The watch still keeps the track, because History places a recording by it

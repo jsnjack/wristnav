@@ -141,6 +141,12 @@ module Demo {
             var degrees = grid.toDegrees(60.0f, 1020.0f);
             c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
         } else if (scene == 11) {
+            // UP: the Explore page, with the way back and the wind.
+            c.freePage = 1;
+            var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
+            var degrees = grid.toDegrees(80.0f, 1060.0f);
+            c.updatePosition(degrees[0], degrees[1], 0.5f, 1.4f, _clock);
+        } else if (scene == 12) {
             c.finishWalk(false);
         } else {
             return false;

@@ -1080,6 +1080,10 @@ class MapView extends WatchUi.View {
     //! data page's layout (docs/navigation.md, "Free ride"). The top strip
     //! names it, or says it is paused, or that GPS is stuck.
     private function drawFree(dc as Dc) as Void {
+        if (_c.freePage == 1) {
+            drawExplore(dc);
+            return;
+        }
         var ride = _c.recorder.isRide();
         var info = Activity.getActivityInfo();
         var timer = "0:00";
@@ -1100,16 +1104,7 @@ class MapView extends WatchUi.View {
                 heart = (info.currentHeartRate as Number).format("%d");
             }
         }
-        dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, 0, 260, 56);
-        var title = Format.capital("free " + _c.activityWord());
-        if (_c.gpsStuck) {
-            title = "No GPS: restart watch";
-        } else if (!_c.recorder.isRecording()) {
-            title = Format.capital(_c.activityWord()) + " paused";
-        }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 36, Graphics.FONT_XTINY, title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        drawFreeStrip(dc, Format.capital("free " + _c.activityWord()));
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(14, 134, 246, 134);
@@ -1124,6 +1119,54 @@ class MapView extends WatchUi.View {
             drawGpsRing(dc);
         }
         // Over the title, which it hides for a few seconds.
+        drawToast(dc, 24);
+    }
+
+    //! The free ride's top strip: title, or that the recording is paused,
+    //! or that GPS is stuck.
+    private function drawFreeStrip(dc as Dc, title as String) as Void {
+        dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 0, 260, 56);
+        if (_c.gpsStuck) {
+            title = "No GPS: restart watch";
+        } else if (!_c.recorder.isRecording()) {
+            title = Format.capital(_c.activityWord()) + " paused";
+        }
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 36, Graphics.FONT_XTINY, fit(dc, title, Graphics.FONT_XTINY, 180), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! The free ride's Explore page (UP or DOWN): an arrow to where the
+    //! recording began with its distance, and the wind from the watch's
+    //! weather, both turned with the heading (docs/navigation.md, "Free ride").
+    private function drawExplore(dc as Dc) as Void {
+        drawFreeStrip(dc, "Explore");
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawLine(CX, 56, CX, 186);
+        dc.setPenWidth(1);
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var back = _c.wayBack();
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(80, 70, Graphics.FONT_XTINY, "TO START", center);
+        if (back != null) {
+            Draw.pointer(dc, 80, 108, 20, back[1], _c.gpsLost() ? _muted : _fg);
+        }
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(80, 156, Graphics.FONT_SMALL, back != null ? Format.distance(back[0]) : "--", center);
+        var wind = _c.wind();
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(180, 70, Graphics.FONT_XTINY, wind != null ? Format.windSide(wind[1]) : "WIND", center);
+        if (wind != null && wind[0] >= 0.5f) {
+            // The arrow shows where the air goes, so from ahead it points at the rider.
+            Draw.pointer(dc, 180, 108, 20, wind[1] + Math.PI.toFloat(), _accent);
+        }
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(180, 156, Graphics.FONT_SMALL, wind != null ? (wind[0] * 3.6f + 0.5f).toNumber().format("%d") + " km/h" : "--", center);
+        drawClock(dc, 228, Graphics.FONT_MEDIUM);
+        if (_c.gpsSearching()) {
+            drawGpsRing(dc);
+        }
         drawToast(dc, 24);
     }
 

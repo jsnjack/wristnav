@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Math;
 
 //! Text for distances, durations, pace and speed on the watch screens, and
 //! the speed that times the rest of a walk or ride.
@@ -104,6 +105,17 @@ module Format {
             return "--";
         }
         return (metresPerSecond * 3.6f).format("%.1f");
+    }
+
+    //! What a wind from this direction (radians clockwise from the heading)
+    //! is to the rider: within 45° of ahead a headwind, within 45° of behind
+    //! a tailwind, else a crosswind.
+    function windSide(fromRadians as Float) as String {
+        var a = fromRadians.abs();
+        if (a <= Math.PI / 4) {
+            return "HEADWIND";
+        }
+        return a >= 3 * Math.PI / 4 ? "TAILWIND" : "CROSSWIND";
     }
 
     //! "Walk" for "walk".
