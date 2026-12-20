@@ -1239,6 +1239,9 @@ class NavController {
         var regained = _wasLost;
         _wasLost = false;
         _lastGoodFixMs = System.getTimer();
+        // A fix proves the GPS works (the demo's fixes come without events).
+        _gpsEverHeard = true;
+        gpsStuck = false;
         if (regained) {
             Log.line("gps: back");
         }
