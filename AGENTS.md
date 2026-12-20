@@ -79,6 +79,7 @@ docs/                      protocol, navigation, routing, streets, sharing, simu
 ```bash
 make check          # vet -> build -> test -> lint -> agents-size; run after every change
 make android-check  # debug APK + JVM tests + Android lint
+make lock           # rewrite the Gradle lockfiles after a dependency or toolchain change
 make build          # bin/wristnav.prg, bin/wristnav-demo.prg and bin/wristnav.apk
 make test           # watch unit tests in the headless simulator, then Android JVM tests
 make screenshots    # demo walk in the headless simulator -> bin/shots

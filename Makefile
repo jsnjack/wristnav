@@ -45,7 +45,7 @@ GITHUB_REPO := jsnjack/$(APP)
 INSTALL_PAGE := jsnjack/android-apps
 
 .NOTPARALLEL:
-.PHONY: check vet build watch demo apk test test-watch test-android lint lint-android android-check \
+.PHONY: lock check vet build watch demo apk test test-watch test-android lint lint-android android-check \
         screenshots phone-screenshots phone-maps route-check install install-watch logs release-preflight release-apk release publish-apk \
         agents-size standards clean version need-sdk need-key need-podman
 
@@ -124,6 +124,17 @@ lint-android:
 
 android-check: apk test-android lint-android
 	@echo "==> make android-check: all green"
+
+# Writes the Gradle lockfiles again after a dependency or toolchain change.
+# The dependency report covers configurations no build step resolves, and
+# the build steps of android-check and release-apk cover the ones only a task
+# resolves, such as androidApis (AGENTS.android.md, "Project and toolchain").
+# The release build runs on its own, as in make release: in one run with
+# lint, lint failed reading release sources that the build was rewriting.
+lock:
+	rm -f android/settings-gradle.lockfile android/buildscript-gradle.lockfile android/app/gradle.lockfile
+	@$(ANDROID_GRADLE) --write-locks :app:dependencies :app:assembleDebug :app:testDebugUnitTest :app:lintDebug >/dev/null
+	@$(ANDROID_GRADLE) --write-locks :app:assembleRelease >/dev/null
 
 # The phone screens rendered on the JVM with made-up state (Robolectric and
 # Roborazzi) into bin/phone-shots. MapLibre's renderer needs a device, so the

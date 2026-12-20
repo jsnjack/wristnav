@@ -258,6 +258,11 @@ make phone-screenshots  # phone screens rendered on the JVM -> bin/phone-shots
 make phone-maps         # real maps for those screens (Node, Chrome, network), then retake them
 ```
 
+The `*.lockfile`s under `android/` pin every library and Gradle plugin,
+transitive ones included, and the build fails when a resolved version differs
+from them. After changing a dependency or the toolchain, run `make lock` from
+the repository root and commit the lockfiles with the change.
+
 The watch app is signed with `CIQ_KEY`, which defaults to
 `~/workspace/watchface/developer_key`. To make your own key:
 
