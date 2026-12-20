@@ -145,10 +145,13 @@ class NavigationSessionTest {
         val delays = ArrayList<Int>()
         val logged = ArrayList<String>()
         var clock = 0L
+        /** Completing it ends the wait after Send for the watch app's hello. */
+        val reopen = CompletableDeferred<Unit>()
         private var id = 100
         val session = NavigationSession(
             router, streets, watch, scope, { id++ }, config,
             retryDelay = { delays.add(it) }, log = { logged.add(it) }, clock = { clock }, history = history,
+            reopenDelay = { reopen.await() },
         )
         val state: NavState get() = session.state.value
 
@@ -188,6 +191,36 @@ class NavigationSessionTest {
         assertEquals(listOf("route", "streets"), h.watch.types())
         assertEquals(1, h.watch.opened)
         assertEquals(h.watch.sent[1]["sid"], h.watch.sent[0]["sid"])
+    }
+
+    @Test
+    fun sendAsksOnceMoreToOpenTheAppWhenNoHelloComes() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        assertEquals(1, h.watch.opened)
+        h.reopen.complete(Unit)
+        h.session.reopenJob?.join()
+        assertEquals(2, h.watch.opened)
+        assertTrue(h.logged.any { it.startsWith("watch: no hello since Send") })
+    }
+
+    @Test
+    fun aHelloAfterSendMeansTheAppIsOpen() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        h.session.onWatchMessage(WatchMessage.Hello(h.lastRouteId() as Int, -1))
+        h.reopen.complete(Unit)
+        h.session.reopenJob?.join()
+        assertEquals(1, h.watch.opened)
+    }
+
+    @Test
+    fun stopBeforeTheWaitEndsAsksNothingMore() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        h.session.stop()
+        h.reopen.complete(Unit)
+        assertEquals(1, h.watch.opened)
     }
 
     @Test

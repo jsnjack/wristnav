@@ -98,9 +98,9 @@ delete `wristnav.prg` from `GARMIN/Apps`.
    to the start first. **Save route** keeps the start, destination and mode
    under **Saved routes** on the start panel.
 4. **Send it.** Tap **Send walk to watch** (or **Send ride**, **Send trip**).
-   The watch asks to open Wristnav, or opens it if it is running. The route
-   appears at once and the street map follows within a minute. The watch
-   starts recording.
+   The watch asks to open Wristnav, or opens it if it is running, and asks
+   once more a minute later if you missed it. The route appears at once and
+   the street map follows within a minute. The watch starts recording.
 5. **Follow the watch.** The map turns with you and zooms in on each junction
    as you reach it. Put the phone away: the watch guides with its own GPS.
 6. **Arrive.** The watch buzzes once and shows Arrived. Press **START** and

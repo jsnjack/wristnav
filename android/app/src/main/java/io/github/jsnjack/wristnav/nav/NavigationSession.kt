@@ -152,6 +152,8 @@ class NavigationSession(
     private val transit: TransitPlanner? = null,
     /** Keeps every walk sent to the watch (docs/navigation.md, "History"). */
     private val history: HistoryLog = HistoryLog.NONE,
+    /** The wait after Send before the phone asks the watch once more to open the app ([send]). */
+    private val reopenDelay: suspend () -> Unit = { delay(REOPEN_AFTER_MS) },
 ) {
     private val mutableState = MutableStateFlow(NavState())
     val state: StateFlow<NavState> = mutableState
@@ -200,6 +202,13 @@ class NavigationSession(
     /** The first departures of a trip on their way; tests join it. */
     var departuresJob: Job? = null
         private set
+
+    /** The wait after Send for the watch app's hello; tests join it. */
+    var reopenJob: Job? = null
+        private set
+
+    /** A hello came from the watch app since the last Send. */
+    private var helloSinceSend = false
 
     private val phase get() = mutableState.value.phase
     private val mode get() = mutableState.value.mode
@@ -431,11 +440,24 @@ class NavigationSession(
         loadStreets()
     }
 
-    /** Starts navigating: the route goes to the watch now, the streets when they are ready. */
+    /**
+     * Starts navigating: the route goes to the watch now, the streets when
+     * they are ready. The watch asks the walker to open the app; when its
+     * hello has not come [REOPEN_AFTER_MS] later, it asks once more, for a
+     * walker who missed the first prompt (docs/navigation.md).
+     */
     fun send() {
         if (phase != Phase.PREVIEW) return
         begin()
         watch.openApp()
+        helloSinceSend = false
+        reopenJob?.cancel()
+        reopenJob = scope.launch {
+            reopenDelay()
+            if (phase != Phase.NAVIGATING || helloSinceSend) return@launch
+            log("watch: no hello since Send, asking again to open the app")
+            watch.openApp()
+        }
     }
 
     /**
@@ -551,6 +573,7 @@ class NavigationSession(
             is WatchMessage.Hello -> message.summary
             else -> null
         }
+        if (message is WatchMessage.Hello) helloSinceSend = true
         if (summary != null) {
             log("watch: walk ended, ${summary.routeIds.size} routes, ${summary.track.size} track points")
             history.ended(summary)
@@ -975,6 +998,8 @@ class NavigationSession(
         departuresJob = null
         departures.clear()
         asking.clear()
+        reopenJob?.cancel()
+        reopenJob = null
     }
 
     private fun problemFor(e: RouteException): Problem = when (e.reason) {
@@ -1005,6 +1030,9 @@ class NavigationSession(
 
     private companion object {
         const val NONE = -1
+
+        /** How long after Send the phone waits for the watch app's hello before it asks again to open the app. */
+        const val REOPEN_AFTER_MS = 60_000L
 
         /** How long before the planned departure the watch's timetable starts. */
         const val EARLY_SECONDS = 600L

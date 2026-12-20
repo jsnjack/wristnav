@@ -404,7 +404,10 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
   The route's first point becomes the grid origin for the whole walk.
 - **Send:** the route goes first, so guidance starts while the streets are
   still downloading. `openApplication` asks the watch to open the app; the
-  watch shows a prompt when it is closed.
+  watch shows a prompt when it is closed. When no hello has come 60 s after
+  Send, the phone asks once more (`NavigationSession.send`): on 19 December
+  2026 the walker missed the prompt and rode two minutes without the app.
+  While the app runs, Connect IQ shows no prompt.
 - **Reroute:** the phone routes from the watch's position, with its heading so
   the route prefers to continue ahead. One reroute runs at a time; requests that
   arrive meanwhile are dropped, and the watch asks again after 20 s, waiting
