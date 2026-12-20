@@ -35,6 +35,11 @@ class NavController {
     //! moment a recording ends: after GPS went off, on and off at once, the
     //! FR255 later sent no fixes at all (docs/navigation.md, "GPS").
     const GPS_SETTLE_MS = 2000;
+    //! A GPS that has sent no event at all for this long since the app
+    //! switched it on is stuck: the FR255 then serves no app until the
+    //! watch restarts, so the screen says to restart it (docs/navigation.md,
+    //! "GPS").
+    const GPS_STUCK_MS = 120000;
     //! The timer's period: the GPS ring turns on each tick, and every
     //! PHONE_CHECK_MS the phone check runs.
     const TICK_MS = 1000;
@@ -140,6 +145,9 @@ class NavController {
     public var gpsOn as Boolean = true;
     //! Location events are on.
     public var gpsRunning as Boolean = false;
+    //! GPS has sent nothing for GPS_STUCK_MS since the app first switched
+    //! it on (checkStuck); the first event clears it.
+    public var gpsStuck as Boolean = false;
     //! GPS alone, from the sixth "cfg" value; otherwise SatIQ (enableGps).
     public var gpsOnly as Boolean = false;
     //! start() ran, so applyGps switches the real GPS; unit tests never do.
@@ -268,6 +276,10 @@ class NavController {
     private var _gpsRestart as Boolean = false;
     private var _gpsHeard as Boolean = false;
     private var _silentRestarts as Number = 0;
+    // When the app first switched GPS on (-1: not yet), and whether any event
+    // came since, for gpsStuck.
+    private var _gpsFirstOnMs as Number = -1;
+    private var _gpsEverHeard as Boolean = false;
     // The scale of the last redraw after a fix: the junction view changes it.
     private var _drawnScale as Float = 0.0f;
 
@@ -299,8 +311,15 @@ class NavController {
 
     //! Stops GPS and ends a walk that is still being recorded.
     function stop() as Void {
-        Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
-        gpsRunning = false;
+        // Only when location events are on. After a walk the summary page
+        // has switched them off already, and the two times the FR255's GPS
+        // served nothing afterwards until the watch restarted (13 and 19
+        // December 2026), the app had switched them off twice at its end.
+        if (gpsRunning) {
+            Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
+            gpsRunning = false;
+            Log.line("gps: off as the app stops");
+        }
         var timer = _phoneTimer;
         if (timer != null) {
             timer.stop();
@@ -328,6 +347,22 @@ class NavController {
     function checkGps(time as Number) as Void {
         restartGpsIfQuiet(time);
         applyGps(time);
+        checkStuck(time);
+    }
+
+    //! Notes, once, a GPS that has sent no event at all for GPS_STUCK_MS
+    //! since the app first switched it on: it buzzes, and the screens say
+    //! to restart the watch. Restarting the location events did not help
+    //! on 13 and 19 December 2026; only a restart of the watch did.
+    private function checkStuck(time as Number) as Void {
+        if (gpsStuck || _gpsEverHeard || !gpsOn || _gpsFirstOnMs < 0 || time - _gpsFirstOnMs < GPS_STUCK_MS) {
+            return;
+        }
+        gpsStuck = true;
+        Log.line("gps: stuck, no event in " + (time - _gpsFirstOnMs) / 1000 + " s since it started");
+        Buzz.long();
+        Buzz.light();
+        WatchUi.requestUpdate();
     }
 
     //! Switches GPS on or off as gpsOn asks, or off for a restart, at most
@@ -351,6 +386,9 @@ class NavController {
             // A gap counts from here.
             _lastGpsEventMs = time;
             _gpsHeard = false;
+            if (_gpsFirstOnMs < 0) {
+                _gpsFirstOnMs = time;
+            }
             if (_gpsStarted) {
                 enableGps();
             }
@@ -359,9 +397,9 @@ class NavController {
 
     //! True when the next start of GPS asks for the system default (GPS
     //! alone): every other restart of a GPS that sent nothing at all, from
-    //! the second on, in case the watch cannot serve the satellites chosen.
+    //! the first on, in case the watch cannot serve the satellites chosen.
     function gpsDefault() as Boolean {
-        return _silentRestarts > 0 && _silentRestarts % 2 == 0;
+        return _silentRestarts % 2 == 1;
     }
 
     //! Starts GPS with the satellites chosen on the phone: GPS alone to save
@@ -1150,6 +1188,8 @@ class NavController {
         }
         _gpsEvents++;
         _gpsHeard = true;
+        _gpsEverHeard = true;
+        gpsStuck = false;
         _lastGpsEventMs = System.getTimer();
     }
 

@@ -169,9 +169,15 @@ class MapView extends WatchUi.View {
         var connected = _c.isPhoneConnected();
         dc.setColor(connected ? _accent : _warn, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 162, Graphics.FONT_XTINY, connected ? "Phone connected" : "Phone not connected", center);
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        // The version shows which release is installed: the phone warns when its own differs.
-        dc.drawText(CX, 186, Graphics.FONT_XTINY, (_c.gpsReady ? "GPS ready" : "Finding GPS…") + " · " + _c.version(), center);
+        // The version shows which release is installed: the phone warns when
+        // its own differs. A stuck GPS needs a restart of the watch instead.
+        if (_c.gpsStuck) {
+            dc.setColor(_warn, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 186, Graphics.FONT_XTINY, "No GPS: restart watch", center);
+        } else {
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 186, Graphics.FONT_XTINY, (_c.gpsReady ? "GPS ready" : "Finding GPS…") + " · " + _c.version(), center);
+        }
         if (_c.gpsSearching()) {
             drawGpsRing(dc);
         }
@@ -520,6 +526,10 @@ class MapView extends WatchUi.View {
         drawTopLine(dc, offRoute, connected);
         drawPanel(dc, route, offRoute, connected);
         drawToast(dc, TOP_LINE_Y + 14);
+        if (_c.gpsStuck && _c.currentToast() == null) {
+            // Under the top line's "No GPS".
+            drawBanner(dc, TOP_LINE_Y + 14, "Restart the watch");
+        }
     }
 
     //! Sets _left, _right, _bottom and _top to the grid box around the
@@ -970,9 +980,13 @@ class MapView extends WatchUi.View {
 
     private function drawToast(dc as Dc, top as Number) as Void {
         var text = _c.currentToast();
-        if (text == null) {
-            return;
+        if (text != null) {
+            drawBanner(dc, top, text);
         }
+    }
+
+    //! Draws text in a toast's box, its top edge at top.
+    private function drawBanner(dc as Dc, top as Number, text as String) as Void {
         var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 20;
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(CX - width / 2, top, width, 24);

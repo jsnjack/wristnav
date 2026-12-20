@@ -273,14 +273,33 @@ and the watch seemed to need a restart. A developer on Garmin's forum
 reported a similar race on the fenix 7, where waiting 1 s between
 switching off and on again helped.
 
+On 19 December 2026 it happened again. A walk was saved, the summary page
+switched GPS off, and the app closed 15 s later. When the app opened
+2.5 minutes later for a ride, the FR255 sent no location event, the watch's
+own position stayed "last known", and a restart of the location events did
+not help; only a restart of the watch did. Both times the app had switched
+its location events off twice at the end, once on the summary page and once
+as it closed, while a start that worked that evening had closed with GPS
+still on. The app now switches them off as it closes only when they are on
+(`NavController.stop`). This is the only difference the logs show, so it is
+a suspect, not a proven cause. Garmin's acknowledged bug CIQQA-3357, where a
+recording on the FR255, FR265 and FR955 leaves the watch's sensors on after
+the app closes until the watch restarts, may be behind it.
+
 If GPS sends nothing at all for 30 s after it had a fix, or for 60 s before
 the first one, the app turns its location events off and, 2 s later, on
 again, at most every 2 minutes (`NavController.restartGpsIfQuiet`). A
 watch still searching may send no events either, so the wait before the
-first fix is longer. From the second restart of a GPS that sent nothing since
+first fix is longer. From the first restart of a GPS that sent nothing since
 it started, every other start asks for the system default (GPS alone)
 instead of the satellites chosen (`NavController.gpsDefault`), in case
 the watch cannot serve them. The log names every restart.
+
+A GPS that has sent no event at all for 2 minutes since the app switched it
+on is stuck (`NavController.checkStuck`): the watch buzzes once, the map
+shows "Restart the watch" under "No GPS", and the waiting page says "No GPS:
+restart watch". Indoors a working GPS can be silent that long too, so the
+text names the cure without blaming the watch. The first event clears it.
 
 ## Battery
 

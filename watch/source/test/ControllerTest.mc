@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.Position;
 import Toybox.System;
 import Toybox.Test;
 import Toybox.Time;
@@ -587,34 +588,58 @@ function controllerSwitchesGpsAtMostOnceInTwoSeconds(logger as Logger) as Boolea
 }
 
 //! GPS that sends no event for GPS_SILENT_MS after it starts restarts, at
-//! most every GPS_RESTART_MS; from the second such restart on, every other
+//! most every GPS_RESTART_MS; from the first such restart on, every other
 //! start asks for the system default.
 (:test)
 function controllerRestartsAGpsThatSendsNothing(logger as Logger) as Boolean {
     var c = new NavController();
     var t = System.getTimer();
     c.applyGps(t);
+    Test.assert(!c.gpsDefault());
     c.checkGps(t + c.GPS_SILENT_MS - 1);
     Test.assert(c.gpsRunning);
     t += c.GPS_SILENT_MS;
     c.checkGps(t);
     Test.assert(!c.gpsRunning);
-    Test.assert(!c.gpsDefault());
+    Test.assert(c.gpsDefault());
     c.checkGps(t + c.GPS_SETTLE_MS);
     Test.assert(c.gpsRunning);
     c.checkGps(t + c.GPS_RESTART_MS - 1);
     Test.assert(c.gpsRunning);
+    // The second asks for the satellites chosen again.
     t += c.GPS_RESTART_MS;
     c.checkGps(t);
     Test.assert(!c.gpsRunning);
-    Test.assert(c.gpsDefault());
+    Test.assert(!c.gpsDefault());
     c.checkGps(t + c.GPS_SETTLE_MS);
     Test.assert(c.gpsRunning);
-    // The third asks for the satellites chosen again.
     t += c.GPS_RESTART_MS;
     c.checkGps(t);
-    Test.assert(!c.gpsDefault());
+    Test.assert(c.gpsDefault());
     return !c.gpsRunning;
+}
+
+//! A GPS that sends no event at all for GPS_STUCK_MS after the app switched
+//! it on is stuck, and the screens say to restart the watch; any event,
+//! even without a position, clears it. On 19 December 2026 the FR255 sent
+//! nothing for a minute, through a restart of the location events, until
+//! the watch restarted.
+(:test)
+function controllerCallsAGpsThatNeverAnswersStuck(logger as Logger) as Boolean {
+    var c = new NavController();
+    var t = System.getTimer();
+    c.applyGps(t);
+    c.checkGps(t + c.GPS_STUCK_MS - 1);
+    Test.assert(!c.gpsStuck);
+    c.checkGps(t + c.GPS_STUCK_MS);
+    Test.assert(c.gpsStuck);
+    var info = new Position.Info();
+    info.accuracy = Position.QUALITY_LAST_KNOWN;
+    c.onPosition(info);
+    Test.assert(!c.gpsStuck);
+    // A GPS that sent something once is lost, not stuck, when it goes quiet.
+    c.checkGps(t + 2 * c.GPS_STUCK_MS);
+    return !c.gpsStuck;
 }
 
 //! The GPS ring shows until the first fix, with or without a route.
