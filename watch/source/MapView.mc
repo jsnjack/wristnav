@@ -117,6 +117,8 @@ class MapView extends WatchUi.View {
         dc.clear();
         if (_c.ended) {
             drawEnded(dc);
+        } else if (_c.isFree()) {
+            drawFree(dc);
         } else if (_c.guidance.route == null) {
             drawWaiting(dc);
         } else if (_c.showsArrival()) {
@@ -1072,6 +1074,57 @@ class MapView extends WatchUi.View {
         drawField(dc, 80, 138, "LEFT min", minutes.format("%d"));
         drawField(dc, 180, 138, "TIMER", timer);
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
+    }
+
+    //! A free ride or walk: the recording's numbers instead of a map, in the
+    //! data page's layout (docs/navigation.md, "Free ride"). The top strip
+    //! names it, or says it is paused, or that GPS is stuck.
+    private function drawFree(dc as Dc) as Void {
+        var ride = _c.recorder.isRide();
+        var info = Activity.getActivityInfo();
+        var timer = "0:00";
+        var distance = "0.00";
+        var speed = null as Float?;
+        var heart = "--";
+        if (info != null) {
+            if (info.timerTime != null) {
+                timer = Format.clock(info.timerTime as Number);
+            }
+            if (info.elapsedDistance != null) {
+                distance = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f");
+            }
+            if (_c.hasFix && !_c.gpsLost()) {
+                speed = info.currentSpeed;
+            }
+            if (info.currentHeartRate != null) {
+                heart = (info.currentHeartRate as Number).format("%d");
+            }
+        }
+        dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 0, 260, 56);
+        var title = Format.capital("free " + _c.activityWord());
+        if (_c.gpsStuck) {
+            title = "No GPS: restart watch";
+        } else if (!_c.recorder.isRecording()) {
+            title = Format.capital(_c.activityWord()) + " paused";
+        }
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 36, Graphics.FONT_XTINY, title, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawLine(14, 134, 246, 134);
+        dc.drawLine(CX, 56, CX, 210);
+        dc.setPenWidth(1);
+        drawField(dc, 80, 60, "TIMER", timer);
+        drawField(dc, 180, 60, "km", distance);
+        drawField(dc, 80, 138, ride ? "km/h" : "PACE", ride ? Format.speed(speed) : Format.pace(speed));
+        drawField(dc, 180, 138, "HEART", heart);
+        drawClock(dc, 228, Graphics.FONT_MEDIUM);
+        if (_c.gpsSearching()) {
+            drawGpsRing(dc);
+        }
+        // Over the title, which it hides for a few seconds.
+        drawToast(dc, 24);
     }
 
     //! The part of the walk done, as an arc round the screen's edge below

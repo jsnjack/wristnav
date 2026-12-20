@@ -2,8 +2,9 @@ import Toybox.Lang;
 import Toybox.Timer;
 
 //! The demo build (demo.jungle) walks the prototype's route with a missed
-//! turn and a reroute, then takes a train and a metro underground, so the
-//! screens can be checked in the simulator without GPS or a phone.
+//! turn and a reroute, then takes a train and a metro underground and ends
+//! as a free walk after the phone's Stop, so the screens can be checked in
+//! the simulator without GPS or a phone.
 (:demo)
 module Demo {
     //! Demo.start plays the phone's part, so nothing is sent (PhoneLink.send).
@@ -134,6 +135,12 @@ module Demo {
             c.showData = true;
             moveTo(c, 60.0f, 1000.0f);
         } else if (scene == 10) {
+            // The phone's Stop: the recording carries on as a free walk.
+            c.onMessage({"t" => "stop"});
+            var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
+            var degrees = grid.toDegrees(60.0f, 1020.0f);
+            c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
+        } else if (scene == 11) {
             c.finishWalk(false);
         } else {
             return false;

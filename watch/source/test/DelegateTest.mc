@@ -43,9 +43,11 @@ function delegateRecordingStartsWithTheRoute(logger as Logger) as Boolean {
 function delegateStartPausesAndResumes(logger as Logger) as Boolean {
     var c = new NavController();
     var delegate = new NavDelegate(c);
-    // Without a route or a recording START does nothing.
+    // Without a route or a recording START offers a free ride or walk
+    // (delegateStartOnTheWaitingPageOffersAFreeRecording), but starts nothing yet.
     delegate.onSelect();
     Test.assert(!c.recorder.hasSession());
+    WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
 
     c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     delegate.onSelect();
@@ -105,5 +107,30 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
     Test.assert(!c.ended);
     Test.assert(c.recorder.isRecording());
     Application.Storage.deleteValue("summary");
+    return true;
+}
+
+//! START on the waiting page offers a free ride or walk, a recording
+//! without a route. During one, UP and DOWN leave the zoom alone, and BACK
+//! pauses it and asks, as for a walk the phone stopped.
+(:test)
+function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as Boolean {
+    var c = new NavController();
+    var delegate = new NavDelegate(c);
+    Test.assert(delegate.onSelect());
+    Test.assert(!c.recorder.hasSession());
+    // The menu's choice; its delegate closes the menu.
+    new FreeMenuDelegate(c).onSelect(new WatchUi.MenuItem("Free walk", null, :walk, null));
+    Test.assert(c.isFree());
+    Test.assert(c.recorder.isRecording());
+    Test.assert(!c.recorder.isRide());
+    var zoom = c.zoomIndex;
+    Test.assert(delegate.onPreviousPage());
+    Test.assert(delegate.onNextPage());
+    Test.assertEqual(c.zoomIndex, zoom);
+    Test.assert(delegate.onBack());
+    Test.assert(!c.recorder.isRecording());
+    WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+    Application.Storage.deleteValue("free.ride");
     return true;
 }

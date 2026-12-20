@@ -374,8 +374,11 @@ function controllerKnowsTheVersionOfItsBuild(logger as Logger) as Boolean {
     return true;
 }
 
-//! After a stop from the phone the waiting page shows: the walk's grid and fix
-//! go, so fixes neither grow the track nor redraw the screen.
+//! After a stop from the phone the route and the fix go. The recording
+//! carries on as a free one, so a fix grows the track on the walk's grid
+//! without redrawing (the free page redraws every second, tick). Once no
+//! recording runs, the waiting page shows: a fix neither sets a grid nor
+//! grows the track.
 (:test)
 function controllerForgetsTheWalkWhenStopped(logger as Logger) as Boolean {
     var c = new NavController();
@@ -384,17 +387,28 @@ function controllerForgetsTheWalkWhenStopped(logger as Logger) as Boolean {
     var grid = c.projection as Geo.Projection;
     var p = grid.toDegrees(0.0f, 10.0f);
     Test.assert(c.updatePosition(p[0], p[1], 0.0f, 1.4f, 1));
-    c.stopNavigation(false);
+    c.onMessage({"t" => "stop"});
     Test.assert(c.projection == null);
     Test.assert(!c.hasFix);
+    Test.assert(c.guidance.route == null);
+    Test.assert(c.isFree());
     var q = grid.toDegrees(0.0f, 30.0f);
     Test.assert(!c.updatePosition(q[0], q[1], 0.0f, 1.4f, 2));
-    // The track does not grow, but stays for a walk that replaces this one.
-    return c.track.xs.size() == 1;
+    Test.assert((c.projection as Geo.Projection).hasOrigin(Fixtures.LAT0, Fixtures.LON0));
+    Test.assertEqual(c.track.xs.size(), 2);
+    Test.assert((c.track.ys[1] - 30.0f).abs() < 1.0f);
+    c.recorder.discard();
+    c.stopNavigation(false);
+    var r = grid.toDegrees(0.0f, 60.0f);
+    Test.assert(!c.updatePosition(r[0], r[1], 0.0f, 1.4f, 3));
+    Test.assert(c.projection == null);
+    // The track stays for a walk that replaces this one.
+    return c.track.xs.size() == 2;
 }
 
-//! A walk the phone planned to replace a stopped one comes on the same grid
-//! and carries the track on; a walk on another grid starts a new track.
+//! A walk the phone sends after its Stop joins the recording that carries
+//! on: on the same grid the track stays as it is, and on another grid it
+//! moves to that grid. Without a recording, a walk starts a new track.
 (:test)
 function controllerKeepsTheTrackForAWalkOnTheSameGrid(logger as Logger) as Boolean {
     var c = new NavController();
@@ -409,10 +423,20 @@ function controllerKeepsTheTrackForAWalkOnTheSameGrid(logger as Logger) as Boole
     c.onMessage({"t" => "stop"});
     c.onMessage(Fixtures.routeMessage(2, [[0, 30], [300, 30]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assertEqual(c.track.xs.size(), 2);
+    Test.assert((c.track.ys[1] - 30.0f).abs() < 0.01f);
     c.stopNavigation(false);
     var moved = Fixtures.routeMessage(3, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
     moved["lat0"] = 52.4d;
     c.onMessage(moved);
+    Test.assertEqual(c.track.xs.size(), 2);
+    // The moved point is the same place on the new grid.
+    var back = new Geo.Projection(52.4d, Fixtures.LON0).toDegrees(c.track.xs[1], c.track.ys[1]);
+    Test.assert((back[0] - p[0]).abs() < 0.00001d && (back[1] - p[1]).abs() < 0.00001d);
+    c.recorder.discard();
+    c.stopNavigation(false);
+    var other = Fixtures.routeMessage(4, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
+    other["lat0"] = 52.5d;
+    c.onMessage(other);
     return c.track.xs.size() == 0;
 }
 
@@ -847,4 +871,100 @@ function controllerScrollsTheStops(logger as Logger) as Boolean {
     Test.assertEqual(c.firstStop(), 2);
     c.moveOnRide(-1);
     return c.firstStop() == 1;
+}
+
+//! A free ride is a recording without a route; the free menu then offers
+//! the last choice first.
+(:test)
+function controllerStartsAFreeRideWithoutARoute(logger as Logger) as Boolean {
+    var c = new NavController();
+    Test.assert(!c.isFree());
+    c.startFree(false);
+    Test.assert(c.isFree());
+    Test.assert(c.recorder.isRecording());
+    Test.assert(!c.recorder.isRide());
+    Test.assert(c.guidance.route == null);
+    Test.assertEqual(c.activityWord(), "walk");
+    Test.assert(!c.freeChoices()[0]);
+    // A second start does not restart it.
+    c.startFree(true);
+    Test.assert(!c.recorder.isRide());
+    c.finishWalk(false);
+    Test.assert(!c.isFree());
+    Test.assert(c.ended);
+    Application.Storage.deleteValue("free.ride");
+    Application.Storage.deleteValue("summary");
+    return true;
+}
+
+//! The first fix of a free ride centres its grid, and the summary sends
+//! that grid with the track, so History can place a ride without a route.
+(:test)
+function controllerCentresAFreeRidesGridOnItsFirstFix(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(true);
+    Test.assert(c.projection == null);
+    Test.assert(!c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 5.0f, 0));
+    var grid = c.projection as Geo.Projection;
+    Test.assert(grid.hasOrigin(Fixtures.LAT0, Fixtures.LON0));
+    var north = grid.toDegrees(0.0f, 100.0f);
+    c.updatePosition(north[0], north[1], null, 5.0f, 20);
+    Test.assertEqual(c.track.xs.size(), 2);
+    var message = c.summaryMessage(false);
+    var sum = message["sum"] as Dictionary;
+    Test.assertEqual(sum["lat0"] as Double, Fixtures.LAT0);
+    Test.assertEqual(sum["lon0"] as Double, Fixtures.LON0);
+    Test.assertEqual(sum["dest"] as String, "");
+    Test.assertEqual((sum["ids"] as Array).size(), 0);
+    Test.assertEqual(sum["ride"] as Number, 1);
+    // Two points, each an int16 x and y.
+    Test.assertEqual(Codec.fromBase64(message["trk"] as String).size(), 8);
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}
+
+//! A route that joins a free ride moves its track to the route's grid
+//! instead of dropping it, and the same recording carries on.
+(:test)
+function controllerKeepsTheTrackWhenARouteJoinsAFreeRide(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(true);
+    var routeGrid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    var a = routeGrid.toDegrees(-500.0f, -500.0f);
+    var b = routeGrid.toDegrees(-500.0f, -400.0f);
+    c.updatePosition(a[0], a[1], null, 5.0f, 0);
+    c.updatePosition(b[0], b[1], null, 5.0f, 20);
+    Test.assertEqual(c.track.xs.size(), 2);
+    c.onMessage(Fixtures.routeMessage(1, [[-500, -400], [0, 0]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(!c.isFree());
+    Test.assert(c.recorder.isRecording());
+    Test.assertEqual(c.track.xs.size(), 2);
+    Test.assert((c.track.xs[0] + 500.0f).abs() < 1.0f && (c.track.ys[0] + 500.0f).abs() < 1.0f);
+    Test.assert((c.track.ys[1] + 400.0f).abs() < 1.0f);
+    c.stopNavigation(false);
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}
+
+//! A free ride's grid moves to the rider 30 km from its origin, before
+//! int16 metres run out, and the track moves with it.
+(:test)
+function controllerMovesAFreeRidesGridAfterThirtyKilometres(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(true);
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 8.0f, 0);
+    var start = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    var near = start.toDegrees(0.0f, c.FREE_REACH_METRES - 10.0f);
+    c.updatePosition(near[0], near[1], null, 8.0f, 3600);
+    Test.assert((c.projection as Geo.Projection).hasOrigin(Fixtures.LAT0, Fixtures.LON0));
+    var far = start.toDegrees(0.0f, c.FREE_REACH_METRES + 500.0f);
+    c.updatePosition(far[0], far[1], null, 8.0f, 3700);
+    var grid = c.projection as Geo.Projection;
+    Test.assert(grid.hasOrigin(far[0], far[1]));
+    Test.assertEqual(c.track.xs.size(), 3);
+    Test.assert((c.track.ys[0] + c.FREE_REACH_METRES + 500.0f).abs() < 2.0f);
+    Test.assert(c.track.ys[2].abs() < 1.0f);
+    Test.assert(c.y.abs() < 1.0f);
+    Application.Storage.deleteValue("free.ride");
+    return true;
 }

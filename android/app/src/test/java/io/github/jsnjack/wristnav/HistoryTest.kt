@@ -87,9 +87,10 @@ class HistoryTest {
         aboard: Long = 0,
         ride: Boolean = false,
         rides: List<RideTaken> = emptyList(),
+        destination: String = "Cafe",
     ) = WatchSummary(
         routeIds = ids,
-        destination = "Cafe",
+        destination = destination,
         start = start,
         end = start.plusSeconds(minutes * 60 + aboard),
         distanceMetres = metres,
@@ -250,6 +251,18 @@ class HistoryTest {
 
         assertNull(b.book.ended(summary(listOf(42), start = t0.plusSeconds(9000), track = emptyList())))
         assertEquals(1, b.journeys.size)
+    }
+
+    @Test
+    fun aFreeRideStartedOnTheWatchMakesAJourneyWithoutADestination() = runBlocking {
+        val b = Book()
+        val ride = b.book.ended(summary(emptyList(), ride = true, destination = ""))!!
+        assertEquals(TravelMode.CYCLE, ride.mode)
+        assertEquals("", ride.name)
+        assertEquals(at(200.0, 200.0), ride.destination.position)
+        val walk = b.book.ended(summary(emptyList(), start = t0.plusSeconds(9000), destination = ""))!!
+        assertEquals(TravelMode.WALK, walk.mode)
+        assertEquals(2, b.journeys.size)
     }
 
     @Test

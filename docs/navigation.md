@@ -143,8 +143,8 @@ faint: white on metro 52's blue has 2.6, black 8.2.
 | Button | Action |
 |--------|--------|
 | UP / DOWN | on the ride page the departure before / after, or the stops while aboard (see "Public transport"); elsewhere zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 150 m ahead) and cycling (default 0.75, about 220 m ahead) |
-| BACK | switch between the map and the data page; on the waiting page, exit |
-| START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume. Aboard public transport the menu is I got off, Not on board, End walk, Save to Garmin |
+| BACK | switch between the map and the data page; on the waiting page, exit; during a free ride, pause with the pause menu |
+| START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume. Aboard public transport the menu is I got off, Not on board, End walk, Save to Garmin. On the waiting page, the free menu: Free ride, Free walk |
 
 The controls follow the watch's own activities. Recording starts when the
 route arrives: a walk (`SPORT_WALKING`) or, on a bike route, a ride
@@ -161,8 +161,7 @@ Garmin Connect. Both end navigation on the phone too: the watch sends
 leaves the walk paused, with a grey dot, and START resumes it. When the
 system closes the app the recording ends as with End walk, and its summary
 reaches the phone with the next hello (`NavController.stop`). When the phone
-stops the walk the recording carries on on the waiting page, where BACK
-pauses it and shows the pause menu.
+stops the walk the recording carries on as a free one (see "Free ride").
 
 The walk's summary page follows: a tick, "Walk ended" ("Ride ended", or
 "Saved to Garmin"), the destination, the start and end times, and the
@@ -180,6 +179,32 @@ switches pages, so a stray press doesn't end the walk. At the destination it sho
 and the destination, and when the walk is recorded, its distance and time
 with "START: end walk", which shows the pause menu. BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
+
+### Free ride
+
+A free ride or free walk is a recording without a route, for when the
+walker only wants it recorded (`NavController.startFree`). START on the
+waiting page opens the free menu, Free ride and Free walk, with the last
+choice first (`showFreeMenu`); the recording starts at once, as a Garmin
+ride or walk. The watch shows no map then, only its numbers in the data
+page's layout (`MapView.drawFree`): "Free ride" in the top strip ("Ride
+paused" while paused), the timer, the distance, the speed (pace for a walk)
+and the heart rate from the activity, the time of day, and the GPS ring
+while GPS searches. The page redraws every second (`NavController.tick`).
+UP and DOWN do nothing; START and BACK pause it and show the pause menu,
+which ends it as any walk. The same page shows whenever a recording runs
+without a route, so also after the phone's Stop.
+
+The watch still keeps the track, because History places a recording by it
+(`HistoryBook.ownJourney`). Without a route the first fix becomes the grid's
+origin, so the summary carries `lat0` and `lon0`; after the phone's Stop the
+track stays on the stopped walk's grid. Beyond 30 km from the origin
+(`NavController.FREE_REACH_METRES`) the grid moves to the rider before int16
+metres run out, and the track moves with it. A route that comes during a
+free ride, or any route on another grid while a recording carries on, moves
+the track to its grid too, so the summary keeps the whole recording; only
+a route without a recording starts a new track. On the phone a recording
+without a destination shows in History as "Free ride" or "Free walk".
 
 ## Public transport
 
@@ -297,8 +322,8 @@ the watch cannot serve them. The log names every restart.
 
 A GPS that has sent no event at all for 2 minutes since the app switched it
 on is stuck (`NavController.checkStuck`): the watch buzzes once, the map
-shows "Restart the watch" under "No GPS", and the waiting page says "No GPS:
-restart watch". Indoors a working GPS can be silent that long too, so the
+shows "Restart the watch" under "No GPS", and the waiting page and the free
+ride's page say "No GPS: restart watch". Indoors a working GPS can be silent that long too, so the
 text names the cure without blaming the watch. The first event clears it.
 
 ## Battery

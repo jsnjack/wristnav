@@ -485,7 +485,7 @@ private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpe
     ) {
         WayShape(journey, Modifier.size(56.dp))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(journey.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(journeyName(journey), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(modeIcon(journey.mode), null, tint = muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -606,7 +606,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text(journey.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(journeyName(journey), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 },
@@ -680,7 +680,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
         }
     }
     if (renaming) {
-        RenameDialog(journey.name, { renaming = false }) { title ->
+        RenameDialog(journeyName(journey), { renaming = false }) { title ->
             renaming = false
             actions.rename(journey, title)
         }
@@ -1196,4 +1196,10 @@ internal fun EndedNumbers(ended: WatchSummary, trip: Boolean) {
         moving?.let { Stat(Units.clock(it), null, stringResource(R.string.stat_moving)) },
     )
     StatRows(stats, if (stats.size == 4) 2 else 3)
+}
+
+/** The journey's name; a free ride or walk, started on the watch without a route, has no destination to name it by. */
+@Composable
+private fun journeyName(journey: Journey): String = journey.name.ifBlank {
+    stringResource(if (journey.mode == TravelMode.CYCLE) R.string.history_free_ride else R.string.history_free_walk)
 }

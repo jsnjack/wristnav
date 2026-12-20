@@ -126,6 +126,13 @@ class NavController {
     const KEY_RIDE_ZOOM = "zoom.ride";
     //! The "stop" message with the summary of a walk the phone does not have yet.
     const KEY_SUMMARY = "summary";
+    //! True when the last free recording was a ride, which the free menu then offers first.
+    const KEY_FREE_RIDE = "free.ride";
+    //! A free ride's grid moves to the rider once they are this far from its
+    //! origin, before int16 metres (GRID_REACH_METRES) run out.
+    const FREE_REACH_METRES = 30000.0f;
+    //! How far from its origin a grid can hold a point: int16 metres.
+    const GRID_REACH_METRES = 32700.0f;
 
     public var guidance as Guidance = new Guidance();
     public var track as Track = new Track();
@@ -571,6 +578,39 @@ class NavController {
         return recorder.hasSession() ? recorder.isRide() : riding;
     }
 
+    //! True during a free ride or walk: a recording without a route, which
+    //! shows its numbers instead of a map (docs/navigation.md, "Free ride").
+    //! It also follows the phone's Stop while the recording carries on.
+    function isFree() as Boolean {
+        return guidance.route == null && recorder.hasSession() && !ended;
+    }
+
+    //! The free menu's choices, true for a ride: the last one chosen first.
+    function freeChoices() as Array<Boolean> {
+        var ride = Application.Storage.getValue(KEY_FREE_RIDE);
+        return ride instanceof Boolean && !ride ? [false, true] as Array<Boolean> : [true, false] as Array<Boolean>;
+    }
+
+    //! Starts a free ride, or a free walk: a recording without a route, from
+    //! the waiting page. Its first fix sets the grid the track lies on, so
+    //! the summary can place it in History.
+    function startFree(ride as Boolean) as Void {
+        if (recorder.hasSession() || guidance.route != null) {
+            return;
+        }
+        Application.Storage.setValue(KEY_FREE_RIDE, ride);
+        track.clear();
+        projection = null;
+        _endedGrid = null;
+        hasFix = false;
+        showData = false;
+        beginWalk();
+        recorder.start(ride);
+        Log.line("recording: on, free " + (ride ? "ride" : "walk"));
+        Buzz.short();
+        WatchUi.requestUpdate();
+    }
+
     //! "walk" or "ride", as recordsRide.
     function activityWord() as String {
         return recordsRide() ? "ride" : "walk";
@@ -866,6 +906,7 @@ class NavController {
     private function beginWalk() as Void {
         _walkStart = epochNow();
         _walkIds = [] as Array<Number>;
+        _walkDestination = "";
         _aboardSeconds = 0;
         _aboardSince = -1;
         _aboardRide = null;
@@ -957,6 +998,10 @@ class NavController {
             _wasLost = lost;
             WatchUi.requestUpdate();
         } else if (gpsSearching() && !showData) {
+            WatchUi.requestUpdate();
+        }
+        if (isFree()) {
+            // The timer on the free page counts seconds.
             WatchUi.requestUpdate();
         }
         checkGps(System.getTimer());
@@ -1193,6 +1238,26 @@ class NavController {
         _lastGpsEventMs = System.getTimer();
     }
 
+    //! Moves the track from one grid to another. A point the new grid cannot
+    //! hold, more than GRID_REACH_METRES from its origin, goes.
+    private function moveTrack(from as Geo.Projection, to as Geo.Projection) as Void {
+        var xs = [] as Array<Float>;
+        var ys = [] as Array<Float>;
+        var ts = [] as Array<Number>;
+        for (var i = 0; i < track.xs.size(); i++) {
+            var degrees = from.toDegrees(track.xs[i], track.ys[i]);
+            var point = to.toLocal(degrees[0], degrees[1]);
+            if (point[0].abs() <= GRID_REACH_METRES && point[1].abs() <= GRID_REACH_METRES) {
+                xs.add(point[0]);
+                ys.add(point[1]);
+                ts.add(track.ts[i]);
+            }
+        }
+        track.xs = xs;
+        track.ys = ys;
+        track.ts = ts;
+    }
+
     //! Ends navigation on the watch; onWatch says who ended it, for the log.
     //! The walk's grid goes too, so the waiting page neither grows the track
     //! nor redraws on every fix. The track stays for a walk that replaces
@@ -1251,6 +1316,14 @@ class NavController {
             Buzz.short();
         }
         var grid = projection;
+        if (grid == null && recorder.hasSession() && !ended) {
+            // A recording without a route keeps its track on the grid of the
+            // walk the phone's Stop ended, or on one centred on its first fix.
+            var kept = _endedGrid;
+            grid = kept != null ? kept : new Geo.Projection(lat, lon);
+            projection = grid;
+            _endedGrid = null;
+        }
         if (grid == null) {
             // The waiting page only says whether GPS is ready.
             if (gpsReady && !regained) {
@@ -1261,6 +1334,19 @@ class NavController {
             return true;
         }
         var local = grid.toLocal(lat, lon);
+        if (guidance.route == null && (local[0].abs() > FREE_REACH_METRES || local[1].abs() > FREE_REACH_METRES)) {
+            // A long free ride: the grid moves to the rider, and the track with it.
+            var next = new Geo.Projection(lat, lon);
+            moveTrack(grid, next);
+            var lastDegrees = grid.toDegrees(x, y);
+            var last = next.toLocal(lastDegrees[0], lastDegrees[1]);
+            x = last[0];
+            y = last[1];
+            projection = next;
+            grid = next;
+            local = [0.0f, 0.0f] as Array<Float>;
+            Log.line("grid: moved to the rider after " + (FREE_REACH_METRES / 1000).toNumber() + " km");
+        }
         if (hasFix && headingRadians == null) {
             var moved = Geo.distance(x, y, local[0], local[1]);
             if (moved > 1.0f) {
@@ -1275,6 +1361,10 @@ class NavController {
         // The walked path leaves out the rides.
         if (guidance.ridePhase < RidePhase.ABOARD) {
             track.add(x, y, epochNow());
+        }
+        if (guidance.route == null) {
+            // A free ride's page redraws every second (tick).
+            return false;
         }
         guidance.speed = speed;
         var event = guidance.update(x, y, time);
@@ -1423,14 +1513,18 @@ class NavController {
         var lon0 = (message["lon0"] as Numeric).toDouble();
         var grid = projection;
         if (grid == null || !grid.hasOrigin(lat0, lon0)) {
-            // A new walk: the old streets belong to another grid, and so does
-            // the track, unless the phone kept the grid of the walk this one
-            // replaces (docs/navigation.md).
-            var ended = _endedGrid;
-            if (ended == null || !ended.hasOrigin(lat0, lon0)) {
+            // A new grid: the old streets belong to the old one. While a
+            // recording carries on, as when a route joins a free ride, its
+            // track moves to the new grid; otherwise it starts afresh
+            // (docs/navigation.md).
+            var next = new Geo.Projection(lat0, lon0);
+            var old = grid != null ? grid : _endedGrid;
+            if (old == null || !recorder.hasSession() || ended) {
                 track.clear();
+            } else if (!old.hasOrigin(lat0, lon0)) {
+                moveTrack(old, next);
             }
-            projection = new Geo.Projection(lat0, lon0);
+            projection = next;
             streets = null;
             cancelStreets();
             hasFix = false;

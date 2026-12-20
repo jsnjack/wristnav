@@ -120,8 +120,10 @@ and the APK to the install page (`make publish-apk` retries that step).
 - **One grid formula.** Coordinates travel as int16 metres east and north of
   the walk's origin: `x = (lon − lon0) × 111195.08 × cos(lat0)`,
   `y = (lat − lat0) × 111195.08`. `Grid` (Kotlin) and `Geo.Projection` (Monkey C)
-  must stay identical, and the origin stays fixed across reroutes; the watch
-  resets its track and streets only when `lat0`/`lon0` change.
+  must stay identical, and the origin stays fixed across reroutes. When
+  `lat0`/`lon0` change the watch drops its streets and moves the track of a
+  running recording to the new grid. A free ride (no route) takes its first
+  fix as the origin.
 - **One protocol.** Message keys, turn codes (`TurnCode`) and street kinds
   (`StreetKind`) are defined twice, in `watch/Protocol.kt` and in the watch's
   `Route.mc`, `Streets.mc` and `NavController.mc`. Change both sides and

@@ -69,8 +69,11 @@ does, open Garmin Connect and check that the watch is paired and connected.
      repository, `scripts/install-watch.sh path/to/wristnav.prg` copies it for
      you.
 3. Unplug the watch, press **START** on the watch face and choose
-   **Wristnav**. It shows its version and waits for a route. Add it to your
-   favourites in the apps list to find it faster.
+   **Wristnav**. It shows its version and waits for a route.
+4. To open it with two presses, make it your first favourite: on the watch
+   face hold **UP**, choose **Activities & Apps**, then **Wristnav**, add it
+   to your favourites and move it to the top. **START**, **START** then opens
+   it. The FR255 cannot give an app a button of its own.
 
 ### Update or remove
 
@@ -129,7 +132,16 @@ route at any time, and **Stop** to end the navigation.
 |--------|--------------|
 | UP / DOWN | zoom in and out; at a stop, pick an earlier or later departure |
 | BACK | switch between the map and the data page (arrival time, distance and time left, activity timer); before a route arrives, exit |
-| START | pause, then Resume, End walk or Save to Garmin; aboard public transport the menu also has I got off and Not on board |
+| START | pause, then Resume, End walk or Save to Garmin; aboard public transport the menu also has I got off and Not on board; before a route arrives, Free ride or Free walk |
+
+### Free ride
+
+To only record a ride or a walk, press **START** on the waiting page and
+choose **Free ride** or **Free walk**. The watch records at once and shows the
+timer, distance, speed (pace on foot) and heart rate, without a map. **START**
+or **BACK** pauses it; end it as any walk with **End ride** or **Save to
+Garmin**. It shows in History as "Free ride". If you send a route from the
+phone during a free ride, the watch guides you and the recording carries on.
 
 ### Public transport
 

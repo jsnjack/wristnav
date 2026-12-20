@@ -9,7 +9,8 @@ import Toybox.WatchUi;
 //! with the route (NavController.startRecording). Ending the walk shows its
 //! summary, which any button closes, and the app with it. On the arrival
 //! page BACK returns to the map. Without a route BACK leaves the app,
-//! through the pause menu while a recording runs.
+//! through the pause menu while a recording runs, and START on the waiting
+//! page offers a free ride or walk (showFreeMenu).
 class NavDelegate extends WatchUi.BehaviorDelegate {
     private var _c as NavController;
 
@@ -20,7 +21,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean {
         Log.line("button: up");
-        if (leftSummary()) {
+        if (leftSummary() || _c.isFree()) {
             return true;
         }
         if (!_c.moveOnRide(-1)) {
@@ -32,7 +33,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onNextPage() as Boolean {
         Log.line("button: down");
-        if (leftSummary()) {
+        if (leftSummary() || _c.isFree()) {
             return true;
         }
         if (!_c.moveOnRide(1)) {
@@ -80,6 +81,8 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
             pause();
         } else if (_c.recorder.hasSession() || _c.guidance.route != null) {
             _c.resumeRecording();
+        } else {
+            showFreeMenu(_c);
         }
         WatchUi.requestUpdate();
         return true;
@@ -125,6 +128,34 @@ function showRideMenu(c as NavController) as Void {
     menu.addItem(new WatchUi.MenuItem("I got off", null, :gotOff, null));
     menu.addItem(new WatchUi.MenuItem("Not on board", null, :notAboard, null));
     pushEndMenu(c, menu, c.activityWord());
+}
+
+//! The free menu on the waiting page: a ride or a walk recorded without a
+//! route, the last one chosen first (NavController.startFree).
+function showFreeMenu(c as NavController) as Void {
+    var menu = new WatchUi.Menu2({:title => "Record"});
+    var choices = c.freeChoices();
+    for (var i = 0; i < choices.size(); i++) {
+        menu.addItem(choices[i]
+            ? new WatchUi.MenuItem("Free ride", "No route", :ride, null)
+            : new WatchUi.MenuItem("Free walk", "No route", :walk, null));
+    }
+    WatchUi.pushView(menu, new FreeMenuDelegate(c), WatchUi.SLIDE_UP);
+}
+
+//! Starts what the free menu chose.
+class FreeMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _c as NavController;
+
+    function initialize(controller as NavController) {
+        Menu2InputDelegate.initialize();
+        _c = controller;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        _c.startFree(item.getId() == :ride);
+    }
 }
 
 //! Adds both ways to end the walk and shows the menu.

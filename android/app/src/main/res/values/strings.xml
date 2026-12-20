@@ -199,6 +199,8 @@
     <string name="full_screen">Full screen</string>
     <string name="history_empty">Each walk, ride and trip shows here once you end it on the watch.</string>
     <string name="history_week">This week</string>
+    <string name="history_free_ride">Free ride</string>
+    <string name="history_free_walk">Free walk</string>
     <string name="history_walking">Walking</string>
     <string name="history_cycling">Cycling</string>
     <string name="history_transit">Public transport</string>

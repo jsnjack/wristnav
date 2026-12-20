@@ -159,7 +159,7 @@ History (docs/navigation.md, "History"). Times are seconds since 1970.
 | `ride` | 1 for a bike ride, else 0. |
 | `rides` | The rides on public transport, in order (since 0.26): `[kind, line, headsign, colour, platform, from, to, boarded, left]`, with `kind`, `colour` and `platform` as in `legs`, the names of the two stops, and when the walker got on and off. |
 | `garmin` | 1 when Save to Garmin kept the Garmin activity; 0 for End walk. |
-| `lat0`, `lon0` | The grid `trk` lies on; missing when the walk had no route. |
+| `lat0`, `lon0` | The grid `trk` lies on: the latest route's, or for a free ride, which has no route, one centred on its first fix (since 0.30); missing when the recording never had a grid. |
 
 `trk` is the watch's track of the walk, at most 400 points thinned evenly,
 as base64 of big-endian int16 `x, y` pairs on that grid, like a route's
