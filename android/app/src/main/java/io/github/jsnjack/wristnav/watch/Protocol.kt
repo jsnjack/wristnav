@@ -1,5 +1,6 @@
 package io.github.jsnjack.wristnav.watch
 
+import io.github.jsnjack.wristnav.explore.Here
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.geo.Point
@@ -101,6 +102,15 @@ sealed interface WatchMessage {
      * [summary] from a watch app since 0.19.
      */
     data class Stop(val summary: WatchSummary? = null) : WatchMessage
+
+    /**
+     * During a free ride the rider is at [position], heading [heading]
+     * degrees, on foot when [walking]: the watch asks what is around
+     * (since 0.32). Never logged with its position.
+     */
+    data class Here(val position: LatLon, val heading: Int?, val walking: Boolean) : WatchMessage {
+        override fun toString() = "Here(walking=$walking)"
+    }
 }
 
 /**
@@ -343,6 +353,22 @@ object Protocol {
 
     fun stop(): Map<String, Any> = mapOf("t" to "stop")
 
+    /** Starts a free ride ([ride]) or walk on the watch, unless it records already (since 0.32). */
+    fun free(ride: Boolean): Map<String, Any> = mapOf("t" to "free", "ride" to if (ride) 1 else 0)
+
+    /**
+     * The answer to the watch's "here": "st" the street and "ar" the area
+     * when known, "nb" the nearest of each kind as `[kind, name, lat, lon]`,
+     * "lm" the landmarks as `[name, lat, lon]` (docs/protocol.md).
+     */
+    fun hereMessage(here: Here): Map<String, Any> = buildMap {
+        put("t", "here")
+        here.street?.let { put("st", it.take(MAX_NAME)) }
+        here.area?.let { put("ar", it.take(MAX_NAME)) }
+        put("nb", here.nearby.map { listOf(it.kind.code, it.name.take(MAX_NAME), it.at.lat, it.at.lon) })
+        put("lm", here.landmarks.map { listOf(it.name.take(MAX_NAME), it.at.lat, it.at.lon) })
+    }
+
     /** Asks the watch to send a reroute request from where it is now. */
     fun locate(): Map<String, Any> = mapOf("t" to "locate")
 
@@ -371,6 +397,11 @@ object Protocol {
                 WatchMessage.Departures(int("id") ?: -1, int("ride") ?: return null, Instant.ofEpochSecond(from))
             }
             "stop" -> WatchMessage.Stop(summary(map))
+            "here" -> {
+                val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
+                if (!position.isValid) return null
+                WatchMessage.Here(position, int("hdg"), int("ride") != 1)
+            }
             else -> null
         }
     }

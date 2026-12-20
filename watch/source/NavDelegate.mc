@@ -21,7 +21,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean {
         Log.line("button: up");
-        if (leftSummary() || switchedFreePage()) {
+        if (leftSummary() || switchedFreePage(-1)) {
             return true;
         }
         if (!_c.moveOnRide(-1)) {
@@ -33,7 +33,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onNextPage() as Boolean {
         Log.line("button: down");
-        if (leftSummary() || switchedFreePage()) {
+        if (leftSummary() || switchedFreePage(1)) {
             return true;
         }
         if (!_c.moveOnRide(1)) {
@@ -95,13 +95,13 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         showPauseMenu(_c);
     }
 
-    //! During a free ride UP and DOWN switch between its numbers and the
-    //! Explore page; returns true then.
-    private function switchedFreePage() as Boolean {
+    //! During a free ride DOWN goes to the next of its pages (numbers,
+    //! Explore, Nearby) and UP to the one before; returns true then.
+    private function switchedFreePage(step as Number) as Boolean {
         if (!_c.isFree()) {
             return false;
         }
-        _c.freePage = 1 - _c.freePage;
+        _c.turnFreePage(step);
         WatchUi.requestUpdate();
         return true;
     }

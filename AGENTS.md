@@ -56,6 +56,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
+    explore/               Surroundings: a free ride's street, area, nearby places and landmarks from the tiles
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)

@@ -1084,6 +1084,10 @@ class MapView extends WatchUi.View {
             drawExplore(dc);
             return;
         }
+        if (_c.freePage == 2) {
+            drawNearby(dc);
+            return;
+        }
         var ride = _c.recorder.isRide();
         var info = Activity.getActivityInfo();
         var timer = "0:00";
@@ -1104,7 +1108,8 @@ class MapView extends WatchUi.View {
                 heart = (info.currentHeartRate as Number).format("%d");
             }
         }
-        drawFreeStrip(dc, Format.capital("free " + _c.activityWord()));
+        // The street the phone named, else what this is.
+        drawFreeStrip(dc, _c.freeStreet.equals("") ? Format.capital("free " + _c.activityWord()) : _c.freeStreet);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(14, 134, 246, 134);
@@ -1136,11 +1141,39 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, 36, Graphics.FONT_XTINY, fit(dc, title, Graphics.FONT_XTINY, 180), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
+    //! The free ride's Nearby page: the nearest drinking water, toilets,
+    //! bike shop and café the phone found, nearest first, each with its
+    //! distance and an arrow turned with the heading.
+    private function drawNearby(dc as Dc) as Void {
+        drawFreeStrip(dc, "Nearby");
+        var places = _c.nearbyPlaces();
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        if (places.size() == 0) {
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 130, Graphics.FONT_TINY, PhoneLink.isConnected() ? "Waiting for the phone" : "No phone", center);
+        }
+        var left = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+        var right = Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER;
+        for (var i = 0; i < places.size(); i++) {
+            var place = places[i];
+            var y = 82 + i * 36;
+            Draw.pointer(dc, 38, y, 10, place[3] as Float, _c.gpsLost() ? _muted : _fg);
+            dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(56, y, Graphics.FONT_TINY, Format.nearbyKind(place[0] as Number), left);
+            dc.drawText(230, y, Graphics.FONT_TINY, Format.distance(place[2] as Float), right);
+        }
+        drawClock(dc, 228, Graphics.FONT_MEDIUM);
+        if (_c.gpsSearching()) {
+            drawGpsRing(dc);
+        }
+        drawToast(dc, 24);
+    }
+
     //! The free ride's Explore page (UP or DOWN): an arrow to where the
     //! recording began with its distance, and the wind from the watch's
     //! weather, both turned with the heading (docs/navigation.md, "Free ride").
     private function drawExplore(dc as Dc) as Void {
-        drawFreeStrip(dc, "Explore");
+        drawFreeStrip(dc, _c.freeArea.equals("") ? "Explore" : _c.freeArea);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(CX, 56, CX, 186);

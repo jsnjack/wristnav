@@ -7,7 +7,8 @@ package io.github.jsnjack.wristnav.watch
  * never waits behind a street set. A newer route or street set replaces the
  * older one still waiting, and newer departures of a ride the older ones;
  * "stop" drops them all, and a street chunk that is already waiting or on its
- * way is not queued twice.
+ * way is not queued twice. Of a free ride's "here" answers only the latest
+ * waits.
  */
 class SendQueue {
     /** A message, how often it was tried, and what to do once the watch has it or the link gave it up. */
@@ -41,6 +42,7 @@ class SendQueue {
             "route" -> items.removeAll { it.message["t"] == "route" || (it.message["t"] == "deps" && it.message["id"] != message["id"]) }
             "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" || it.message["t"] == "deps" }
             "deps" -> items.removeAll { sameRide(message, it.message) }
+            "here", "free" -> items.removeAll { it.message["t"] == message["t"] }
             "streets" -> {
                 items.removeAll { it.message["t"] == "streets" && it.message["sid"] != message["sid"] }
                 if (sameChunk(message, sending) || items.any { sameChunk(message, it.message) }) return
@@ -63,6 +65,7 @@ class SendQueue {
             "deps" -> items.any {
                 it.message["t"] == "stop" || it.message["t"] == "route" || sameRide(message, it.message)
             }
+            "here" -> items.any { it.message["t"] == "here" }
             else -> false
         }
         if (stale) return

@@ -1,5 +1,6 @@
 package io.github.jsnjack.wristnav.nav
 
+import io.github.jsnjack.wristnav.explore.Explorer
 import io.github.jsnjack.wristnav.geo.Geometry
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
@@ -45,7 +46,8 @@ import java.util.Locale
 data class Place(val name: String, val position: LatLon, val address: String? = null)
 
 /** Where the walk is; TRIPS lists the public transport trips to choose from (docs/navigation.md). */
-enum class Phase { IDLE, PLANNING, TRIPS, PREVIEW, NAVIGATING, ARRIVED }
+/** FREE: a free ride or walk the phone started on the watch, which records it without a route. */
+enum class Phase { IDLE, PLANNING, TRIPS, PREVIEW, NAVIGATING, ARRIVED, FREE }
 
 enum class StreetsStatus { NONE, LOADING, READY, FAILED }
 
@@ -154,6 +156,8 @@ class NavigationSession(
     private val history: HistoryLog = HistoryLog.NONE,
     /** The wait after Send before the phone asks the watch once more to open the app ([send]). */
     private val reopenDelay: suspend () -> Unit = { delay(REOPEN_AFTER_MS) },
+    /** Answers the watch's "here" during a free ride; null where nothing does. */
+    private val explorer: Explorer? = null,
 ) {
     private val mutableState = MutableStateFlow(NavState())
     val state: StateFlow<NavState> = mutableState
@@ -209,6 +213,16 @@ class NavigationSession(
 
     /** A hello came from the watch app since the last Send. */
     private var helloSinceSend = false
+
+    /** FREE: the watch asked "here", so its free ride runs and needs no "free" again. */
+    private var freeRunning = false
+
+    /** The answer to the watch's "here" in progress; tests join it. */
+    var hereJob: Job? = null
+        private set
+
+    /** The latest "here" that came while [hereJob] ran, answered next. */
+    private var hereNext: WatchMessage.Here? = null
 
     private val phase get() = mutableState.value.phase
     private val mode get() = mutableState.value.mode
@@ -449,12 +463,38 @@ class NavigationSession(
     fun send() {
         if (phase != Phase.PREVIEW) return
         begin()
+        openWatchApp()
+    }
+
+    /**
+     * Starts a free ride ([TravelMode.CYCLE]) or walk on the watch, which
+     * records it without a route (docs/navigation.md, "Free ride"). The
+     * phone stays to answer the watch's "here" with the street, the area
+     * and what is nearby. The watch app gets "free" now if it is open, and
+     * after each hello until its first "here" shows the ride runs.
+     */
+    fun startFree(mode: TravelMode) {
+        if (phase != Phase.IDLE) return
+        reset()
+        val ride = mode == TravelMode.CYCLE
+        mutableState.value = NavState(Phase.FREE, mode = if (ride) TravelMode.CYCLE else TravelMode.WALK)
+        log("free: asked the watch for a free ${if (ride) "ride" else "walk"}")
+        watch.send(Protocol.free(ride))
+        openWatchApp()
+    }
+
+    /**
+     * Asks the watch to open the app; when its hello has not come
+     * [REOPEN_AFTER_MS] later, asks once more, for a walker who missed the
+     * first prompt.
+     */
+    private fun openWatchApp() {
         watch.openApp()
         helloSinceSend = false
         reopenJob?.cancel()
         reopenJob = scope.launch {
             reopenDelay()
-            if (phase != Phase.NAVIGATING || helloSinceSend) return@launch
+            if ((phase != Phase.NAVIGATING && phase != Phase.FREE) || helloSinceSend) return@launch
             log("watch: no hello since Send, asking again to open the app")
             watch.openApp()
         }
@@ -568,6 +608,10 @@ class NavigationSession(
      * hello carries it until the phone has it, perhaps long after.
      */
     suspend fun onWatchMessage(message: WatchMessage) {
+        if (message is WatchMessage.Here) {
+            answer(message)
+            return
+        }
         val summary = when (message) {
             is WatchMessage.Stop -> message.summary
             is WatchMessage.Hello -> message.summary
@@ -581,6 +625,18 @@ class NavigationSession(
                 // A repeat keeps the card as it is, also after Change to walk.
                 mutableState.update { if (it.ended?.start == summary.start) it else it.copy(ended = summary) }
             }
+        }
+        if (phase == Phase.FREE) {
+            when (message) {
+                is WatchMessage.Hello -> if (!freeRunning) {
+                    log("watch: hello, asking for the free ${if (mode == TravelMode.CYCLE) "ride" else "walk"}")
+                    watch.send(Protocol.free(mode == TravelMode.CYCLE))
+                }
+                // The free ride ended on the watch, its summary in History.
+                is WatchMessage.Stop -> finish()
+                else -> Unit
+            }
+            return
         }
         if (phase != Phase.NAVIGATING) return
         when (message) {
@@ -612,6 +668,36 @@ class NavigationSession(
                 mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
             }
             is WatchMessage.Stop -> finish()
+            is WatchMessage.Here -> Unit
+        }
+    }
+
+    /**
+     * Answers the watch's "here" in any phase: a free ride also runs after
+     * Stop on the phone, or when the watch started it. One answer at a
+     * time; of the requests that come meanwhile only the latest counts.
+     */
+    private fun answer(request: WatchMessage.Here) {
+        if (phase == Phase.FREE) freeRunning = true
+        val explorer = explorer ?: return
+        if (hereJob?.isActive == true) {
+            hereNext = request
+            return
+        }
+        hereJob = scope.launch {
+            var next: WatchMessage.Here? = request
+            while (next != null) {
+                hereNext = null
+                try {
+                    val here = explorer.here(next.position, next.heading, next.walking)
+                    watch.send(Protocol.hereMessage(here))
+                    log("here: answered, $here")
+                } catch (e: StreetsException) {
+                    // The exception names the tile, which tells where the rider is.
+                    log("here: no answer, the map tiles failed")
+                }
+                next = hereNext
+            }
         }
     }
 
@@ -1000,6 +1086,7 @@ class NavigationSession(
         asking.clear()
         reopenJob?.cancel()
         reopenJob = null
+        freeRunning = false
     }
 
     private fun problemFor(e: RouteException): Problem = when (e.reason) {

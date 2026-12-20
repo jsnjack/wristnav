@@ -58,15 +58,38 @@ class TileStreets(private val http: Http, private val tileJson: String = Tiles.T
     }
 
     private suspend fun download(template: String, tile: Tile): StreetData {
+        val bytes = bytes(template, tile) ?: return StreetData(emptyList())
+        return withContext(Dispatchers.Default) { VectorTile.read(bytes, tile) }
+    }
+
+    /** What a free ride needs of each of [tiles] ([VectorTile.facts]), in their order. */
+    suspend fun facts(tiles: List<Tile>): List<TileFacts> {
+        val template = template()
+        return coroutineScope {
+            val gate = Semaphore(PARALLEL)
+            tiles.map { tile ->
+                async {
+                    gate.withPermit {
+                        val bytes = bytes(template, tile)
+                        if (bytes == null) TileFacts(emptyList(), emptyList(), emptyList())
+                        else withContext(Dispatchers.Default) { VectorTile.facts(bytes, tile) }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    /** The tile's bytes, from the disk cache when they are there; null for an empty tile. */
+    private suspend fun bytes(template: String, tile: Tile): ByteArray? {
         val response = try {
             http.getBytes(tile.url(template), cache = true)
         } catch (e: IOException) {
             throw StreetsException("tile $tile failed", e)
         }
         // Empty tiles come as a tiny tile with 200; tolerate servers that say so with 204 or 404.
-        if (response.code == 204 || response.code == 404) return StreetData(emptyList())
+        if (response.code == 204 || response.code == 404) return null
         if (response.code != 200) throw StreetsException("tile $tile answered ${response.code}")
-        return withContext(Dispatchers.Default) { VectorTile.read(response.body, tile) }
+        return response.body
     }
 
     private companion object {
@@ -120,6 +143,23 @@ object Tiles {
         return Tile(x.coerceIn(0, n - 1), y.coerceIn(0, n - 1), z)
     }
 
+    /**
+     * The four tiles nearest [p]: its own and the three beside its nearest
+     * corner, so that they hold everything within half a tile of [p] (750 m
+     * at zoom 14 in the Netherlands).
+     */
+    fun around(p: LatLon, z: Int = ZOOM): List<Tile> {
+        val n = 1 shl z
+        val lat = Math.toRadians(p.lat.coerceIn(-85.0, 85.0))
+        val fx = (p.lon + 180.0) / 360.0 * n
+        val fy = (1 - ln(tan(lat) + 1 / cos(lat)) / PI) / 2 * n
+        val x0 = floor(fx - 0.5).toInt()
+        val y0 = floor(fy - 0.5).toInt()
+        return listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1)
+            .map { (dx, dy) -> Tile((x0 + dx).coerceIn(0, n - 1), (y0 + dy).coerceIn(0, n - 1), z) }
+            .distinct()
+    }
+
     /** The tiles within [metres] of the line, in the order the line reaches them. */
     fun along(line: List<LatLon>, metres: Int): List<Tile> {
         val tiles = LinkedHashSet<Tile>()
@@ -161,29 +201,53 @@ object Tiles {
 object VectorTile {
     private const val LAYER = "transportation"
     private const val NAME_LAYER = "transportation_name"
+    private const val PLACE_LAYER = "place"
+    private const val POI_LAYER = "poi"
 
     /** Returns the streets and paths a walker can use, sorted into the watch's kinds. */
     fun streets(bytes: ByteArray, tile: Tile): List<Way> = read(bytes, tile).ways
 
     /** The streets and paths a walker can use, and the names of those that have one. */
     fun read(bytes: ByteArray, tile: Tile): StreetData {
+        val sink = Sink(ways = ArrayList(), names = ArrayList())
+        readInto(bytes, tile, sink)
+        return StreetData(sink.ways.orEmpty(), sink.names.orEmpty())
+    }
+
+    /**
+     * What a free ride tells the walker about this tile (explore.Surroundings):
+     * the named streets, the names of towns and neighbourhoods, and the
+     * points of interest it shows.
+     */
+    fun facts(bytes: ByteArray, tile: Tile): TileFacts {
+        val sink = Sink(names = ArrayList(), places = ArrayList(), pois = ArrayList())
+        readInto(bytes, tile, sink)
+        return TileFacts(sink.names.orEmpty(), sink.places.orEmpty(), sink.pois.orEmpty())
+    }
+
+    /** The lists to fill; a layer whose list is null is skipped. */
+    private class Sink(
+        val ways: MutableList<Way>? = null,
+        val names: MutableList<NamedLine>? = null,
+        val places: MutableList<PlaceName>? = null,
+        val pois: MutableList<Poi>? = null,
+    )
+
+    private fun readInto(bytes: ByteArray, tile: Tile, sink: Sink) {
         val data = if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
             GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
         } else {
             bytes
         }
-        val ways = ArrayList<Way>()
-        val names = ArrayList<NamedLine>()
         try {
             val reader = Proto(data)
             while (reader.more()) {
                 val (field, wire) = reader.key()
-                if (field == 3 && wire == Proto.LENGTH) readLayer(reader.bytes(), tile, ways, names) else reader.skip(wire)
+                if (field == 3 && wire == Proto.LENGTH) readLayer(reader.bytes(), tile, sink) else reader.skip(wire)
             }
         } catch (e: IndexOutOfBoundsException) {
             throw StreetsException("tile $tile is cut short", e)
         }
-        return StreetData(ways, names)
     }
 
     /** The watch's kind for an OpenMapTiles line, or null when it is no place to walk. */
@@ -204,7 +268,7 @@ object VectorTile {
 
     private val LEFT_OUT_SERVICE = setOf("driveway", "parking_aisle", "drive-through")
 
-    private fun readLayer(layer: ByteArray, tile: Tile, ways: MutableList<Way>, names: MutableList<NamedLine>) {
+    private fun readLayer(layer: ByteArray, tile: Tile, sink: Sink) {
         var name = ""
         var extent = 4096
         val keys = ArrayList<String>()
@@ -223,39 +287,44 @@ object VectorTile {
             }
         }
         when (name) {
-            LAYER -> for (feature in features) readFeature(feature, keys, values, extent, tile, ways, null)
-            NAME_LAYER -> for (feature in features) readFeature(feature, keys, values, extent, tile, null, names)
+            LAYER -> sink.ways?.let { ways -> features.forEach { readLine(Feature.of(it, keys, values), extent, tile, ways, null) } }
+            NAME_LAYER -> sink.names?.let { names -> features.forEach { readLine(Feature.of(it, keys, values), extent, tile, null, names) } }
+            PLACE_LAYER -> sink.places?.let { places -> features.forEach { readPlace(Feature.of(it, keys, values), extent, tile, places) } }
+            POI_LAYER -> sink.pois?.let { pois -> features.forEach { readPoi(Feature.of(it, keys, values), extent, tile, pois) } }
         }
     }
 
-    private fun readFeature(
-        feature: ByteArray,
-        keys: List<String>,
-        values: List<Any?>,
-        extent: Int,
-        tile: Tile,
-        ways: MutableList<Way>?,
-        names: MutableList<NamedLine>?,
-    ) {
-        var tags = IntArray(0)
-        var type = 0
-        var geometry = IntArray(0)
-        val reader = Proto(feature)
-        while (reader.more()) {
-            val (field, wire) = reader.key()
-            when {
-                field == 2 && wire == Proto.LENGTH -> tags = reader.packed()
-                field == 3 && wire == Proto.VARINT -> type = reader.varint().toInt()
-                field == 4 && wire == Proto.LENGTH -> geometry = reader.packed()
-                else -> reader.skip(wire)
+    /** One feature: its geometry type, its tags by name, and its geometry commands. */
+    private class Feature(val type: Int, val properties: Map<String, Any?>, val geometry: IntArray) {
+        companion object {
+            fun of(feature: ByteArray, keys: List<String>, values: List<Any?>): Feature {
+                var tags = IntArray(0)
+                var type = 0
+                var geometry = IntArray(0)
+                val reader = Proto(feature)
+                while (reader.more()) {
+                    val (field, wire) = reader.key()
+                    when {
+                        field == 2 && wire == Proto.LENGTH -> tags = reader.packed()
+                        field == 3 && wire == Proto.VARINT -> type = reader.varint().toInt()
+                        field == 4 && wire == Proto.LENGTH -> geometry = reader.packed()
+                        else -> reader.skip(wire)
+                    }
+                }
+                val properties = HashMap<String, Any?>()
+                for (i in 0 until tags.size - 1 step 2) {
+                    val key = keys.getOrNull(tags[i]) ?: continue
+                    properties[key] = values.getOrNull(tags[i + 1])
+                }
+                return Feature(type, properties, geometry)
             }
         }
-        if (type != LINESTRING) return
-        val properties = HashMap<String, Any?>()
-        for (i in 0 until tags.size - 1 step 2) {
-            val key = keys.getOrNull(tags[i]) ?: continue
-            properties[key] = values.getOrNull(tags[i + 1])
-        }
+    }
+
+    private fun readLine(feature: Feature, extent: Int, tile: Tile, ways: MutableList<Way>?, names: MutableList<NamedLine>?) {
+        val properties = feature.properties
+        val geometry = feature.geometry
+        if (feature.type != LINESTRING) return
         if (properties["access"] == "no" || truthy(properties["indoor"])) return
         val kind = kindOf(properties["class"] as? String, properties["subclass"] as? String, properties["service"] as? String)
             ?: return
@@ -268,6 +337,30 @@ object VectorTile {
             ways?.add(Way(kind, points))
             if (label != null) names?.add(NamedLine(label, points))
         }
+    }
+
+    private fun readPlace(feature: Feature, extent: Int, tile: Tile, places: MutableList<PlaceName>) {
+        val kind = PlaceKind.of(feature.properties["class"] as? String) ?: return
+        val name = (feature.properties["name"] as? String)?.trim()
+        if (name.isNullOrEmpty()) return
+        val at = point(feature, extent, tile) ?: return
+        places.add(PlaceName(name, kind, at))
+    }
+
+    private fun readPoi(feature: Feature, extent: Int, tile: Tile, pois: MutableList<Poi>) {
+        val kind = PoiKind.of(feature.properties["class"] as? String) ?: return
+        val name = (feature.properties["name"] as? String)?.trim().orEmpty()
+        // A landmark is worth telling only by its name.
+        if (kind.landmark && name.isEmpty()) return
+        val at = point(feature, extent, tile) ?: return
+        pois.add(Poi(name, kind, at))
+    }
+
+    /** The first point of a POINT feature. */
+    private fun point(feature: Feature, extent: Int, tile: Tile): LatLon? {
+        val geometry = feature.geometry
+        if (feature.type != POINT || geometry.size < 3 || geometry[0] and 0x7 != MOVE_TO) return null
+        return tile.toLatLon(zigzag(geometry[1]).toDouble(), zigzag(geometry[2]).toDouble(), extent)
     }
 
     /** The lines of a LINESTRING geometry as flat x, y lists in tile units. */
@@ -337,6 +430,7 @@ object VectorTile {
         return out
     }
 
+    private const val POINT = 1
     private const val LINESTRING = 2
     private const val MOVE_TO = 1
     private const val LINE_TO = 2

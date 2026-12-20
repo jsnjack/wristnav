@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
+import io.github.jsnjack.wristnav.explore.Surroundings
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.history.Estimate
@@ -154,9 +155,11 @@ class Navigator(private val context: Context) {
         servers = { settings.values.value.routeOrder },
     )
 
+    private val tiles = TileStreets(http)
+
     private val session = NavigationSession(
         router = plans,
-        streetSource = TileStreets(http),
+        streetSource = tiles,
         watch = watch,
         scope = scope,
         nextId = settings::nextId,
@@ -165,6 +168,7 @@ class Navigator(private val context: Context) {
         clock = SystemClock::elapsedRealtime,
         transit = plans,
         history = HistoryRecorder(history, scope) { Log.i(WatchLink.TAG, it) },
+        explorer = Surroundings(tiles),
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
@@ -223,7 +227,7 @@ class Navigator(private val context: Context) {
         scope.launch {
             state.collect { now ->
                 // During a walk the link to the watch mends itself (WatchLink.keepConnected).
-                watch.keepConnected = now.phase == Phase.NAVIGATING
+                watch.keepConnected = now.phase == Phase.NAVIGATING || now.phase == Phase.FREE
                 // A plan that left the screen has nothing to send.
                 if (now.phase != Phase.PREVIEW && mutableSending.value != null) {
                     sendJob?.cancel()
@@ -751,7 +755,7 @@ class Navigator(private val context: Context) {
      * the way; [resumed] then starts it.
      */
     private fun keepRunning() {
-        if (state.value.phase != Phase.NAVIGATING) return
+        if (state.value.phase != Phase.NAVIGATING && state.value.phase != Phase.FREE) return
         try {
             context.startForegroundService(Intent(context, NavigationService::class.java))
             serviceRefused = false
@@ -770,6 +774,16 @@ class Navigator(private val context: Context) {
     fun skipStart() = session.startNext()
 
     fun rerouteNow() = session.rerouteNow()
+
+    /**
+     * Starts a free ride, or a free walk outside cycle mode, on the watch,
+     * and keeps the app running to tell it the street, the area and what is
+     * nearby (docs/navigation.md, "Free ride").
+     */
+    fun startFree() {
+        session.startFree(settings.values.value.travelMode)
+        keepRunning()
+    }
 
     /** Saves the route on the screen: its start, destination and mode. */
     fun saveRoute(route: SavedRoute) = savedStore.update { it.saveRoute(route) }

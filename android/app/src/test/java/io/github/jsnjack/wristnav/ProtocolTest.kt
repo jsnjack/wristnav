@@ -2,6 +2,7 @@ package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.Fixtures.GRID
 import io.github.jsnjack.wristnav.Fixtures.at
+import io.github.jsnjack.wristnav.explore.Here
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.Roundabout
@@ -11,6 +12,8 @@ import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.streets.StreetKind
+import io.github.jsnjack.wristnav.streets.Poi
+import io.github.jsnjack.wristnav.streets.PoiKind
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.RideTaken
@@ -252,5 +255,35 @@ class ProtocolTest {
         assertTrue(connected.copy(app = WatchLink.WatchApp("0.5.6")).appMismatch("0.6.0"))
         // A watch app before 0.6 sends no version.
         assertTrue(connected.copy(app = WatchLink.WatchApp(null)).appMismatch("0.6.0"))
+    }
+
+    @Test
+    fun theWatchAsksHereWithItsPositionHeadingAndMode() {
+        val ride = Protocol.parse(mapOf("t" to "here", "lat" to 52.3755, "lon" to 4.896, "hdg" to 270, "ride" to 1))
+        assertEquals(WatchMessage.Here(LatLon(52.3755, 4.896), 270, walking = false), ride)
+        val walk = Protocol.parse(mapOf("t" to "here", "lat" to 52.3755, "lon" to 4.896, "ride" to 0)) as WatchMessage.Here
+        assertTrue(walk.walking)
+        assertNull(walk.heading)
+        assertNull(Protocol.parse(mapOf("t" to "here", "lat" to 52.3755)))
+        // Its position stays out of logs.
+        assertEquals("Here(walking=true)", walk.toString())
+    }
+
+    @Test
+    fun theAnswerToHereCarriesNamesAndPositions() {
+        val tap = Poi("", PoiKind.WATER, LatLon(52.37, 4.89))
+        val palace = Poi("Koninklijk Paleis met een heel lange naam erbij", PoiKind.CASTLE, LatLon(52.3731, 4.8913))
+        val message = Protocol.hereMessage(Here("Damrak", null, listOf(tap), listOf(palace)))
+        assertEquals(
+            mapOf(
+                "t" to "here",
+                "st" to "Damrak",
+                "nb" to listOf(listOf(0, "", 52.37, 4.89)),
+                "lm" to listOf(listOf("Koninklijk Paleis met een heel l", 52.3731, 4.8913)),
+            ),
+            message,
+        )
+        assertEquals(mapOf("t" to "free", "ride" to 1), Protocol.free(true))
+        assertEquals(mapOf("t" to "free", "ride" to 0), Protocol.free(false))
     }
 }

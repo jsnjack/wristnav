@@ -133,6 +133,17 @@ class NavController {
     const FREE_REACH_METRES = 30000.0f;
     //! How far from its origin a grid can hold a point: int16 metres.
     const GRID_REACH_METRES = 32700.0f;
+    //! A free ride asks the phone "here" every HERE_METRES, after a turn
+    //! once HERE_TURN_METRES on, and never within HERE_MIN_SECONDS of the last.
+    const HERE_METRES = 100.0f;
+    const HERE_TURN_METRES = 25.0f;
+    const HERE_TURN_RADIANS = 1.05f;
+    const HERE_MIN_SECONDS = 5;
+    //! The street from the phone is dropped this far from where it was asked.
+    const STREET_STALE_METRES = 150.0f;
+    //! A walk announces a landmark this near, once.
+    const LANDMARK_METRES = 40.0f;
+    const MAX_ANNOUNCED = 30;
 
     public var guidance as Guidance = new Guidance();
     public var track as Track = new Track();
@@ -166,8 +177,34 @@ class NavController {
     //! Direction of travel in radians clockwise from north.
     public var heading as Float = 0.0f;
     //! The free ride's page: 0 its numbers, 1 Explore (the way back and the
-    //! wind); UP and DOWN switch.
+    //! wind), 2 Nearby; UP and DOWN switch.
     public var freePage as Number = 0;
+    //! From the phone's answer to "here" during a free ride ("" when
+    //! unknown): the street, and the neighbourhood or town.
+    public var freeStreet as String = "";
+    public var freeArea as String = "";
+    //! The nearest drinking water, toilets, bike shop and café from the
+    //! phone (docs/protocol.md, "here"): kind codes, names ("" for none)
+    //! and positions in degrees.
+    public var nearbyKinds as Array<Number> = [] as Array<Number>;
+    public var nearbyNames as Array<String> = [] as Array<String>;
+    private var _nearbyLats as Array<Double> = [] as Array<Double>;
+    private var _nearbyLons as Array<Double> = [] as Array<Double>;
+    //! The landmarks near a free walk, and those already announced.
+    private var _landmarkNames as Array<String> = [] as Array<String>;
+    private var _landmarkLats as Array<Double> = [] as Array<Double>;
+    private var _landmarkLons as Array<Double> = [] as Array<Double>;
+    private var _announced as Array<String> = [] as Array<String>;
+    //! How many "here" requests went out; tests read it.
+    public var heresAsked as Number = 0;
+    // Where (grid) and when (the fix's time) the last "here" went, and the heading then.
+    private var _hereX as Float = 0.0f;
+    private var _hereY as Float = 0.0f;
+    private var _hereHeading as Float = 0.0f;
+    private var _hereTime as Number = -1;
+    // Where the request was that the current street answers.
+    private var _streetX as Float = 0.0f;
+    private var _streetY as Float = 0.0f;
     private var _hasHeading as Boolean = false;
     public var rerouting as Boolean = false;
     public var autoReroute as Boolean = true;
@@ -612,11 +649,191 @@ class NavController {
         hasFix = false;
         showData = false;
         freePage = 0;
+        forgetSurroundings();
         beginWalk();
         recorder.start(ride);
         Log.line("recording: on, free " + (ride ? "ride" : "walk"));
         Buzz.short();
         WatchUi.requestUpdate();
+    }
+
+    //! Goes step pages on (-1: back) through the free ride's three pages.
+    function turnFreePage(step as Number) as Void {
+        freePage = (freePage + step + 3) % 3;
+    }
+
+    //! Forgets what the phone said about a free ride's surroundings.
+    private function forgetSurroundings() as Void {
+        freeStreet = "";
+        freeArea = "";
+        nearbyKinds = [] as Array<Number>;
+        nearbyNames = [] as Array<String>;
+        _nearbyLats = [] as Array<Double>;
+        _nearbyLons = [] as Array<Double>;
+        _landmarkNames = [] as Array<String>;
+        _landmarkLats = [] as Array<Double>;
+        _landmarkLons = [] as Array<Double>;
+        _announced = [] as Array<String>;
+        _hereTime = -1;
+    }
+
+    //! Asks the phone what is around (docs/protocol.md, "here") when the
+    //! rider has gone HERE_METRES since the last request, or turned and gone
+    //! HERE_TURN_METRES: the street changes at a turn.
+    private function askHere(time as Number) as Void {
+        if (_hereTime >= 0) {
+            if (time - _hereTime < HERE_MIN_SECONDS) {
+                return;
+            }
+            var dx = x - _hereX;
+            var dy = y - _hereY;
+            var moved = Math.sqrt(dx * dx + dy * dy);
+            var turned = angleBetween(_hereHeading, heading).abs() >= HERE_TURN_RADIANS;
+            if (moved < HERE_METRES && !(turned && moved >= HERE_TURN_METRES)) {
+                return;
+            }
+        }
+        _hereTime = time;
+        _hereX = x;
+        _hereY = y;
+        _hereHeading = heading;
+        heresAsked++;
+        var link = _link;
+        if (link != null && PhoneLink.isConnected()) {
+            link.send(hereMessage());
+        }
+    }
+
+    //! The "here" request: position in degrees, heading in degrees once
+    //! known, and 1 on a ride.
+    function hereMessage() as Dictionary {
+        var degrees = (projection as Geo.Projection).toDegrees(x, y);
+        var message = {
+            "t" => "here",
+            "lat" => degrees[0],
+            "lon" => degrees[1],
+            "ride" => recorder.isRide() ? 1 : 0
+        };
+        if (_hasHeading) {
+            message["hdg"] = (Math.toDegrees(heading).toNumber() + 360) % 360;
+        }
+        return message;
+    }
+
+    //! Takes the phone's answer to "here": the street and area, what is
+    //! nearby and the landmarks. A new area shows as a toast.
+    function applyHere(message as Dictionary) as Void {
+        if (!isFree()) {
+            return;
+        }
+        var street = message["st"];
+        freeStreet = street instanceof String ? street : "";
+        _streetX = _hereX;
+        _streetY = _hereY;
+        var area = message["ar"];
+        if (area instanceof String && !area.equals(freeArea)) {
+            if (!freeArea.equals("")) {
+                showToast("Now in " + area);
+            }
+            freeArea = area;
+        }
+        nearbyKinds = [] as Array<Number>;
+        nearbyNames = [] as Array<String>;
+        _nearbyLats = [] as Array<Double>;
+        _nearbyLons = [] as Array<Double>;
+        var nearby = message["nb"];
+        if (nearby instanceof Array) {
+            for (var i = 0; i < nearby.size() && i < 4; i++) {
+                var entry = nearby[i];
+                if (entry instanceof Array && entry.size() == 4 && entry[0] instanceof Number && entry[1] instanceof String
+                    && (entry[2] instanceof Double || entry[2] instanceof Float) && (entry[3] instanceof Double || entry[3] instanceof Float)) {
+                    nearbyKinds.add(entry[0] as Number);
+                    nearbyNames.add(entry[1] as String);
+                    _nearbyLats.add((entry[2] as Numeric).toDouble());
+                    _nearbyLons.add((entry[3] as Numeric).toDouble());
+                }
+            }
+        }
+        _landmarkNames = [] as Array<String>;
+        _landmarkLats = [] as Array<Double>;
+        _landmarkLons = [] as Array<Double>;
+        var landmarks = message["lm"];
+        if (landmarks instanceof Array) {
+            for (var i = 0; i < landmarks.size() && i < 6; i++) {
+                var entry = landmarks[i];
+                if (entry instanceof Array && entry.size() == 3 && entry[0] instanceof String
+                    && (entry[1] instanceof Double || entry[1] instanceof Float) && (entry[2] instanceof Double || entry[2] instanceof Float)) {
+                    _landmarkNames.add(entry[0] as String);
+                    _landmarkLats.add((entry[1] as Numeric).toDouble());
+                    _landmarkLons.add((entry[2] as Numeric).toDouble());
+                }
+            }
+        }
+        passLandmarks();
+    }
+
+    //! The street from the phone no longer holds this far from where it was asked.
+    private function dropStaleStreet() as Void {
+        var dx = x - _streetX;
+        var dy = y - _streetY;
+        if (!freeStreet.equals("") && dx * dx + dy * dy > STREET_STALE_METRES * STREET_STALE_METRES) {
+            freeStreet = "";
+        }
+    }
+
+    //! On a free walk, names a landmark within LANDMARK_METRES with a toast
+    //! and a short buzz, once each.
+    private function passLandmarks() as Void {
+        var grid = projection;
+        if (grid == null || !hasFix || recorder.isRide()) {
+            return;
+        }
+        for (var i = 0; i < _landmarkNames.size(); i++) {
+            var name = _landmarkNames[i];
+            if (_announced.indexOf(name) >= 0) {
+                continue;
+            }
+            var p = grid.toLocal(_landmarkLats[i], _landmarkLons[i]);
+            var dx = p[0] - x;
+            var dy = p[1] - y;
+            if (dx * dx + dy * dy <= LANDMARK_METRES * LANDMARK_METRES) {
+                _announced.add(name);
+                if (_announced.size() > MAX_ANNOUNCED) {
+                    _announced = _announced.slice(1, null);
+                }
+                showToast(name);
+                Buzz.short();
+                // Not its name: that tells where the walker is.
+                Log.line("landmark: passed one");
+                WatchUi.requestUpdate();
+                return;
+            }
+        }
+    }
+
+    //! Each nearby place: [kind code, name, metres, direction in radians
+    //! clockwise from the heading], nearest first; empty before a fix.
+    function nearbyPlaces() as Array<Array> {
+        var out = [] as Array<Array>;
+        var grid = projection;
+        if (grid == null || !hasFix) {
+            return out;
+        }
+        for (var i = 0; i < nearbyKinds.size(); i++) {
+            var p = grid.toLocal(_nearbyLats[i], _nearbyLons[i]);
+            var dx = p[0] - x;
+            var dy = p[1] - y;
+            out.add([nearbyKinds[i], nearbyNames[i], Math.sqrt(dx * dx + dy * dy).toFloat(), angleBetween(heading, Math.atan2(dx, dy).toFloat())]);
+        }
+        // Four at most: an insertion sort, nearest first.
+        for (var i = 1; i < out.size(); i++) {
+            for (var j = i; j > 0 && (out[j - 1][2] as Float) > (out[j][2] as Float); j--) {
+                var swap = out[j];
+                out[j] = out[j - 1];
+                out[j - 1] = swap;
+            }
+        }
+        return out;
     }
 
     //! The way back to where the recording began: [metres, direction in
@@ -1383,6 +1600,9 @@ class NavController {
             grid = next;
             local = [0.0f, 0.0f] as Array<Float>;
             Log.line("grid: moved to the rider after " + (FREE_REACH_METRES / 1000).toNumber() + " km");
+            // Where the last "here" went is on the old grid.
+            _hereTime = -1;
+            freeStreet = "";
         }
         if (hasFix && headingRadians == null) {
             var moved = Geo.distance(x, y, local[0], local[1]);
@@ -1409,6 +1629,11 @@ class NavController {
             // turn with the heading.
             if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
                 steerHeading(headingRadians);
+            }
+            if (isFree()) {
+                askHere(time);
+                dropStaleStreet();
+                passLandmarks();
             }
             return false;
         }
@@ -1531,6 +1756,20 @@ class NavController {
             if (!applyDepartures(message)) {
                 return;
             }
+        } else if (type.equals("free")) {
+            // Free ride on the phone.
+            if (recorder.hasSession() || guidance.route != null || ended) {
+                Log.line("phone: free ride ignored, the watch records already");
+                return;
+            }
+            var ride = false;
+            if (message["ride"] instanceof Number) {
+                ride = (message["ride"] as Number) == 1;
+            }
+            startFree(ride);
+            return;
+        } else if (type.equals("here")) {
+            applyHere(message);
         } else if (type.equals("locate")) {
             // "Reroute now" on the phone.
             showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");

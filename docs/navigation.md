@@ -186,21 +186,45 @@ A free ride or free walk is a recording without a route, for when the
 walker only wants it recorded (`NavController.startFree`). START on the
 waiting page opens the free menu, Free ride and Free walk, with the last
 choice first (`showFreeMenu`); the recording starts at once, as a Garmin
-ride or walk. The watch shows no map then, only its numbers in the data
-page's layout (`MapView.drawFree`): "Free ride" in the top strip ("Ride
-paused" while paused), the timer, the distance, the speed (pace for a walk)
-and the heart rate from the activity, the time of day, and the GPS ring
-while GPS searches. The page redraws every second (`NavController.tick`).
-UP and DOWN switch to the Explore page and back (`MapView.drawExplore`):
-an arrow to where the recording began, its first fix, with the distance
-in a straight line (`NavController.wayBack`), and the wind from the watch's
-weather, Garmin's forecast that the phone syncs (`NavController.wind`):
-headwind within 45° of ahead, tailwind within 45° of behind, otherwise
-crosswind (`Format.windSide`), with its speed in km/h and an arrow where the
-air goes. Both arrows turn with the heading, which follows the GPS course
-from 0.8 m/s. START and BACK pause the recording and show the pause menu,
-which ends it as any walk. These pages show whenever a recording runs
-without a route, so also after the phone's Stop.
+ride or walk. **Free ride** on the phone's start panel (**Free walk**
+outside cycle mode) starts one too (`free`, below). The watch shows no map
+then, but three pages; DOWN goes to the next and UP back
+(`NavController.turnFreePage`):
+
+- **Numbers** (`MapView.drawFree`), in the data page's layout: the street
+  the phone named in the top strip, else "Free ride" ("Ride paused" while
+  paused), the timer, the distance, the speed (pace for a walk) and the
+  heart rate from the activity, the time of day, and the GPS ring while GPS
+  searches.
+- **Explore** (`MapView.drawExplore`): the area the phone named in the top
+  strip, else "Explore"; an arrow to where the recording began, its first
+  fix, with the distance in a straight line (`NavController.wayBack`), and
+  the wind from the watch's weather, Garmin's forecast that the phone syncs
+  (`NavController.wind`): headwind within 45° of ahead, tailwind within 45°
+  of behind, otherwise crosswind (`Format.windSide`), with its speed in
+  km/h and an arrow where the air goes.
+- **Nearby** (`MapView.drawNearby`): the nearest drinking water, toilets,
+  bike shop and café the phone found, nearest first, each with its
+  distance and an arrow; "Waiting for the phone" or "No phone" before any.
+
+The arrows turn with the heading, which follows the GPS course from 0.8 m/s.
+The pages redraw every second (`NavController.tick`). START and BACK pause
+the recording and show the pause menu, which ends it as any walk. These
+pages show whenever a recording runs without a route, so also after the
+phone's Stop.
+
+The street, the area and the places come from the phone: the watch asks
+`here` every 100 m and after a turn, and the phone answers from the map
+tiles it already downloads for routes (`explore.Surroundings`,
+[protocol.md](protocol.md#a-free-rides-surroundings)). A new area shows as
+a toast, "Now in Jordaan". On a walk the phone also lists the landmarks
+within 300 m (museums, attractions, castles, monuments, places of
+worship), and the watch names each it passes within 40 m with a toast and
+a short buzz, once (`NavController.passLandmarks`). Without the phone the
+numbers, the way back and the wind still work. The phone app answers only
+while it runs: a free ride started on the phone keeps it running, as Send
+does; one started on the watch gets answers only while the phone app
+happens to be open or navigating.
 
 The watch still keeps the track, because History places a recording by it
 (`HistoryBook.ownJourney`). Without a route the first fix becomes the grid's
@@ -427,6 +451,7 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
 | PREVIEW | a route found or a trip chosen; streets start downloading | NAVIGATING (Send to watch), TRIPS (All trips) or IDLE (Cancel) |
 | NAVIGATING | Send to watch: route, streets when ready, open the watch app | ARRIVED, IDLE |
 | ARRIVED | `arrived` from the watch; the walk's numbers join once it ends there | IDLE (Done) |
+| FREE | **Free ride** on the start panel (`startFree`): `free`, open the watch app | IDLE (Stop, or the ride ended on the watch), PLANNING (a new place) |
 
 - **Plan:** the phone's position is the start (`PhoneLocation`, 20 s at most).
   For a share, a link, coordinates or a tapped point, the phone asks for it
@@ -449,7 +474,17 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
 - **Streets:** the download retries after 15 s, 30 s, 60 s … up to 5 minutes
   while the walk lasts (`retryDelay`).
 - **Stop:** from the phone it sends `stop` to the watch; from the watch it
-  just ends the session.
+  just ends the session. In FREE, Stop sends nothing: the watch records on,
+  and only the phone's part ends.
+- **Free ride:** `free` goes to the watch at once and again with each
+  hello until the watch's first `here` shows the ride runs, and the phone
+  asks the watch to open the app, a second time after 60 s without a hello.
+  The phone answers `here` in every phase, one at a time; of requests that
+  come meanwhile only the latest is answered next (`NavigationSession.answer`).
+  The answer's tiles come through the disk cache, and the last 12 tiles stay
+  read in memory. The log says what an answer held ("a street, an area, 4
+  nearby, 0 landmarks"), never a name or a tile, which tell where the rider
+  is.
 - **History:** the session tells `HistoryLog` each walk sent, each new route
   and its reason, the arrival and a stop on the phone, by route id. A
   summary from the watch, in `stop` or in a hello, goes to History in every
@@ -457,7 +492,9 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
   numbers (`NavState.ended`).
 
 `NavigationService` is a foreground service of type `connectedDevice` that
-lives exactly as long as the NAVIGATING phase. It keeps Android from stopping
+lives exactly as long as the NAVIGATING or FREE phase (in FREE its
+notification says "Recording on your watch · naming streets and places",
+with Stop only). It keeps Android from stopping
 the app with the screen off, and its notification shows "Rerouted N× · new
 route X" with Stop and Reroute now. X is the length of the latest route as
 planned, not what is left: the phone does not follow the walk. It needs no background location: positions come
@@ -473,13 +510,14 @@ content follows the phase:
 
 | Phase | The panel shows |
 |-------|-----------------|
-| IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), **Saved routes** with their names once there are any, **History** with the last walk, ride or trip (its mode's icon, destination and distance), and the watch when it needs attention |
+| IDLE | "Where are you going?", the favourites as chips (a tap plans the way there; a long press offers Change and Remove), then "Add home" and "Add work" while those are not saved, the Walk/Cycle/Public transport switch (each mode's icon over its name), the tip (search, tap the map or share), **Saved routes** with their names once there are any, **Free ride** (**Free walk** outside cycle mode), **History** with the last walk, ride or trip (its mode's icon, destination and distance), and the watch when it needs attention |
 | IDLE after a plan failed | the place, where the route starts, the switch and the problem, so another start or mode plans again |
 | PLANNING | the place, where the route starts ("From: My location"; see "A start of your own"), the switch, with the time by each mode beside its icon as it comes in ("…" until then, "–" for none; [routing.md](routing.md#the-time-by-each-mode)), also in the phases below that have the switch, and "Finding a route…" (or "Finding trips…") with a spinner |
 | TRIPS | the place; where the trips start, with **Save route**; the switch; **Leave now** (or Depart at, Arrive by: today or tomorrow) and **Options** (preferred modes, Best route, Fewer transfers or Less walking, Wheelchair accessible); up to five trips with their times, length, legs as chips (walk 9 min › 52 › walk 11 min, each line in its colour) and where the first ride leaves, the recommended one outlined and marked **Recommended** ([routing.md](routing.md)); **Earlier** and **Later**; "Public transport by Transitous", linked to its sources |
 | PREVIEW of a trip | **All trips**, the trip's times and length as its title, and under a line its steps as a timetable (`TripSteps`): the times in a column, each ride a line in its colour from the stop and platform to get on to the stop to get off, with the vehicle and the number of stops, the walks between, and the destination; a long trip's steps scroll; a failed street download, the watch when it needs attention, **Send trip to watch** |
 | PREVIEW | the place; where the route starts, with **Save route**; the switch; distance, time (at the walker's own average from History, or else 4.5 km/h walking and 15 km/h cycling; on foot the server's time where longer) and turns; a failed street download; the watch when it needs attention; **Send walk to watch** (**Send ride to watch** for a bike), so the last tap names the mode the watch records |
 | NAVIGATING | "On your watch"; on the way to a chosen start, that start, "Then to" the destination and **Skip the start**; the route's distance and time (the new route's after a reroute), a failed street download, what reached the watch ("The route is on the watch. Sending the map…" with a bar for the street chunks, `NavState.delivery`), a failed reroute, the watch when it needs attention, **Reroute now** and **Stop** |
+| FREE | "On your watch", "Free ride" or "Free walk", what the phone does for it, the watch when it needs attention, and **Stop** |
 | ARRIVED | "You have arrived" and **Done**; once the walk ends on the watch, also its distance, avg pace (avg speed for a ride), total time and moving time (not for a trip), with **History** beside **Done**; a ride at a walking speed adds "4.5 km/h is a walking speed" and **Change to walk** (see History) |
 
 ### A start of your own

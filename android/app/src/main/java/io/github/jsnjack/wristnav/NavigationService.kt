@@ -11,6 +11,7 @@ import android.os.IBinder
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Units
+import io.github.jsnjack.wristnav.route.TravelMode
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -34,7 +35,7 @@ class NavigationService : Service() {
         startForeground(NOTIFICATION_ID, notification(navigator.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         scope.launch {
             navigator.state.collect { state ->
-                if (state.phase != Phase.NAVIGATING) {
+                if (state.phase != Phase.NAVIGATING && state.phase != Phase.FREE) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
@@ -63,6 +64,19 @@ class NavigationService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
+        if (state.phase == Phase.FREE) {
+            // A free ride has no route to reroute.
+            return Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(getString(if (state.mode == TravelMode.CYCLE) R.string.free_ride else R.string.free_walk))
+                .setContentText(getString(R.string.notification_free))
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_NAVIGATION)
+                .addAction(action(ACTION_STOP, R.string.action_stop))
+                .build()
+        }
         val name = state.place?.name.orEmpty()
         // The length of the route as planned: the phone does not follow the
         // walk, so it cannot count down what is left.

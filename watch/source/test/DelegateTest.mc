@@ -111,8 +111,9 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
 }
 
 //! START on the waiting page offers a free ride or walk, a recording
-//! without a route. During one, UP and DOWN switch to the Explore page and
-//! back, and BACK pauses it and asks, as for a walk the phone stopped.
+//! without a route. During one, UP and DOWN switch between its numbers, the
+//! Explore page and the Nearby page, and BACK pauses it and asks, as for a
+//! walk the phone stopped.
 (:test)
 function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as Boolean {
     var c = new NavController();
@@ -124,12 +125,16 @@ function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as 
     Test.assert(c.isFree());
     Test.assert(c.recorder.isRecording());
     Test.assert(!c.recorder.isRide());
-    // UP and DOWN switch to the Explore page and back, and leave the zoom alone.
+    // DOWN goes on to Explore and Nearby, UP back, and the zoom stays.
     var zoom = c.zoomIndex;
-    Test.assert(delegate.onPreviousPage());
+    Test.assert(delegate.onNextPage());
     Test.assertEqual(c.freePage, 1);
     Test.assert(delegate.onNextPage());
+    Test.assertEqual(c.freePage, 2);
+    Test.assert(delegate.onNextPage());
     Test.assertEqual(c.freePage, 0);
+    Test.assert(delegate.onPreviousPage());
+    Test.assertEqual(c.freePage, 2);
     Test.assertEqual(c.zoomIndex, zoom);
     Test.assert(delegate.onBack());
     Test.assert(!c.recorder.isRecording());

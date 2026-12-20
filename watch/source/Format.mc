@@ -118,6 +118,18 @@ module Format {
         return a >= 3 * Math.PI / 4 ? "TAILWIND" : "CROSSWIND";
     }
 
+    //! The Nearby page's word for a kind code (Protocol's PoiKind).
+    function nearbyKind(code as Number) as String {
+        if (code == 0) {
+            return "Water";
+        } else if (code == 1) {
+            return "Toilets";
+        } else if (code == 2) {
+            return "Bike shop";
+        }
+        return "Café";
+    }
+
     //! "Walk" for "walk".
     function capital(word as String) as String {
         var first = word.substring(0, 1);

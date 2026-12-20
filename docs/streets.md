@@ -64,6 +64,31 @@ The fixture `src/test/resources/tiles/openfreemap-dam-14-8414-5384.pbf` is the
 real tile around Dam Square, cut down to its `transportation` and
 `transportation_name` layers (OpenFreeMap build 20261122).
 
+### What a free ride reads
+
+A free ride has no streets on the watch, but the phone tells it what is
+around from the same tiles (`VectorTile.facts`, `explore.Surroundings`;
+[protocol.md](protocol.md#a-free-rides-surroundings)): the four zoom-14
+tiles nearest the rider (`Tiles.around`), which hold everything within half
+a tile, about 750 m in the Netherlands. It reads three layers:
+
+| Layer | Kept | For |
+|-------|------|-----|
+| `transportation_name` | named lines of the kinds above | the street |
+| `place` | neighbourhood, hamlet, quarter, suburb, village, town, city (`PlaceKind`) | the area |
+| `poi` | drinking_water, toilets, bicycle (bike shops), cafe; named museum, attraction (with viewpoints), castle (with ruins), monument, place_of_worship (`PoiKind`) | Nearby, landmarks |
+
+Every point of interest is in the zoom-14 tiles: the tile at Oud-West holds
+3,153, among them 56 drinking water taps, so the phone keeps only these
+classes. Quarters and neighbourhoods appear only from zoom 13 or 14. A place
+is one point, where the map writes its name, so the nearest is a guess near
+a border; protocol.md says how the area is chosen. Amenity
+bicycle_repair_station and historic memorial are not in the tiles.
+
+The fixture `openfreemap-dam-14-8414-5384-places.pbf` is the same tile from
+build 20261214, cut down to its `place` layer and the `poi` features of the
+classes above.
+
 ## Encoding
 
 `StreetEncoder.encode` turns ways into street records:

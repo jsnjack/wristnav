@@ -200,6 +200,12 @@
     <string name="history_empty">Each walk, ride and trip shows here once you end it on the watch.</string>
     <string name="history_week">This week</string>
     <string name="history_free_ride">Free ride</string>
+    <string name="free_ride">Free ride</string>
+    <string name="free_walk">Free walk</string>
+    <string name="free_hint">Record on the watch, no route</string>
+    <string name="free_running_ride">Your watch records the ride. The phone tells it the street, the area and what is nearby. End the ride on the watch; Stop here ends only the phone\'s part.</string>
+    <string name="free_running_walk">Your watch records the walk. The phone tells it the street, the area, what is nearby and the landmarks you pass. End the walk on the watch; Stop here ends only the phone\'s part.</string>
+    <string name="notification_free">Recording on your watch · naming streets and places</string>
     <string name="history_free_walk">Free walk</string>
     <string name="history_walking">Walking</string>
     <string name="history_cycling">Cycling</string>

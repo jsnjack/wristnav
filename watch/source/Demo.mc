@@ -1,5 +1,6 @@
 import Toybox.Lang;
 import Toybox.Timer;
+import Toybox.WatchUi;
 
 //! The demo build (demo.jungle) walks the prototype's route with a missed
 //! turn and a reroute, then takes a train and a metro underground and ends
@@ -141,12 +142,28 @@ module Demo {
             var degrees = grid.toDegrees(60.0f, 1020.0f);
             c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
         } else if (scene == 11) {
-            // UP: the Explore page, with the way back and the wind.
+            // The phone's answer to "here": the street, the area and what is near.
+            var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
+            var tap = grid.toDegrees(210.0f, 1180.0f);
+            var toilets = grid.toDegrees(-260.0f, 1270.0f);
+            var bikes = grid.toDegrees(-90.0f, 1000.0f);
+            var cafe = grid.toDegrees(100.0f, 1090.0f);
+            c.onMessage({
+                "t" => "here", "st" => "Prins Hendrikkade", "ar" => "Centrum",
+                "nb" => [[0, "", tap[0], tap[1]], [1, "", toilets[0], toilets[1]], [2, "Fietsenmaker", bikes[0], bikes[1]], [3, "Café De Haven", cafe[0], cafe[1]]],
+                "lm" => []
+            });
+        } else if (scene == 12) {
+            // DOWN: the Explore page, with the way back and the wind.
             c.freePage = 1;
             var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
             var degrees = grid.toDegrees(80.0f, 1060.0f);
             c.updatePosition(degrees[0], degrees[1], 0.5f, 1.4f, _clock);
-        } else if (scene == 12) {
+        } else if (scene == 13) {
+            // DOWN again: what is nearby.
+            c.freePage = 2;
+            WatchUi.requestUpdate();
+        } else if (scene == 14) {
             c.finishWalk(false);
         } else {
             return false;

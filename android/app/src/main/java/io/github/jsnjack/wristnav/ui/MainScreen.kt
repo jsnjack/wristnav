@@ -226,6 +226,9 @@ interface MainActions {
 
     fun stop() {}
 
+    /** Starts a free ride, or a free walk, on the watch: a recording without a route. */
+    fun startFree() {}
+
     /** The place shared during a walk replaces it. */
     fun replaceWalk() {}
 
@@ -431,6 +434,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                     phase == Phase.PREVIEW && ui.nav.trip != null -> TripPreview(ui, actions, cancel)
                     phase == Phase.PREVIEW -> Preview(ui, actions, changeStart, cancel)
                     phase == Phase.NAVIGATING -> Navigating(ui, actions::reroute, actions::skipStart, actions::stop)
+                    phase == Phase.FREE -> FreeRide(ui, actions::stop)
                     else -> Arrived(ui.nav, actions::history, actions::changeToWalk, cancel)
                 }
             }
@@ -705,6 +709,7 @@ private fun Start(ui: MainUi, actions: MainActions, onSet: (FavouriteKind) -> Un
                     )
                 }
             }
+            FreeRow(ui.mode, actions::startFree)
             HistoryRow(ui.lastJourney, actions::history)
         }
     }
@@ -712,6 +717,62 @@ private fun Start(ui: MainUi, actions: MainActions, onSet: (FavouriteKind) -> Un
         ?.let { ProblemCard(searchProblemText(it)) }
     ui.nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
+}
+
+/**
+ * Starts a free ride on the watch, or a free walk outside cycle mode
+ * (docs/navigation.md, "Free ride").
+ */
+@Composable
+private fun FreeRow(mode: TravelMode, onStart: () -> Unit) {
+    val ride = mode == TravelMode.CYCLE
+    PanelRow(modeIcon(if (ride) TravelMode.CYCLE else TravelMode.WALK), stringResource(if (ride) R.string.free_ride else R.string.free_walk), onStart) {
+        Text(
+            stringResource(R.string.free_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * A free ride the phone started: the watch records it, and the phone tells
+ * it the street, the area and what is nearby until Stop, which ends only
+ * the phone's part.
+ */
+@Composable
+private fun FreeRide(ui: MainUi, onStop: () -> Unit) {
+    val ride = ui.nav.mode == TravelMode.CYCLE
+    Text(
+        stringResource(R.string.on_watch_label),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Text(
+        stringResource(if (ride) R.string.free_ride else R.string.free_walk),
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Text(
+        stringResource(if (ride) R.string.free_running_ride else R.string.free_running_walk),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    WatchStatus(ui.watch)
+    Button(
+        onClick = onStop,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+    ) {
+        Icon(Icons.Default.Close, null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.stop_navigation))
+    }
 }
 
 /**

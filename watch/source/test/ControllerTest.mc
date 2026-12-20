@@ -995,3 +995,116 @@ function controllerPointsTheWayBackToTheStart(logger as Logger) as Boolean {
     Application.Storage.deleteValue("free.ride");
     return true;
 }
+
+//! A free ride asks the phone what is around every 100 m, after a turn
+//! once 25 m on, and never within 5 s of the last request.
+(:test)
+function controllerAsksThePhoneWhatIsAroundAsItGoes(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(true);
+    var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 5.0f, 0);
+    Test.assertEqual(c.heresAsked, 1);
+    var p = grid.toDegrees(0.0f, 60.0f);
+    c.updatePosition(p[0], p[1], 0.0f, 5.0f, 12);
+    Test.assertEqual(c.heresAsked, 1);
+    p = grid.toDegrees(0.0f, 110.0f);
+    c.updatePosition(p[0], p[1], 0.0f, 5.0f, 22);
+    Test.assertEqual(c.heresAsked, 2);
+    // East at the corner: the heading turns over two fixes.
+    var east = (Math.PI / 2).toFloat();
+    p = grid.toDegrees(15.0f, 110.0f);
+    c.updatePosition(p[0], p[1], east, 5.0f, 25);
+    Test.assertEqual(c.heresAsked, 2);
+    p = grid.toDegrees(30.0f, 110.0f);
+    c.updatePosition(p[0], p[1], east, 5.0f, 28);
+    Test.assertEqual(c.heresAsked, 3);
+    var message = c.hereMessage();
+    Test.assertEqual(message["t"] as String, "here");
+    Test.assertEqual(message["ride"] as Number, 1);
+    Test.assert((message["hdg"] as Number) > 60 && (message["hdg"] as Number) < 90);
+    Test.assert(((message["lat"] as Double) - p[0]).abs() < 0.000001d);
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}
+
+//! The phone's answer names the street and the area, and lists what is
+//! nearby, nearest first; a new area shows as a toast.
+(:test)
+function controllerShowsWhatThePhoneSaysIsAround(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(true);
+    var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 5.0f, 0);
+    var tap = grid.toDegrees(0.0f, 300.0f);
+    var cafe = grid.toDegrees(100.0f, 0.0f);
+    c.onMessage({
+        "t" => "here", "st" => "Overtoom", "ar" => "De Baarsjes",
+        "nb" => [[0, "", tap[0], tap[1]], [3, "Mundi", cafe[0], cafe[1]], ["broken"]], "lm" => []
+    });
+    Test.assertEqual(c.freeStreet, "Overtoom");
+    Test.assertEqual(c.freeArea, "De Baarsjes");
+    // The first area is no news.
+    Test.assert(c.toast == null);
+    var places = c.nearbyPlaces();
+    Test.assertEqual(places.size(), 2);
+    Test.assertEqual(places[0][0] as Number, 3);
+    Test.assert(((places[0][2] as Float) - 100.0f).abs() < 1.0f);
+    // East of a rider heading north: 90° clockwise.
+    Test.assert(((places[0][3] as Float) - Math.PI / 2).abs() < 0.01f);
+    Test.assertEqual(places[1][0] as Number, 0);
+    c.onMessage({"t" => "here", "ar" => "Oud-West"});
+    Test.assertEqual(c.toast as String, "Now in Oud-West");
+    Test.assertEqual(c.freeStreet, "");
+    Test.assertEqual(c.nearbyPlaces().size(), 0);
+    // The street no longer holds 150 m from where it was asked.
+    c.onMessage({"t" => "here", "st" => "Overtoom"});
+    var far = grid.toDegrees(0.0f, 160.0f);
+    c.updatePosition(far[0], far[1], 0.0f, 5.0f, 2);
+    Test.assertEqual(c.freeStreet, "");
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}
+
+//! A free walk names each landmark it passes within 40 m, once; a ride
+//! names none.
+(:test)
+function controllerNamesTheLandmarksAWalkPasses(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(false);
+    var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 1.4f, 0);
+    var tower = grid.toDegrees(0.0f, 100.0f);
+    c.onMessage({"t" => "here", "lm" => [["Westertoren", tower[0], tower[1]]]});
+    Test.assert(c.toast == null);
+    var near = grid.toDegrees(0.0f, 70.0f);
+    c.updatePosition(near[0], near[1], 0.0f, 1.4f, 20);
+    Test.assertEqual(c.toast as String, "Westertoren");
+    c.toast = null;
+    var nearer = grid.toDegrees(0.0f, 90.0f);
+    c.updatePosition(nearer[0], nearer[1], 0.0f, 1.4f, 30);
+    Test.assert(c.toast == null);
+    Application.Storage.deleteValue("free.ride");
+
+    var ride = new NavController();
+    ride.startFree(true);
+    ride.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 5.0f, 0);
+    ride.onMessage({"t" => "here", "lm" => [["Westertoren", tower[0], tower[1]]]});
+    ride.updatePosition(nearer[0], nearer[1], 0.0f, 5.0f, 20);
+    Test.assert(ride.toast == null);
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}
+
+//! Free ride on the phone starts one on the watch, unless it records already.
+(:test)
+function controllerStartsAFreeRideThePhoneAsksFor(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.onMessage({"t" => "free", "ride" => 1});
+    Test.assert(c.isFree());
+    Test.assert(c.recorder.isRide());
+    c.onMessage({"t" => "free", "ride" => 0});
+    Test.assert(c.recorder.isRide());
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}

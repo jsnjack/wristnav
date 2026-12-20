@@ -117,4 +117,20 @@ class SendQueueTest {
         q.next()
         assertNull(q.next())
     }
+
+    @Test
+    fun onlyTheLatestHereAnswerWaitsAheadOfTheChunks() {
+        val q = SendQueue()
+        q.add(chunk(7, 0))
+        q.add(mapOf("t" to "here", "st" to "Overtoom"))
+        q.add(mapOf("t" to "here", "st" to "Kinkerstraat"))
+        assertEquals(listOf("here", "streets 7/0"), q.labels())
+        assertEquals("Kinkerstraat", q.messages().first()["st"])
+        // A failed answer that a newer one replaced does not go again.
+        val old = q.next()!!
+        q.add(mapOf("t" to "here", "st" to "Bilderdijkstraat"))
+        q.retry(old)
+        assertEquals(listOf("here", "streets 7/0"), q.labels())
+        assertEquals("Bilderdijkstraat", q.messages().first()["st"])
+    }
 }

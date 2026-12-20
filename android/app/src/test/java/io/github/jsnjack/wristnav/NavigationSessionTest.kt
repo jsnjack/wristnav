@@ -1,6 +1,8 @@
 package io.github.jsnjack.wristnav
 
 import io.github.jsnjack.wristnav.Fixtures.at
+import io.github.jsnjack.wristnav.explore.Explorer
+import io.github.jsnjack.wristnav.explore.Here
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.HistoryLog
@@ -21,6 +23,8 @@ import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetKind
 import io.github.jsnjack.wristnav.streets.NamedLine
+import io.github.jsnjack.wristnav.streets.Poi
+import io.github.jsnjack.wristnav.streets.PoiKind
 import io.github.jsnjack.wristnav.streets.StreetData
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
@@ -139,6 +143,7 @@ class NavigationSessionTest {
         val streets: FakeStreets = FakeStreets(),
         scope: CoroutineScope,
         config: (TravelMode) -> SessionConfig = { SessionConfig(WatchConfig(mode = it)) },
+        explorer: Explorer? = null,
     ) {
         val watch = RecordingWatch()
         val history = RecordingHistory()
@@ -151,7 +156,7 @@ class NavigationSessionTest {
         val session = NavigationSession(
             router, streets, watch, scope, { id++ }, config,
             retryDelay = { delays.add(it) }, log = { logged.add(it) }, clock = { clock }, history = history,
-            reopenDelay = { reopen.await() },
+            reopenDelay = { reopen.await() }, explorer = explorer,
         )
         val state: NavState get() = session.state.value
 
@@ -909,5 +914,107 @@ class NavigationSessionTest {
         assertEquals(Phase.PLANNING, h.state.phase)
         h.session.noStart(place, TravelMode.CYCLE)
         assertEquals(NavState(Phase.IDLE, place, mode = TravelMode.CYCLE), h.state)
+    }
+
+    @Test
+    fun aFreeRideFromThePhoneAsksTheWatchAndOpensTheApp() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.session.startFree(TravelMode.CYCLE)
+        assertEquals(Phase.FREE, h.state.phase)
+        assertEquals(TravelMode.CYCLE, h.state.mode)
+        assertEquals(listOf(mapOf("t" to "free", "ride" to 1)), h.watch.sent)
+        assertEquals(1, h.watch.opened)
+        // No hello within the wait: the watch asks once more.
+        h.reopen.complete(Unit)
+        h.session.reopenJob?.join()
+        assertEquals(2, h.watch.opened)
+    }
+
+    @Test
+    fun aFreeWalkOutsideCycleModeIsAWalk() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.session.startFree(TravelMode.TRANSIT)
+        assertEquals(TravelMode.WALK, h.state.mode)
+        assertEquals(mapOf("t" to "free", "ride" to 0), h.watch.sent.single())
+    }
+
+    @Test
+    fun eachHelloAsksForTheFreeRideUntilTheWatchAsksHere() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.session.startFree(TravelMode.CYCLE)
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1))
+        assertEquals(listOf("free", "free"), h.watch.types())
+        h.session.onWatchMessage(WatchMessage.Here(start, 90, walking = false))
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1))
+        assertEquals(listOf("free", "free"), h.watch.types())
+    }
+
+    @Test
+    fun aFreeRideEndsOnThePhoneWhenItEndsOnTheWatch() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.session.startFree(TravelMode.CYCLE)
+        h.session.onWatchMessage(WatchMessage.Stop())
+        assertEquals(Phase.IDLE, h.state.phase)
+    }
+
+    @Test
+    fun stopOnThePhoneLeavesTheWatchRecording() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.session.startFree(TravelMode.WALK)
+        h.session.stop()
+        assertEquals(Phase.IDLE, h.state.phase)
+        assertEquals(listOf("free"), h.watch.types())
+    }
+
+    @Test
+    fun theWatchAsksHereAndGetsTheStreetAndWhatIsNear() = test { scope ->
+        val water = Poi("", PoiKind.WATER, at(40.0, 0.0))
+        val asked = ArrayList<Triple<LatLon, Int?, Boolean>>()
+        val explorer = Explorer { position, heading, walking ->
+            asked.add(Triple(position, heading, walking))
+            Here("Overtoom", "De Baarsjes", listOf(water), emptyList())
+        }
+        // In any phase: a free ride may have started on the watch alone.
+        val h = Harness(FakeRouter(), scope = scope, explorer = explorer)
+        h.session.onWatchMessage(WatchMessage.Here(start, 270, walking = false))
+        h.session.hereJob?.join()
+        assertEquals(listOf(Triple(start, 270, false)), asked)
+        val answer = h.watch.sent.single()
+        assertEquals("here", answer["t"])
+        assertEquals("Overtoom", answer["st"])
+        assertEquals("De Baarsjes", answer["ar"])
+        assertEquals(listOf(listOf(0, "", water.at.lat, water.at.lon)), answer["nb"])
+        // The log tells what was answered, never where.
+        assertTrue(h.logged.contains("here: answered, a street, an area, 1 nearby, 0 landmarks"))
+    }
+
+    @Test
+    fun onlyTheLatestHereWaitsWhileOneIsAnswered() = test { scope ->
+        val gate = CompletableDeferred<Unit>()
+        val asked = ArrayList<Int?>()
+        val explorer = Explorer { _, heading, _ ->
+            asked.add(heading)
+            gate.await()
+            Here(null, null, emptyList(), emptyList())
+        }
+        val h = Harness(FakeRouter(), scope = scope, explorer = explorer)
+        h.session.onWatchMessage(WatchMessage.Here(start, 1, walking = true))
+        yield()
+        h.session.onWatchMessage(WatchMessage.Here(start, 2, walking = true))
+        h.session.onWatchMessage(WatchMessage.Here(start, 3, walking = true))
+        gate.complete(Unit)
+        h.session.hereJob?.join()
+        assertEquals(listOf(1, 3), asked)
+        assertEquals(listOf("here", "here"), h.watch.types())
+    }
+
+    @Test
+    fun failedTilesAnswerNothingAndLogNoTile() = test { scope ->
+        val explorer = Explorer { _, _, _ -> throw StreetsException("tile 14/8413/5384 failed") }
+        val h = Harness(FakeRouter(), scope = scope, explorer = explorer)
+        h.session.onWatchMessage(WatchMessage.Here(start, null, walking = true))
+        h.session.hereJob?.join()
+        assertTrue(h.watch.sent.isEmpty())
+        assertEquals(listOf("here: no answer, the map tiles failed"), h.logged)
     }
 }

@@ -36,6 +36,8 @@ carries the track on into it.
 | `streets` | `sid`, `seq`, `of`, `n`, `data` | One chunk of a street set. |
 | `stop` | | Navigation ended on the phone. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
+| `free` | `ride` | Free ride on the phone: start a free ride (`ride` 1) or walk (0) unless the watch records already (since 0.32). |
+| `here` | `st`, `ar`, `nb`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |
 
 - `id`: the route id; `sid`: the street set it is drawn with (−1 when none yet).
   A route with the id the watch follows, the same number of points and the
@@ -138,7 +140,33 @@ and main streets on top whatever the order.
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
+| `here` | `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
 | `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after this reached the phone. |
+
+### A free ride's surroundings
+
+During a free ride or walk (docs/navigation.md, "Free ride") the watch
+sends `here` on its first fix, then whenever the rider has gone 100 m since
+the last one, or turned by 60° and gone 25 m, at most every 5 s; only while
+the phone is connected. The phone answers from the zoom-14 map tiles around
+the position, the four nearest it (`Surroundings`, docs/streets.md):
+
+- `st`: the named street within 30 m, where one crossing the rider's way
+  counts 15 m farther, so at a junction the street ahead wins. Left out
+  when there is none.
+- `ar`: the area: the nearest quarter within 600 m, else suburb, village or
+  town within 2 km, else the city within 5 km, else neighbourhood or hamlet
+  within 600 m. Left out when there is none.
+- `nb`: the nearest drinking water, toilets, bike shop and café, one of
+  each at most, as `[kind, name, lat, lon]`: kind 0 water, 1 toilets, 2 bike
+  shop, 3 café; name "" when the map has none.
+- `lm`: on a walk, up to 6 named museums, attractions, castles, monuments
+  and places of worship within 300 m, nearest first, as `[name, lat, lon]`.
+  The watch announces each within 40 m, once.
+
+Names are cut to 32 characters. The watch keeps the street until the rider
+is 150 m from where it was asked. A free ride the phone started (`free`)
+gets `free` again with each hello until the first `here` shows it runs.
 
 ### The walk's summary
 
@@ -194,7 +222,7 @@ still waiting, so a reroute never waits behind a street set. So do `deps`. A
 newer route replaces any route still queued and drops the `deps` of the old
 one, a newer street set replaces older chunks, newer `deps` those of the same
 ride, `stop` drops them all, and a chunk already queued or on its way is not queued
-again. The watch ignores chunks of the set it already holds, so a copy is
+again. Of the `here` answers only the latest waits. The watch ignores chunks of the set it already holds, so a copy is
 never indexed twice. The hello repairs anything lost: the phone resends the route when the watch's `id`
 differs from the current one, and the street set when `sid` differs, but for
 the chunks listed in `have` when `psid` is the current set: those reached the

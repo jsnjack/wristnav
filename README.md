@@ -15,7 +15,7 @@ between. The phone keeps a history of every walk, ride and trip.
 
 | Pick a place | Check the route | Public transport | History |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/phone-start.png" width="180" alt="Phone start screen with favourites, Walk, Cycle and Public transport, saved routes and History"> | <img src="docs/screenshots/phone-route.png" width="180" alt="Phone route preview to Amsterdam Centraal: times by foot, bike and public transport, 970 m, 5 turns, Send walk to watch"> | <img src="docs/screenshots/phone-transit.png" width="180" alt="Phone public transport trip to Noorderpark: walk, tram 52 from Vijzelgracht, walk, drawn on the map"> | <img src="docs/screenshots/phone-history.png" width="180" alt="Phone History: a heatmap of the ways walked and this week's time walking, cycling and on public transport"> |
+| <img src="docs/screenshots/phone-start.png" width="180" alt="Phone start screen with favourites, Walk, Cycle and Public transport, saved routes, Free walk and History"> | <img src="docs/screenshots/phone-route.png" width="180" alt="Phone route preview to Amsterdam Centraal: times by foot, bike and public transport, 970 m, 5 turns, Send walk to watch"> | <img src="docs/screenshots/phone-transit.png" width="180" alt="Phone public transport trip to Noorderpark: walk, tram 52 from Vijzelgracht, walk, drawn on the map"> | <img src="docs/screenshots/phone-history.png" width="180" alt="Phone History: a heatmap of the ways walked and this week's time walking, cycling and on public transport"> |
 
 The watch screens come from the demo walk in the Connect IQ simulator, and
 the phone screens from the app's screenshot tests over real OpenFreeMap maps.
@@ -136,14 +136,32 @@ route at any time, and **Stop** to end the navigation.
 
 ### Free ride
 
-To only record a ride or a walk, press **START** on the waiting page and
-choose **Free ride** or **Free walk**. The watch records at once and shows the
-timer, distance, speed (pace on foot) and heart rate, without a map. **UP**
-or **DOWN** shows the Explore page: an arrow back to where you started with
-its distance, and the wind (headwind, tailwind or crosswind) from Garmin's
-weather. **START** or **BACK** pauses it; end it as any walk with **End ride** or **Save to
-Garmin**. It shows in History as "Free ride". If you send a route from the
-phone during a free ride, the watch guides you and the recording carries on.
+To only record a ride or a walk, tap **Free ride** on the phone's start panel
+(**Free walk** outside cycle mode), or press **START** on the watch's waiting
+page and choose **Free ride** or **Free walk**. The watch records at once,
+without a map, on three pages that **DOWN** and **UP** switch between:
+
+| Page | Shows |
+|------|-------|
+| Numbers | the street you are on, timer, distance, speed (pace on foot) and heart rate |
+| Explore | the neighbourhood or town, an arrow back to where you started with its distance, and the wind (headwind, tailwind or crosswind) from Garmin's weather |
+| Nearby | the nearest drinking water, toilets, bike shop and café, each with its distance and an arrow |
+
+| Numbers | Explore | Nearby |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/watch-free.png" width="180" alt="Free walk numbers: Prins Hendrikkade in the top strip, timer, distance, pace and heart rate"> | <img src="docs/screenshots/watch-explore.png" width="180" alt="Explore page in Centrum: an arrow 810 m back to the start, and a crosswind of 13 km/h"> | <img src="docs/screenshots/watch-nearby.png" width="180" alt="Nearby page: café 35 m, water 180 m, bike shop 180 m and toilets 400 m, each with an arrow"> |
+
+A new neighbourhood shows as "Now in Jordaan". On a walk the watch also names
+the museums, monuments and other landmarks you pass, with a short buzz. The
+street, the area and the places come from the phone, from the same
+OpenFreeMap tiles as the routes, so they need the phone app running: a free
+ride started on the phone keeps it running. Without the phone the numbers,
+the way back and the wind still work.
+
+**START** or **BACK** pauses it; end it as any walk with **End ride** or
+**Save to Garmin**. It shows in History as "Free ride". If you send a route
+from the phone during a free ride, the watch guides you and the recording
+carries on.
 
 ### Public transport
 

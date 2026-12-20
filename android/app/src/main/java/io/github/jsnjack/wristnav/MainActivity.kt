@@ -115,6 +115,8 @@ class MainActivity : ComponentActivity() {
 
         override fun stop() = navigator.stop()
 
+        override fun startFree() = navigator.startFree()
+
         override fun replaceWalk() = navigator.replaceWalk()
 
         override fun keepWalk() = navigator.keepWalk()
