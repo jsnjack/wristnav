@@ -82,6 +82,8 @@ class MapView extends WatchUi.View {
     const FREE_MAP_RADIUS = 64.0f;
     const FREE_MAP_MAX_SCALE = 2.4f;
     const FREE_MAP_TEXT_Y = 200;
+    // The sunset shows on Explore from two hours before it.
+    const SUNSET_AHEAD_SECONDS = 7200;
 
     private var _c as NavController;
     // The current map transform, set at the start of each map draw.
@@ -1173,15 +1175,16 @@ class MapView extends WatchUi.View {
         return fit < FREE_MAP_MAX_SCALE ? fit : FREE_MAP_MAX_SCALE;
     }
 
-    //! The free ride's numbers, in the data page's layout: the timer, the
-    //! distance, the speed (pace for a walk) and the heart rate.
+    //! The free ride's numbers, in the data page's layout: the timer and the
+    //! distance, then for a ride the speed and the average speed, for a walk
+    //! the pace and the climb.
     private function drawFreeNumbers(dc as Dc) as Void {
         var ride = _c.recorder.isRide();
         var info = Activity.getActivityInfo();
         var timer = "0:00";
         var distance = "0.00";
         var speed = null as Float?;
-        var heart = "--";
+        var fourth = "--";
         if (info != null) {
             if (info.timerTime != null) {
                 timer = Format.clock(info.timerTime as Number);
@@ -1192,8 +1195,10 @@ class MapView extends WatchUi.View {
             if (_c.hasFix && !_c.gpsLost()) {
                 speed = info.currentSpeed;
             }
-            if (info.currentHeartRate != null) {
-                heart = (info.currentHeartRate as Number).format("%d");
+            if (ride) {
+                fourth = Format.speed(info.averageSpeed);
+            } else if (info.totalAscent != null) {
+                fourth = (info.totalAscent as Number).format("%d");
             }
         }
         drawFreeStrip(dc, freeTitle());
@@ -1205,7 +1210,7 @@ class MapView extends WatchUi.View {
         drawField(dc, 80, 60, "TIMER", timer);
         drawField(dc, 180, 60, "km", distance);
         drawField(dc, 80, 138, ride ? "km/h" : "PACE", ride ? Format.speed(speed) : Format.pace(speed));
-        drawField(dc, 180, 138, "HEART", heart);
+        drawField(dc, 180, 138, ride ? "AVG km/h" : "CLIMB m", fourth);
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
         if (_c.gpsSearching()) {
             drawGpsRing(dc);
@@ -1256,9 +1261,11 @@ class MapView extends WatchUi.View {
         drawToast(dc, 24);
     }
 
-    //! The free ride's Explore page (UP or DOWN): an arrow to where the
-    //! recording began with its distance, and the wind from the watch's
-    //! weather, both turned with the heading (docs/navigation.md, "Free ride").
+    //! The free ride's Explore page: an arrow to where the recording began
+    //! with its distance and the time back at the pace so far, and the wind
+    //! from the watch's weather, both turned with the heading; in the two
+    //! hours before sunset the sunset instead of the wind
+    //! (docs/navigation.md, "Free ride").
     private function drawExplore(dc as Dc) as Void {
         drawFreeStrip(dc, _c.freeArea.equals("") ? "Explore" : _c.freeArea);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
@@ -1270,24 +1277,55 @@ class MapView extends WatchUi.View {
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(80, 70, Graphics.FONT_XTINY, "TO START", center);
         if (back != null) {
-            Draw.pointer(dc, 80, 108, 20, back[1], _c.gpsLost() ? _muted : _fg);
+            Draw.pointer(dc, 80, 106, 20, back[1], _c.gpsLost() ? _muted : _fg);
         }
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(80, 156, Graphics.FONT_SMALL, back != null ? Format.distance(back[0]) : "--", center);
-        var wind = _c.wind();
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(180, 70, Graphics.FONT_XTINY, wind != null ? Format.windSide(wind[1]) : "WIND", center);
-        if (wind != null && wind[0] >= 0.5f) {
-            // The arrow shows where the air goes, so from ahead it points at the rider.
-            Draw.pointer(dc, 180, 108, 20, wind[1] + Math.PI.toFloat(), _accent);
+        dc.drawText(80, 146, Graphics.FONT_SMALL, back != null ? Format.distance(back[0]) : "--", center);
+        var minutes = _c.minutesBack();
+        if (minutes != null) {
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(80, 172, Graphics.FONT_XTINY, Format.duration(minutes), center);
         }
-        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(180, 156, Graphics.FONT_SMALL, wind != null ? (wind[0] * 3.6f + 0.5f).toNumber().format("%d") + " km/h" : "--", center);
+        var sunset = _c.sunset();
+        var left = sunset != null ? sunset - _c.epochNow() : -1;
+        if (sunset != null && left > 0 && left <= SUNSET_AHEAD_SECONDS) {
+            drawSunset(dc, sunset, left);
+        } else {
+            drawWind(dc);
+        }
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
         if (_c.gpsSearching()) {
             drawGpsRing(dc);
         }
         drawToast(dc, 24);
+    }
+
+    //! Explore's right half before sunset: its time, and how long until it.
+    private function drawSunset(dc as Dc, sunset as Number, left as Number) as Void {
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(180, 70, Graphics.FONT_XTINY, "SUNSET", center);
+        dc.setColor(_warn, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(180, 108, Graphics.FONT_MEDIUM, clockAt(sunset), center);
+        var minutes = (left + 59) / 60;
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(180, 146, Graphics.FONT_XTINY,
+            "in " + (minutes < 60 ? minutes.format("%d") + " min" : (minutes / 60).format("%d") + ":" + (minutes % 60).format("%02d")), center);
+    }
+
+    //! Explore's right half: the wind, as an arrow where the air goes and
+    //! its speed.
+    private function drawWind(dc as Dc) as Void {
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var wind = _c.wind();
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(180, 70, Graphics.FONT_XTINY, wind != null ? Format.windSide(wind[1]) : "WIND", center);
+        if (wind != null && wind[0] >= 0.5f) {
+            // The arrow shows where the air goes, so from ahead it points at the rider.
+            Draw.pointer(dc, 180, 106, 20, wind[1] + Math.PI.toFloat(), _accent);
+        }
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(180, 146, Graphics.FONT_SMALL, wind != null ? (wind[0] * 3.6f + 0.5f).toNumber().format("%d") + " km/h" : "--", center);
     }
 
     //! The part of the walk done, as an arc round the screen's edge below

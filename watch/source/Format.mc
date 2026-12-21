@@ -38,6 +38,22 @@ module Format {
         return (metres / speed / 60.0f + 0.5f).toNumber();
     }
 
+    //! Whole minutes back over metres at the pace so far: covered metres in
+    //! timerMs of the timer. Null in the first minute or 100 m, when the
+    //! pace says little yet.
+    function minutesBack(metres as Float, covered as Float, timerMs as Number) as Number? {
+        if (timerMs < 60000 || covered < 100.0f) {
+            return null;
+        }
+        return minutesFor(metres, covered * 1000.0f / timerMs);
+    }
+
+    //! True when a way back of minutesBack, set out on at now (seconds since
+    //! 1970), ends after a sunset still to come.
+    function backAfterSunset(now as Number, minutesBack as Number, sunset as Number) as Boolean {
+        return now < sunset && now + minutesBack * 60 > sunset;
+    }
+
     //! The time of day minutesLater after minuteOfDay (hour × 60 + minute):
     //! "14:32", or "2:32" on a watch set to 12 hours.
     function clockAfter(minuteOfDay as Number, minutesLater as Number, is24Hour as Boolean) as String {

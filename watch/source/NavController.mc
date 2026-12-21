@@ -260,6 +260,12 @@ class NavController {
     private var _startLat as Double = 0.0d;
     private var _startLon as Double = 0.0d;
     private var _hasStart as Boolean = false;
+    // The free ride's warning that the way back ends after sunset, given once.
+    private var _sunsetWarned as Boolean = false;
+    // Today's sunset (seconds since 1970, null without the watch's weather)
+    // and the minute it was worked out in.
+    private var _sunset as Number? = null;
+    private var _sunsetMinute as Number = -1;
     private var _aboardSeconds as Number = 0;
     private var _aboardSince as Number = -1;
     // The rides taken, as "rides" of the summary lists them, and the one the
@@ -583,13 +589,7 @@ class NavController {
     //! True between sunrise and sunset at the walk's origin or the last known
     //! position; without either, or where the sun does not set, by the clock.
     private function isDaytime() as Boolean {
-        var location = null as Position.Location?;
-        var grid = projection;
-        if (grid != null) {
-            location = new Position.Location({:latitude => grid.lat0, :longitude => grid.lon0, :format => :degrees});
-        } else {
-            location = Position.getInfo().position;
-        }
+        var location = sunLocation();
         var today = Time.now();
         if (location != null && Toybox has :Weather && Weather has :getSunrise) {
             var rise = Weather.getSunrise(location, today);
@@ -600,6 +600,60 @@ class NavController {
         }
         var hour = System.getClockTime().hour;
         return hour >= DAY_START_HOUR && hour < DAY_END_HOUR;
+    }
+
+    //! Where the sun rises and sets for this walk: its origin, else the
+    //! last known position; null without either.
+    private function sunLocation() as Position.Location? {
+        var grid = projection;
+        if (grid != null) {
+            return new Position.Location({:latitude => grid.lat0, :longitude => grid.lon0, :format => :degrees});
+        }
+        return Position.getInfo().position;
+    }
+
+    //! Today's sunset in seconds since 1970, or null without the watch's
+    //! weather or where the sun does not set; worked out once a minute.
+    function sunset() as Number? {
+        var minute = epochNow() / 60;
+        if (minute != _sunsetMinute) {
+            _sunsetMinute = minute;
+            _sunset = null;
+            var location = sunLocation();
+            if (location != null && Toybox has :Weather && Weather has :getSunset) {
+                var set = Weather.getSunset(location, new Time.Moment(epochNow()));
+                _sunset = set != null ? set.value() : null;
+            }
+        }
+        return _sunset;
+    }
+
+    //! Minutes back to the start at the pace so far, or null before a fix,
+    //! a minute of the timer and 100 m (Format.minutesBack).
+    function minutesBack() as Number? {
+        var back = wayBack();
+        var info = Activity.getActivityInfo();
+        if (back == null || info == null || info.elapsedDistance == null || info.timerTime == null) {
+            return null;
+        }
+        return Format.minutesBack(back[0], info.elapsedDistance as Float, info.timerTime as Number);
+    }
+
+    //! Buzzes once in a free ride or walk when the way back to the start,
+    //! at the pace so far, would end after sunset. Runs once a minute.
+    private function checkSunset() as Void {
+        if (_sunsetWarned || !isFree()) {
+            return;
+        }
+        var set = sunset();
+        var back = minutesBack();
+        if (set != null && back != null && Format.backAfterSunset(epochNow(), back, set)) {
+            _sunsetWarned = true;
+            Log.line("sunset: back " + back + " min, after it");
+            showToast("Back after sunset");
+            Buzz.long();
+            WatchUi.requestUpdate();
+        }
     }
 
     //! Moves one zoom step closer (UP) or wider (DOWN). Returns false at the end of the range.
@@ -1231,6 +1285,7 @@ class NavController {
         _walkIds = [] as Array<Number>;
         _walkDestination = "";
         _hasStart = false;
+        _sunsetWarned = false;
         _aboardSeconds = 0;
         _aboardSince = -1;
         _aboardRide = null;
@@ -1334,6 +1389,7 @@ class NavController {
         if (minute != _shownMinute) {
             _shownMinute = minute;
             WatchUi.requestUpdate();
+            checkSunset();
         }
         if (ticks % (PHONE_CHECK_MS / TICK_MS) == 0) {
             checkPhone();

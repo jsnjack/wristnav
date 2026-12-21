@@ -203,16 +203,22 @@ pages then; DOWN goes to the next and UP back
   turns, so turning does not change the zoom, and comes no closer than the
   route map's closest zoom (`MapView.freeScale`). It shows no streets.
 - **Numbers** (`MapView.drawFreeNumbers`), in the data page's layout, with
-  the same top strip: the timer, the distance, the speed (pace for a walk)
-  and the heart rate from the activity, the time of day, and the GPS ring
-  while GPS searches.
+  the same top strip: the timer, the distance, and for a ride the speed and
+  the average speed, for a walk the pace and the climb (total ascent) from
+  the activity; the time of day, and the GPS ring while GPS searches.
 - **Explore** (`MapView.drawExplore`): the area the phone named in the top
   strip, else "Explore"; an arrow to where the recording began, its first
-  fix, with the distance in a straight line (`NavController.wayBack`), and
-  the wind from the watch's weather, Garmin's forecast that the phone syncs
+  fix, with the distance in a straight line (`NavController.wayBack`) and
+  the time back at the pace so far, the distance over the timer, from the
+  first minute and 100 m (`Format.minutesBack`). The right half shows the
+  wind from the watch's weather, Garmin's forecast that the phone syncs
   (`NavController.wind`): headwind within 45° of ahead, tailwind within 45°
   of behind, otherwise crosswind (`Format.windSide`), with its speed in
-  km/h and an arrow where the air goes.
+  km/h and an arrow where the air goes. In the two hours before sunset it
+  shows the sunset instead, its time and "in 1:10" (`NavController.sunset`,
+  from the watch's `Weather.getSunset`). When the time back would end
+  after sunset the watch buzzes once with "Back after sunset"
+  (`NavController.checkSunset`, once a minute).
 - **Nearby** (`MapView.drawNearby`): the nearest drinking water, toilets,
   bike shop and café the phone found, nearest first, each with its
   distance and an arrow; "Waiting for the phone" or "No phone" before any.

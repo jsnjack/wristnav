@@ -292,6 +292,22 @@ function formatsTimes(logger as Logger) as Boolean {
     return true;
 }
 
+//! The way back takes as long as the pace so far says, once there is a
+//! pace to go by, and runs past sunset when it ends after it.
+(:test)
+function formatsTheTimeBack(logger as Logger) as Boolean {
+    // 3 km in 15 minutes is 12 km/h: 2.1 km back takes 10.5 minutes.
+    Test.assertEqual(Format.minutesBack(2100.0f, 3000.0f, 15 * 60000) as Number, 11);
+    Test.assert(Format.minutesBack(2100.0f, 3000.0f, 59000) == null);
+    Test.assert(Format.minutesBack(2100.0f, 90.0f, 15 * 60000) == null);
+    var sunset = 1800000000;
+    Test.assert(Format.backAfterSunset(sunset - 20 * 60, 28, sunset));
+    Test.assert(!Format.backAfterSunset(sunset - 30 * 60, 28, sunset));
+    // After sunset there is nothing to warn of.
+    Test.assert(!Format.backAfterSunset(sunset + 60, 28, sunset));
+    return true;
+}
+
 //! A wind within 45° of ahead is a headwind, within 45° of behind a
 //! tailwind, and a crosswind between.
 (:test)
