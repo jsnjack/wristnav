@@ -79,6 +79,26 @@ class TileStreets(private val http: Http, private val tileJson: String = Tiles.T
         }
     }
 
+    /**
+     * The water, parks and streets of [tiles] that History's map sketches
+     * draw ([VectorTile.sketch]). Fails as a whole when one tile does.
+     */
+    suspend fun sketch(tiles: List<Tile>): List<MapShape> {
+        val template = template()
+        val each = coroutineScope {
+            val gate = Semaphore(PARALLEL)
+            tiles.map { tile ->
+                async {
+                    gate.withPermit {
+                        val bytes = bytes(template, tile)
+                        if (bytes == null) emptyList() else withContext(Dispatchers.Default) { VectorTile.sketch(bytes, tile) }
+                    }
+                }
+            }.awaitAll()
+        }
+        return each.flatten()
+    }
+
     /** The tile's bytes, from the disk cache when they are there; null for an empty tile. */
     private suspend fun bytes(template: String, tile: Tile): ByteArray? {
         val response = try {
@@ -196,13 +216,21 @@ object Tiles {
 /**
  * Reads the streets from a Mapbox Vector Tile (protobuf, specification 2.1):
  * the lines of its `transportation` layer, and their names from its
- * `transportation_name` layer, in the OpenMapTiles schema.
+ * `transportation_name` layer, in the OpenMapTiles schema; for History's
+ * map sketches also its water and parks.
  */
 object VectorTile {
     private const val LAYER = "transportation"
     private const val NAME_LAYER = "transportation_name"
     private const val PLACE_LAYER = "place"
     private const val POI_LAYER = "poi"
+    private const val WATER_LAYER = "water"
+    private const val WATERWAY_LAYER = "waterway"
+    private const val PARK_LAYER = "park"
+    private const val LANDCOVER_LAYER = "landcover"
+
+    /** The landcover classes a sketch draws as parks; farmland, sand and wetland stay land. */
+    private val GREEN = setOf("grass", "wood")
 
     /** Returns the streets and paths a walker can use, sorted into the watch's kinds. */
     fun streets(bytes: ByteArray, tile: Tile): List<Way> = read(bytes, tile).ways
@@ -225,12 +253,24 @@ object VectorTile {
         return TileFacts(sink.names.orEmpty(), sink.places.orEmpty(), sink.pois.orEmpty())
     }
 
+    /**
+     * What History's map sketch draws of this tile: water and parks (with
+     * grass and woods) as areas, waterways, streets by size and paths as
+     * lines. Tunnels are left out, as the map leaves them out.
+     */
+    fun sketch(bytes: ByteArray, tile: Tile): List<MapShape> {
+        val sink = Sink(shapes = ArrayList())
+        readInto(bytes, tile, sink)
+        return sink.shapes.orEmpty()
+    }
+
     /** The lists to fill; a layer whose list is null is skipped. */
     private class Sink(
         val ways: MutableList<Way>? = null,
         val names: MutableList<NamedLine>? = null,
         val places: MutableList<PlaceName>? = null,
         val pois: MutableList<Poi>? = null,
+        val shapes: MutableList<MapShape>? = null,
     )
 
     private fun readInto(bytes: ByteArray, tile: Tile, sink: Sink) {
@@ -286,6 +326,9 @@ object VectorTile {
                 else -> reader.skip(wire)
             }
         }
+        sink.shapes?.let { shapes ->
+            if (name in SKETCH_LAYERS) features.forEach { readShape(name, Feature.of(it, keys, values), extent, tile, shapes) }
+        }
         when (name) {
             LAYER -> sink.ways?.let { ways -> features.forEach { readLine(Feature.of(it, keys, values), extent, tile, ways, null) } }
             NAME_LAYER -> sink.names?.let { names -> features.forEach { readLine(Feature.of(it, keys, values), extent, tile, null, names) } }
@@ -336,6 +379,25 @@ object VectorTile {
             val points = (line.indices step 2).map { tile.toLatLon(line[it].toDouble(), line[it + 1].toDouble(), extent) }
             ways?.add(Way(kind, points))
             if (label != null) names?.add(NamedLine(label, points))
+        }
+    }
+
+    private val SKETCH_LAYERS = setOf(LAYER, WATER_LAYER, WATERWAY_LAYER, PARK_LAYER, LANDCOVER_LAYER)
+
+    private fun readShape(layer: String, feature: Feature, extent: Int, tile: Tile, shapes: MutableList<MapShape>) {
+        val cls = feature.properties["class"] as? String
+        val kind = when (layer) {
+            WATER_LAYER -> SketchKind.WATER
+            WATERWAY_LAYER -> SketchKind.WATERWAY
+            PARK_LAYER -> SketchKind.PARK
+            LANDCOVER_LAYER -> SketchKind.PARK.takeIf { cls in GREEN }
+            else -> SketchKind.road(cls).takeIf { feature.properties["brunnel"] != "tunnel" }
+        } ?: return
+        // A polygon's rings each start with MOVE_TO, so they read as lines; the area's fill closes them.
+        if (feature.type != (if (kind.area) POLYGON else LINESTRING)) return
+        for (line in lines(feature.geometry)) {
+            if (line.size < 4) continue
+            shapes.add(MapShape(kind, (line.indices step 2).map { tile.toLatLon(line[it].toDouble(), line[it + 1].toDouble(), extent) }))
         }
     }
 
@@ -432,6 +494,7 @@ object VectorTile {
 
     private const val POINT = 1
     private const val LINESTRING = 2
+    private const val POLYGON = 3
     private const val MOVE_TO = 1
     private const val LINE_TO = 2
     private const val CLOSE_PATH = 7

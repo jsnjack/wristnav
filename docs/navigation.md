@@ -720,6 +720,20 @@ a continent. The mode filter applies to the heatmap and to the all-time
 totals under it: how many activities the watch recorded, how far and how
 long (a trip's time aboard included).
 
+Since 0.34 each journey in the list shows its way over a sketch of the map
+around it (`Sketch`, `ui/Sketches.kt`): water, parks (with grass and woods)
+and streets by size, from the same OpenFreeMap tiles as the streets for the
+watch ([streets.md](streets.md#historys-sketches)), in muted colours so the
+way stands out. The way has an edge in the background's colour, a hollow dot
+where it set off and a full one where it ended; a ride on public transport
+is dashed in its line's colour. The square fits the way with 8 dp to spare
+and is at least 150 m across. Each sketch is drawn once per theme and kept
+as a PNG file in the app's cache (`TileSketches`, the newest 400), named by
+a hash, so the file names do not say where. While it loads the square stays
+plain; when its tiles cannot be had, as offline, the square and the way take
+the mode's colour, and the list tries again the next time it shows the
+journey.
+
 A journey's page charts its speed over time (`Speeds`): about 60 slices of
 at least 15 s from the first point to the last, each the metres covered in
 it at an even speed from one point to the next, smoothed over three slices.
@@ -759,7 +773,7 @@ name, or the destination's, gives that back.
 
 | Screen | Shows |
 |--------|-------|
-| History | The heatmap across the screen (a tap shows it full screen, where it pans and zooms; BACK returns), then **All time**: activities, km and time, and the speeds that time new walks and rides with how many journeys taught them ("Estimates: walking 4.5 km/h · cycling 18.6 km/h from 5 rides"; see "Your own speed"). **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters the heatmap, All time and the list; tapped again, all show), then every journey, newest first, under its month with the month's km: the shape of the way walked (the planned route until the watch reports; rides dashed), its name, mode, day and time, distance and moving time (total time where there is none, as for a trip). ⋮ holds **Delete all**, which asks first |
+| History | The heatmap across the screen (a tap shows it full screen, where it pans and zooms; BACK returns), then **All time**: activities, km and time, and the speeds that time new walks and rides with how many journeys taught them ("Estimates: walking 4.5 km/h · cycling 18.6 km/h from 5 rides"; see "Your own speed"). **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters the heatmap, All time and the list; tapped again, all show), then every journey, newest first, under its month with the month's km: the way walked over a sketch of the map around it (the planned route until the watch reports; rides dashed; without the tiles, the way on the mode's colour), its name, mode, day and time, distance and moving time (total time where there is none, as for a trip). ⋮ holds **Delete all**, which asks first |
 | A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then distance (against the plan, except for a trip), total time, moving time (not for a trip: its split shows its time on foot), avg pace or avg speed, elevation gain, avg and max heart rate, and reroutes when there were any; for a ride at a walking speed, "4.5 km/h is a walking speed" and **Change to walk**; **Speed**, the chart on a scale of round speeds and clock times, with the estimate's speed dashed and the top speed in its corner, or the time and speed of a moment tapped or dragged to; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival with its estimate, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Rename**, **Change to walk** (**Change to ride** for a walk; not for a trip), for a walk sent as a ride or the other way round, which moves its time to walking or cycling and asks first only when it was saved to Garmin, since Garmin Connect keeps its own copy; and **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
 
 During a walk Go there and Same way wait like a share: the phone asks

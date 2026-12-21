@@ -67,6 +67,35 @@ enum class PoiKind(val tileClass: String, val code: Int, val nearby: Boolean) {
 /** What one tile holds for a free ride: its named streets, places and points of interest. */
 data class TileFacts(val names: List<NamedLine>, val places: List<PlaceName>, val pois: List<Poi>)
 
+/**
+ * What History's map sketch draws (history.Sketch), from the bottom up:
+ * [area]s are filled, the rest are lines.
+ */
+enum class SketchKind(val area: Boolean) {
+    PARK(true),
+    WATER(true),
+    WATERWAY(false),
+    PATH(false),
+    MINOR(false),
+    MEDIUM(false),
+    MAJOR(false),
+    ;
+
+    companion object {
+        /** The kind of an OpenMapTiles transportation class, or null for one a sketch leaves out (railways, ferries). */
+        fun road(tileClass: String?): SketchKind? = when (tileClass) {
+            "motorway", "trunk", "primary", "secondary" -> MAJOR
+            "tertiary" -> MEDIUM
+            "minor", "service", "raceway", "busway" -> MINOR
+            "track", "path" -> PATH
+            else -> null
+        }
+    }
+}
+
+/** One area's ring or one line of History's map sketch. */
+class MapShape(val kind: SketchKind, val points: List<LatLon>)
+
 /** The streets near a route, and the names of those that have one. */
 data class StreetData(val ways: List<Way>, val names: List<NamedLine> = emptyList())
 

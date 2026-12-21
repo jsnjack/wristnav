@@ -89,6 +89,36 @@ The fixture `openfreemap-dam-14-8414-5384-places.pbf` is the same tile from
 build 20261214, cut down to its `place` layer and the `poi` features of the
 classes above.
 
+### History's sketches
+
+Each journey in History's list shows its way over a sketch of the map
+([navigation.md](navigation.md#history-history-uihistoryuikt)), read from
+the same tiles (`VectorTile.sketch`, `TileStreets.sketch`, `history.Sketch`).
+The square takes the highest zoom, up to 14, at which it spans at most one
+and a half tiles (`Sketch.zoom`), so it reads at most nine tiles, usually
+four: zoom 14 for a walk in town, 12 for a ride across Amsterdam. Finer
+detail would fall within one pixel. A sketch fails as a whole when one of
+its tiles does. It reads five layers:
+
+| Layer | Kept | Drawn as |
+|-------|------|----------|
+| `water` | every area | water |
+| `waterway` | every line | a thin water line |
+| `park` | every area | park |
+| `landcover` | grass, wood | park |
+| `transportation` | motorway to secondary; tertiary; minor, service, raceway, busway; track, path; never a tunnel (`SketchKind.road`) | streets in three widths, then paths |
+
+Railways, ferries and buildings are left out: at 56 dp they would only be
+noise. In central Amsterdam a tile downloads in 80 to 170 KB compressed
+(zoom 14 up to 530 KB, most of it buildings and points of interest), so a
+sketch costs a few hundred KB once; the tiles of a route's streets are
+often in the HTTP cache already, and a commute's tiles serve all its
+journeys. Reading a tile takes a few milliseconds.
+
+The fixtures `openfreemap-sketch-14-{8414,8415}-{5383,5384}.pbf` are the four
+tiles under the walk from Dam to Centraal (build 20261122), cut down to
+these layers and to the features near the walk's square.
+
 ## Encoding
 
 `StreetEncoder.encode` turns ways into street records:

@@ -45,6 +45,8 @@ import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitWhen
 import io.github.jsnjack.wristnav.transit.TransitousPlanner
 import io.github.jsnjack.wristnav.transit.Trip
+import io.github.jsnjack.wristnav.ui.Sketches
+import io.github.jsnjack.wristnav.ui.TileSketches
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -156,6 +158,9 @@ class Navigator(private val context: Context) {
     )
 
     private val tiles = TileStreets(http)
+
+    /** The map sketches behind the journeys in History's list, from the same tiles. */
+    val sketches: Sketches = TileSketches(tiles, File(context.cacheDir, "sketches"))
 
     private val session = NavigationSession(
         router = plans,

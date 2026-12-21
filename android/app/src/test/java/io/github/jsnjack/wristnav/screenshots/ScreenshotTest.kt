@@ -51,6 +51,7 @@ import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.Recorded
+import io.github.jsnjack.wristnav.history.SketchFrame
 import io.github.jsnjack.wristnav.nav.Delivery
 import io.github.jsnjack.wristnav.nav.ModePlans
 import io.github.jsnjack.wristnav.nav.ModeTime
@@ -61,6 +62,9 @@ import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.nav.Problem
 import io.github.jsnjack.wristnav.nav.StreetsStatus
+import io.github.jsnjack.wristnav.net.BytesResponse
+import io.github.jsnjack.wristnav.net.Http
+import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Valhalla
 import io.github.jsnjack.wristnav.route.WalkRoute
@@ -68,6 +72,7 @@ import io.github.jsnjack.wristnav.search.Favourite
 import io.github.jsnjack.wristnav.search.FavouriteKind
 import io.github.jsnjack.wristnav.search.SavedPlaces
 import io.github.jsnjack.wristnav.search.SavedRoute
+import io.github.jsnjack.wristnav.streets.TileStreets
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.ui.CyclingColor
@@ -82,16 +87,20 @@ import io.github.jsnjack.wristnav.transit.TripRoute
 import io.github.jsnjack.wristnav.ui.MainUi
 import io.github.jsnjack.wristnav.ui.MapModel
 import io.github.jsnjack.wristnav.ui.RerouteColor
+import io.github.jsnjack.wristnav.ui.Sketches
 import io.github.jsnjack.wristnav.ui.StopColor
 import io.github.jsnjack.wristnav.ui.RouteColor
 import io.github.jsnjack.wristnav.ui.SavedRoutesActions
 import io.github.jsnjack.wristnav.ui.SavedRoutesScreen
+import io.github.jsnjack.wristnav.ui.TileSketches
 import io.github.jsnjack.wristnav.ui.routeColor
 import io.github.jsnjack.wristnav.ui.WalkedColor
 import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
@@ -101,6 +110,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -133,6 +143,9 @@ private const val DARK = "w411dp-h891dp-port-night-420dpi"
 class ScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     @Test
     fun start() = capture("1-start") { Main(MainUi(watch = connected, here = dam)) }
@@ -305,17 +318,52 @@ class ScreenshotTest {
     }
 
     @Test
-    fun historyList() {
-        // Each activity's time moving; the trip's total time.
+    fun historyList() = historyList("9-history-list")
+
+    @Test
+    @Config(qualifiers = DARK)
+    fun historyListDark() = historyList("9-history-list-dark")
+
+    private fun historyList(name: String) {
+        // Each activity's time moving; the trip's total time. The walk to Centraal has
+        // its map sketch; the tiles of the others are missing, as offline.
         compose.setContent { Screen { History(journeys()) } }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Station Sloterdijk"))
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage(file("9-history-list"))
+        compose.onRoot().captureRoboImage(file(name))
     }
 
     @Composable
     private fun History(journeys: List<Journey>) =
-        HistoryScreen(journeys, today, amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
+        HistoryScreen(journeys, today, amsterdam, object : HistoryActions {}, sketches) { model, padding -> TestMap(model, padding) }
+
+    /**
+     * History's map sketches from the fixture tiles under the walk from Dam
+     * to Centraal (SketchTest); every other tile fails, as offline. Drawn
+     * at once, so the screenshot has them.
+     */
+    private val sketches by lazy {
+        val real = TileSketches(TileStreets(FixtureTiles()), folder.newFolder("sketches"))
+        object : Sketches {
+            override fun cached(frame: SketchFrame, dark: Boolean) = runBlocking { real.draw(frame, dark) }
+
+            override suspend fun draw(frame: SketchFrame, dark: Boolean) = real.draw(frame, dark)
+        }
+    }
+
+    private class FixtureTiles : Http {
+        override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean, cache: Boolean) =
+            HttpResponse(200, """{"tiles":["https://t.example/{z}/{x}/{y}.pbf"]}""")
+
+        override suspend fun post(url: String, body: String, contentType: String, headers: Map<String, String>) =
+            throw IOException("not here")
+
+        override suspend fun getBytes(url: String, cache: Boolean): BytesResponse {
+            val (z, x, y) = Regex("/(\\d+)/(\\d+)/(\\d+)\\.pbf$").find(url)!!.destructured
+            val bytes = javaClass.getResource("/tiles/openfreemap-sketch-$z-$x-$y.pbf")?.readBytes() ?: throw IOException("offline")
+            return BytesResponse(200, bytes)
+        }
+    }
 
     @Test
     fun journey() = capture("9-journey") {

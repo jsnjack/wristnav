@@ -231,7 +231,8 @@ What leaves the phone:
   destination's, when you search for a start) rounded to about 1 km, and to
   Android's geocoder (Google's on most phones) with an area of about 30 km
   around you. A point you tap on the map goes to Photon to be named.
-- OpenFreeMap serves the map tiles you look at and the tiles around the route.
+- OpenFreeMap serves the map tiles you look at, the tiles around the route,
+  and once those around each journey in History's list.
 - After an install or update, the phone uploads Wristnav's cycling profile to
   BRouter; it holds no data about you.
 - Favourites, recent destinations, saved routes and History stay on the phone

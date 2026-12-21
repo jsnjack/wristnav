@@ -229,7 +229,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         saved.SaveableStateProvider("history") {
-                            HistoryScreen(journeys, LocalDate.now(zone), zone, historyActions) { model, padding ->
+                            HistoryScreen(journeys, LocalDate.now(zone), zone, historyActions, navigator.sketches) { model, padding ->
                                 RouteMap(model, padding, null, Modifier.fillMaxSize())
                             }
                         }

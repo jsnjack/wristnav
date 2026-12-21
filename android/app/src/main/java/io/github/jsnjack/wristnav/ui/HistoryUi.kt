@@ -2,6 +2,8 @@ package io.github.jsnjack.wristnav.ui
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,6 +83,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -108,6 +112,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.jsnjack.wristnav.R
@@ -123,6 +128,7 @@ import io.github.jsnjack.wristnav.history.JourneyStop
 import io.github.jsnjack.wristnav.history.OwnSpeed
 import io.github.jsnjack.wristnav.history.OwnSpeeds
 import io.github.jsnjack.wristnav.history.Period
+import io.github.jsnjack.wristnav.history.SketchFrame
 import io.github.jsnjack.wristnav.history.SpeedProfile
 import io.github.jsnjack.wristnav.history.Speeds
 import io.github.jsnjack.wristnav.history.Stops
@@ -141,7 +147,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import java.util.Locale
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 
@@ -181,7 +186,8 @@ private val TransitColor @Composable get() = if (MaterialTheme.colorScheme.surfa
  * transport this week, month or year, with a bar a day (a month for a
  * year), then every activity, newest first, by month. The mode filter
  * applies to the heatmap and the list. A tap on the heatmap shows it full
- * screen. [map] draws the map into the space it is given.
+ * screen. [map] draws the map into the space it is given; [sketches] the
+ * map behind each journey in the list, which without it shows the way alone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -190,6 +196,7 @@ fun HistoryScreen(
     today: LocalDate,
     zone: ZoneId,
     actions: HistoryActions,
+    sketches: Sketches? = null,
     map: @Composable (MapModel, PaddingValues) -> Unit,
 ) {
     var period by rememberSaveable { mutableStateOf(Period.WEEK) }
@@ -270,7 +277,7 @@ fun HistoryScreen(
                         }
                     }
                 }
-                items(list, key = { it.id }) { journey -> JourneyRow(journey, zone, side) { actions.open(journey) } }
+                items(list, key = { it.id }) { journey -> JourneyRow(journey, zone, sketches, side) { actions.open(journey) } }
             }
         }
     }
@@ -474,16 +481,16 @@ private fun Filters(filter: JourneyFilter?, onFilter: (JourneyFilter?) -> Unit) 
     }
 }
 
-/** A journey in the list: the shape of the way walked, where to and when, how far, and the time moving, or the total time without one. */
+/** A journey in the list: the way walked over its map sketch, where to and when, how far, and the time moving, or the total time without one. */
 @Composable
-private fun JourneyRow(journey: Journey, zone: ZoneId, modifier: Modifier, onOpen: () -> Unit) {
+private fun JourneyRow(journey: Journey, zone: ZoneId, sketches: Sketches?, modifier: Modifier, onOpen: () -> Unit) {
     val recorded = journey.recorded
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onOpen).padding(vertical = 8.dp),
     ) {
-        WayShape(journey, Modifier.size(56.dp))
+        WayShape(journey, sketches, Modifier.size(WAY_SHAPE))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(journeyName(journey), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -520,45 +527,90 @@ private fun Lines(lines: List<JourneyLine>) {
     }
 }
 
-/**
- * The shape of the way walked, or of the route as planned before the watch
- * reported, drawn without a map so the list scrolls fast and works
- * offline; a ride on public transport is dashed.
- */
-@Composable
-private fun WayShape(journey: Journey, modifier: Modifier) {
-    val walkedColor = WalkedColor
-    val plannedColor = RouteColor
-    val rideColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(modifier.clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        val parts = journey.walked.ifEmpty { listOf(journey.planned) }.filter { it.size >= 2 }
-        val rides = journey.rides.mapNotNull { ride -> journey.planned.takeIf { ride.alight < it.size }?.subList(ride.board, ride.alight + 1) }
-        val all = parts.flatten() + rides.flatten()
-        if (all.isEmpty()) return@Canvas
-        val project = projection(all, size.width, size.height, 8.dp.toPx())
-        val stroke = 2.5.dp.toPx()
-        for (ride in rides) {
-            drawLine(ride.map(project), rideColor, stroke, PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-        }
-        for (part in parts) {
-            drawLine(part.map(project), if (journey.walked.isEmpty()) plannedColor else walkedColor, stroke, null)
-        }
-    }
+/** The square of a journey in the list. */
+private val WAY_SHAPE = 56.dp
+
+/** What lies under the way in a journey's square. */
+private sealed interface Backdrop {
+    /** The sketch is on its way from the cache or the tiles. */
+    data object Waiting : Backdrop
+
+    /** The map sketch: water, parks and streets. */
+    class Map(val image: ImageBitmap) : Backdrop
+
+    /** No sketch, as offline: the mode's colour, with the way in it. */
+    data object Mode : Backdrop
 }
 
-/** Fits [points] into a box of [width] by [height] with [margin], north up. */
-private fun projection(points: List<LatLon>, width: Float, height: Float, margin: Float): (LatLon) -> Offset {
-    val minLat = points.minOf { it.lat }
-    val maxLat = points.maxOf { it.lat }
-    val minLon = points.minOf { it.lon }
-    val maxLon = points.maxOf { it.lon }
-    val kx = cos(Math.toRadians((minLat + maxLat) / 2))
-    val spanX = max((maxLon - minLon) * kx, 1e-6)
-    val spanY = max(maxLat - minLat, 1e-6)
-    val scale = min((width - 2 * margin) / spanX, (height - 2 * margin) / spanY)
-    val cx = (minLon + maxLon) / 2
-    val cy = (minLat + maxLat) / 2
-    return { p -> Offset((width / 2 + (p.lon - cx) * kx * scale).toFloat(), (height / 2 - (p.lat - cy) * scale).toFloat()) }
+/**
+ * The way walked, or the route as planned before the watch reported, over
+ * a sketch of the map around it (history.Sketch; [sketches] draws it once,
+ * then keeps it). A hollow dot marks where it set off and a full one where
+ * it ended; a ride on public transport is dashed in the line's colour.
+ * Without a sketch the square takes the mode's colour, as does the way.
+ */
+@Composable
+private fun WayShape(journey: Journey, sketches: Sketches?, modifier: Modifier) {
+    val density = LocalDensity.current
+    val size = with(density) { WAY_SHAPE.roundToPx() }
+    val margin = with(density) { 8.dp.toPx() }
+    val parts = remember(journey) { journey.walked.ifEmpty { listOf(journey.planned) }.filter { it.size >= 2 } }
+    val rides = remember(journey) {
+        journey.rides.mapNotNull { ride -> journey.planned.takeIf { ride.alight < it.size }?.let { ride to it.subList(ride.board, ride.alight + 1) } }
+    }
+    val frame = remember(parts, rides, size, margin) {
+        (parts.flatten() + rides.flatMap { it.second }).takeIf { it.isNotEmpty() }?.let { SketchFrame(it, size, margin) }
+    }
+    val colours = MaterialTheme.colorScheme
+    val dark = colours.surface.luminance() < 0.5f
+    val start = if (frame == null || sketches == null) Backdrop.Mode else sketches.cached(frame, dark)?.let { Backdrop.Map(it) } ?: Backdrop.Waiting
+    val backdrop by produceState(start, frame, dark, sketches) {
+        value = start
+        if (start != Backdrop.Waiting || frame == null || sketches == null) return@produceState
+        value = sketches.draw(frame, dark)?.let { Backdrop.Map(it) } ?: Backdrop.Mode
+    }
+    // A sketch that comes after the square is shown fades in.
+    val shown by animateFloatAsState(if (backdrop is Backdrop.Map) 1f else 0f, tween(200), label = "sketch")
+    val modeColour = when (journey.mode) {
+        TravelMode.WALK -> WalkingColor
+        TravelMode.CYCLE -> CyclingColor
+        TravelMode.TRANSIT -> TransitColor
+    }
+    val square = colours.surfaceContainerHigh
+    val casing = colours.surfaceContainerLowest
+    val muted = colours.onSurfaceVariant
+    Canvas(modifier.clip(RoundedCornerShape(14.dp))) {
+        drawRect(square)
+        val map = backdrop
+        if (map is Backdrop.Map) {
+            drawImage(map.image, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()), alpha = shown)
+        } else if (map == Backdrop.Mode) {
+            drawRect(modeColour.copy(alpha = if (dark) 0.2f else 0.13f))
+        }
+        if (frame == null) return@Canvas
+        val project = { p: LatLon -> Offset(frame.x(p), frame.y(p)) }
+        val line = when {
+            backdrop == Backdrop.Mode -> modeColour
+            journey.walked.isEmpty() -> RouteColor
+            else -> WalkedColor
+        }
+        val wide = 5.dp.toPx()
+        val stroke = 2.5.dp.toPx()
+        val dashes = PathEffect.dashPathEffect(floatArrayOf(2.5.dp.toPx(), 2.dp.toPx()))
+        for ((ride, points) in rides) {
+            val path = points.map(project)
+            drawLine(path, casing, wide, null)
+            drawLine(path, ride.colour?.let { Color(it) } ?: muted, stroke, dashes)
+        }
+        for (part in parts) drawLine(part.map(project), casing, wide, null)
+        for (part in parts) drawLine(part.map(project), line, stroke, null)
+        val first = parts.firstOrNull()?.first() ?: return@Canvas
+        val last = parts.last().last()
+        drawCircle(casing, 2.6.dp.toPx(), project(first))
+        drawCircle(line, 2.6.dp.toPx(), project(first), style = Stroke(1.6.dp.toPx()))
+        drawCircle(line, 3.dp.toPx(), project(last))
+        drawCircle(casing, 3.dp.toPx(), project(last), style = Stroke(1.2.dp.toPx()))
+    }
 }
 
 private fun DrawScope.drawLine(points: List<Offset>, color: Color, width: Float, effect: PathEffect?) {
