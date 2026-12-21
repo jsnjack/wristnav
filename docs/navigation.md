@@ -238,7 +238,7 @@ metres run out, and the track moves with it. A route that comes during a
 free ride, or any route on another grid while a recording carries on, moves
 the track to its grid too, so the summary keeps the whole recording; only
 a route without a recording starts a new track. On the phone a recording
-without a destination shows in History as "Free ride" or "Free walk".
+without a destination is named by where it went (see "History").
 
 ## Public transport
 
@@ -783,6 +783,18 @@ watch saw no arrival or sent no times.
 ⋮ › **Rename** gives a journey its own name (`Journey.title`), which History,
 Go there, Same way and GPX then use instead of the destination's; a blank
 name, or the destination's, gives that back.
+
+Since 0.38 a free ride or walk, which has no destination, is named by where
+it went (`FreeNames`) once History has it: "Home → Work", "To Work", "From
+Home", "Loop from Home" when it ends within 150 m of its start, or "In
+Centrum" when both ends are in one area. An end within 150 m of a favourite
+takes its name (Home and Work by their word), else of a recent destination
+or the end of a saved route, else the area the map tiles name there
+(`Surroundings`, as for the watch's Explore page). The name is a `title`,
+so Rename changes it; Go there names the free ride's end by the saved
+place there instead, since the name tells the way. Free journeys from before 0.38, and any whose area
+the tiles could not give then, are named when the app starts, up to 20 at
+a time. Without a name History shows "Free ride" or "Free walk".
 
 | Screen | Shows |
 |--------|-------|

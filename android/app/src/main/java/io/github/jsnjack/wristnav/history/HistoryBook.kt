@@ -175,6 +175,13 @@ class HistoryBook(
         changeMode(list, mode) { start in it.recorded?.recordings.orEmpty() }
     }
 
+    /** Gives free journey [id] the [name] of where it went, unless it has a name by now (FreeNames). */
+    suspend fun nameFree(id: Long, name: String) = edit { list ->
+        val index = list.indexOfFirst { it.id == id }
+        val journey = list.getOrNull(index)
+        if (journey != null && journey.title == null && journey.destination.name.isBlank()) list[index] = journey.copy(title = name)
+    }
+
     /** Calls walk [id] a run, or ([run] false) a walk again; a ride or a public transport trip stays what it is. */
     suspend fun changeRun(id: Long, run: Boolean) = edit { list ->
         val index = list.indexOfFirst { it.id == id }
@@ -298,7 +305,12 @@ class HistoryBook(
  * made; the book's own lock keeps them one at a time. A walk that ends
  * writes the phone's time against its own to [log] ([Estimate]).
  */
-class HistoryRecorder(private val book: HistoryBook, private val scope: CoroutineScope, private val log: (String) -> Unit = {}) : HistoryLog {
+class HistoryRecorder(
+    private val book: HistoryBook,
+    private val scope: CoroutineScope,
+    private val names: FreeNames? = null,
+    private val log: (String) -> Unit = {},
+) : HistoryLog {
     override fun sent(routeId: Int, place: Place, mode: TravelMode, route: WalkRoute, isTrack: Boolean) {
         scope.launch { book.sent(routeId, place, mode, route, isTrack) }
     }
@@ -321,6 +333,8 @@ class HistoryRecorder(private val book: HistoryBook, private val scope: Coroutin
             // A recording History does not keep, one without a track, is answered too.
             saved()
             journey?.let(Estimate::line)?.let(log)
+            // After the answer: the area may take the map tiles from the network.
+            if (journey != null && names != null && names.wanted(journey)) names.of(journey)?.let { book.nameFree(journey.id, it) }
         }
     }
 }

@@ -207,6 +207,12 @@
     <string name="free_running_walk">Your watch records the walk. The phone tells it the street, the area, what is nearby and the landmarks you pass. End the walk on the watch; Stop here ends only the phone\'s part.</string>
     <string name="notification_free">Recording on your watch · naming streets and places</string>
     <string name="history_free_walk">Free walk</string>
+    <!-- A free ride's or walk's name in History, by the saved places or areas at its ends. -->
+    <string name="history_name_between">%1$s → %2$s</string>
+    <string name="history_name_to">To %1$s</string>
+    <string name="history_name_from">From %1$s</string>
+    <string name="history_name_loop">Loop from %1$s</string>
+    <string name="history_name_within">In %1$s</string>
     <string name="history_walking">Walking</string>
     <string name="history_cycling">Cycling</string>
     <string name="history_transit">Public transport</string>

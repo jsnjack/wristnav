@@ -11,6 +11,7 @@ import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.history.Estimate
 import io.github.jsnjack.wristnav.history.FileJourneyStore
+import io.github.jsnjack.wristnav.history.FreeNames
 import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.HistoryRecorder
 import io.github.jsnjack.wristnav.history.Journey
@@ -37,6 +38,7 @@ import io.github.jsnjack.wristnav.search.SavedRoute
 import io.github.jsnjack.wristnav.share.LinkResolver
 import io.github.jsnjack.wristnav.share.PlaceInput
 import io.github.jsnjack.wristnav.share.SharedText
+import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.streets.TileStreets
 import io.github.jsnjack.wristnav.track.Gpx
 import io.github.jsnjack.wristnav.track.Track
@@ -159,6 +161,29 @@ class Navigator(private val context: Context) {
 
     private val tiles = TileStreets(http)
 
+    /** What is around a free ride's rider, from the same tiles; also the areas that name free rides in History. */
+    private val explorer = Surroundings(tiles)
+
+    private val freeNames = FreeNames(
+        places = { savedStore.saved.value },
+        area = { p ->
+            try {
+                explorer.here(p, null, walking = false).area
+            } catch (_: StreetsException) {
+                null
+            }
+        },
+        words = FreeNames.Words(
+            home = context.getString(R.string.fav_home),
+            work = context.getString(R.string.fav_work),
+            between = context.getString(R.string.history_name_between),
+            to = context.getString(R.string.history_name_to),
+            from = context.getString(R.string.history_name_from),
+            loop = context.getString(R.string.history_name_loop),
+            within = context.getString(R.string.history_name_within),
+        ),
+    )
+
     /** The map sketches behind the journeys in History's list, from the same tiles. */
     val sketches: Sketches = TileSketches(tiles, File(context.cacheDir, "sketches"))
 
@@ -172,8 +197,8 @@ class Navigator(private val context: Context) {
         log = { Log.i(WatchLink.TAG, it) },
         clock = SystemClock::elapsedRealtime,
         transit = plans,
-        history = HistoryRecorder(history, scope) { Log.i(WatchLink.TAG, it) },
-        explorer = Surroundings(tiles),
+        history = HistoryRecorder(history, scope, freeNames) { Log.i(WatchLink.TAG, it) },
+        explorer = explorer,
     )
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
@@ -220,6 +245,7 @@ class Navigator(private val context: Context) {
         scope.launch {
             history.load()
             history.journeys.value.flatMap { it.routeIds }.maxOrNull()?.let(settings::continueIdsAfter)
+            nameFreeJourneys()
         }
         scope.launch {
             history.journeys.map(Estimate::speeds).flowOn(Dispatchers.Default).distinctUntilChanged().collect {
@@ -822,6 +848,17 @@ class Navigator(private val context: Context) {
         scope.launch { history.changeMode(journey.id, mode) }
     }
 
+    /**
+     * Names the free rides and walks that have no name yet (FreeNames): those
+     * from before 0.38, and any whose area the map could not tell then, as
+     * offline. The newest first, a few per start.
+     */
+    private suspend fun nameFreeJourneys() {
+        for (journey in history.journeys.value.filter(freeNames::wanted).take(FREE_NAMES_PER_START)) {
+            freeNames.of(journey)?.let { history.nameFree(journey.id, it) }
+        }
+    }
+
     /** Calls a walk a run, or a run a walk again ([run] false). */
     fun changeRun(journey: Journey, run: Boolean) {
         scope.launch { history.changeRun(journey.id, run) }
@@ -847,8 +884,16 @@ class Navigator(private val context: Context) {
         scope.launch { history.deleteAll() }
     }
 
-    /** Plans the way to a journey's destination from here, like a place picked from the list, by the journey's name. */
-    fun goThere(journey: Journey) = open(Shared.Destination(journey.destination.copy(name = journey.name)))
+    /**
+     * Plans the way to a journey's destination from here, like a place picked
+     * from the list, by the journey's name. A free ride's name tells the way,
+     * "Home → Work", so its end takes the saved place's name there, if any.
+     */
+    fun goThere(journey: Journey) {
+        val free = journey.destination.name.isBlank()
+        val name = if (free) freeNames.placeAt(journey.destination.position).orEmpty() else journey.name
+        open(Shared.Destination(journey.destination.copy(name = name)))
+    }
 
     /** Plans the way walked again, as a track; during a walk it waits like any share. */
     fun sameWay(journey: Journey) {
@@ -881,5 +926,8 @@ class Navigator(private val context: Context) {
 
         /** A route or trips in these phases are planned again when the mode or options change. */
         val REPLAN_PHASES = setOf(Phase.IDLE, Phase.PLANNING, Phase.TRIPS, Phase.PREVIEW)
+
+        /** Free journeys named at a start ([nameFreeJourneys]); each may read a few map tiles. */
+        const val FREE_NAMES_PER_START = 20
     }
 }

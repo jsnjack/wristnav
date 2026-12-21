@@ -159,7 +159,8 @@ ride started on the phone keeps it running. Without the phone the numbers,
 the way back and the wind still work.
 
 **START** or **BACK** pauses it; end it as any walk with **End ride** or
-**Save to Garmin**. It shows in History as "Free ride". If you send a route
+**Save to Garmin**. History names it by where it went, such as "Home →
+Work" or "Loop from Home". If you send a route
 from the phone during a free ride, the watch guides you and the recording
 carries on.
 
@@ -233,7 +234,8 @@ What leaves the phone:
   Android's geocoder (Google's on most phones) with an area of about 30 km
   around you. A point you tap on the map goes to Photon to be named.
 - OpenFreeMap serves the map tiles you look at, the tiles around the route,
-  and once those around each journey in History's list.
+  and once those around each journey in History's list and the ends of each
+  free ride, to name it.
 - After an install or update, the phone uploads Wristnav's cycling profile to
   BRouter; it holds no data about you.
 - Favourites, recent destinations, saved routes and History stay on the phone
