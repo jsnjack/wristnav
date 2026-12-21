@@ -134,10 +134,13 @@ class HistoryBook(
      * followed become one, as when a place shared during a walk replaced it:
      * the latest keeps its destination, from the first one's start. Then the
      * watch's numbers and the way walked go in, once: a summary sent twice
-     * counts once. A recording of no known journey, as after the phone's
-     * data was cleared, makes one of its own. Returns the journey.
+     * counts once, also for a free ride, which names no route. A recording
+     * of no known journey, as after the phone's data was cleared, makes one
+     * of its own. Returns the journey.
      */
     suspend fun ended(summary: WatchSummary): Journey? = edit { list ->
+        // The watch sends a summary again until its "got" arrives.
+        list.firstOrNull { summary.start in it.recorded?.recordings.orEmpty() }?.let { return@edit it }
         // Ids repeat after a restore or when the counter wraps: a journey of
         // this recording was sent while it ran, or shortly before.
         val from = summary.start.minus(RECORDING_REACH)
@@ -224,12 +227,14 @@ class HistoryBook(
      * deletes those it removed. The store is read on the first change.
      */
     private suspend fun <T> edit(change: (MutableList<Journey>) -> T): T = mutex.withLock {
-        if (!loaded) {
+        val first = !loaded
+        if (first) {
             mutableJourneys.value = withContext(io) { store.load() }.sortedByDescending { it.sent }
             loaded = true
         }
         val before = mutableJourneys.value
         val list = before.toMutableList()
+        if (first) dropCopies(list)
         val result = change(list)
         val after = list.sortedByDescending { it.sent }
         val old = before.associateBy { it.id }
@@ -286,6 +291,21 @@ class HistoryBook(
         )
 
         /** A journey for a recording the phone has no journey of; null without a position to name it by. */
+        /**
+         * Removes each journey whose recordings an older one already holds:
+         * up to 0.38.1 a free ride's summary sent again made another copy.
+         */
+        private fun dropCopies(list: MutableList<Journey>) {
+            val held = HashSet<Instant>()
+            val copies = HashSet<Long>()
+            for (journey in list.sortedBy { it.id }) {
+                val recordings = journey.recorded?.recordings.orEmpty()
+                if (recordings.isNotEmpty() && held.containsAll(recordings)) copies.add(journey.id)
+                held.addAll(recordings)
+            }
+            list.removeAll { it.id in copies }
+        }
+
         private fun ownJourney(summary: WatchSummary, list: List<Journey>): Journey? {
             val end = summary.track.lastOrNull() ?: return null
             var id = summary.start.toEpochMilli()

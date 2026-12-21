@@ -678,7 +678,10 @@ destination ("New destination" in its timeline). The way to a chosen start
 and the route from there join the same way; arriving at the start is no
 arrival (`HistoryBook.ARRIVAL_SLACK`), though the watch reports it. A second recording of the
 same journey, after the watch app restarted, adds up; a summary sent twice
-counts once. A recording the phone has no journey for (its data cleared)
+counts once, by the time its recording began (`Recorded.recordings`), also
+for a free ride, which names no route. Up to 0.38.1 each resent summary of a
+free ride made another journey; reading History removes those copies, keeping
+the first (`HistoryBook.dropCopies`). A recording the phone has no journey for (its data cleared)
 gets one of its own, named after the watch's destination, when it has a
 track.
 

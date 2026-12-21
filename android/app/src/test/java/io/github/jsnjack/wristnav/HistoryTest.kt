@@ -266,6 +266,30 @@ class HistoryTest {
     }
 
     @Test
+    fun aFreeRideSummarySentAgainCountsOnce() = runBlocking {
+        val b = Book()
+        val free = summary(emptyList(), ride = true, destination = "")
+        val ride = b.book.ended(free)!!
+        val saves = b.store.saves
+        // The hello carries it again until the phone's "got" reached the watch.
+        assertEquals(ride, b.book.ended(free))
+        assertEquals(ride, b.book.ended(free))
+        assertEquals(listOf(ride), b.journeys)
+        assertEquals(saves, b.store.saves)
+    }
+
+    @Test
+    fun copiesOfOneSummaryLeaveWhenTheBookIsRead() = runBlocking {
+        // Up to 0.38.1 each resent summary of a free ride made another journey.
+        val ride = Book().book.ended(summary(emptyList(), ride = true, destination = ""))!!
+        val walk = Book().book.ended(summary(emptyList(), start = t0.plusSeconds(9000), destination = ""))!!
+        val b = Book(MemoryStore(listOf(ride.copy(id = ride.id + 2), walk, ride, ride.copy(id = ride.id + 1))))
+        b.book.load()
+        assertEquals(listOf(walk, ride), b.journeys)
+        assertEquals(setOf(walk.id, ride.id), b.store.files.keys)
+    }
+
+    @Test
     fun deletingRemovesTheFiles() = runBlocking {
         val b = Book()
         b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
