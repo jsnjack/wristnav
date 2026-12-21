@@ -190,15 +190,22 @@ walker only wants it recorded (`NavController.startFree`). START on the
 waiting page opens the free menu, Free ride and Free walk, with the last
 choice first (`showFreeMenu`); the recording starts at once, as a Garmin
 ride or walk. **Free ride** on the phone's start panel (**Free walk**
-outside cycle mode) starts one too (`free`, below). The watch shows no map
-then, but three pages; DOWN goes to the next and UP back
+outside cycle mode) starts one too (`free`, below). The watch shows four
+pages then; DOWN goes to the next and UP back
 (`NavController.turnFreePage`):
 
-- **Numbers** (`MapView.drawFree`), in the data page's layout: the street
-  the phone named in the top strip, else "Free ride" ("Ride paused" while
-  paused), the timer, the distance, the speed (pace for a walk) and the
-  heart rate from the activity, the time of day, and the GPS ring while GPS
-  searches.
+- **Map** (`MapView.drawFreeMap`, since 0.38): the track walked so far, the
+  start with a flag and a dashed line back to it, the walker's arrow,
+  heading-up, and "810 m to start" below. The street the phone named shows
+  in the top strip, else "Free ride" ("Ride paused" while paused). The map
+  zooms by itself, because UP and DOWN switch pages: it fits the
+  track and the start within 64 px of the walker whichever way the map
+  turns, so turning does not change the zoom, and comes no closer than the
+  route map's closest zoom (`MapView.freeScale`). It shows no streets.
+- **Numbers** (`MapView.drawFreeNumbers`), in the data page's layout, with
+  the same top strip: the timer, the distance, the speed (pace for a walk)
+  and the heart rate from the activity, the time of day, and the GPS ring
+  while GPS searches.
 - **Explore** (`MapView.drawExplore`): the area the phone named in the top
   strip, else "Explore"; an arrow to where the recording began, its first
   fix, with the distance in a straight line (`NavController.wayBack`), and

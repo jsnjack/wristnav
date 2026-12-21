@@ -77,6 +77,8 @@ class NavController {
     //! A walker sees about 150 m ahead; a rider about 220 m, which is 32 s at 25 km/h.
     const DEFAULT_ZOOM = 3;
     const DEFAULT_RIDE_ZOOM = 2;
+    //! A free ride's pages: the map, the numbers, Explore and Nearby.
+    const FREE_PAGES = 4;
     //! Junction view: from the first turn alert the map zooms in so the turn
     //! sits JUNCTION_PIXELS above the walker (60 % of the map ahead), up to
     //! the closest zoom, which holds until JUNCTION_AFTER_METRES past the
@@ -662,9 +664,10 @@ class NavController {
         WatchUi.requestUpdate();
     }
 
-    //! Goes step pages on (-1: back) through the free ride's three pages.
+    //! Goes step pages on (-1: back) through the free ride's pages: the
+    //! map, the numbers, Explore and Nearby.
     function turnFreePage(step as Number) as Void {
-        freePage = (freePage + step + 3) % 3;
+        freePage = (freePage + step + FREE_PAGES) % FREE_PAGES;
     }
 
     //! Forgets what the phone said about a free ride's surroundings.
@@ -841,14 +844,23 @@ class NavController {
         return out;
     }
 
+    //! Where the recording began, in grid metres [x, y], or null before
+    //! its first fix.
+    function startPoint() as Array<Float>? {
+        var grid = projection;
+        if (grid == null || !_hasStart) {
+            return null;
+        }
+        return grid.toLocal(_startLat, _startLon);
+    }
+
     //! The way back to where the recording began: [metres, direction in
     //! radians clockwise from the heading], or null before a fix.
     function wayBack() as Array<Float>? {
-        var grid = projection;
-        if (grid == null || !hasFix || !_hasStart) {
+        var start = startPoint();
+        if (start == null || !hasFix) {
             return null;
         }
-        var start = grid.toLocal(_startLat, _startLon);
         var dx = start[0] - x;
         var dy = start[1] - y;
         return [Math.sqrt(dx * dx + dy * dy).toFloat(), angleBetween(heading, Math.atan2(dx, dy).toFloat())] as Array<Float>;

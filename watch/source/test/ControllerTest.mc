@@ -975,6 +975,10 @@ function controllerCentresAFreeRidesGridOnItsFirstFix(logger as Logger) as Boole
     var north = grid.toDegrees(0.0f, 100.0f);
     c.updatePosition(north[0], north[1], null, 5.0f, 20);
     Test.assertEqual(c.track.xs.size(), 2);
+    // The map page's start, 100 m behind the rider.
+    var start = c.startPoint() as Array<Float>;
+    Test.assert(start[0].abs() < 0.5f && start[1].abs() < 0.5f);
+    Test.assert(((c.wayBack() as Array<Float>)[0] - 100.0f).abs() < 0.5f);
     var message = c.summaryMessage(false);
     var sum = message["sum"] as Dictionary;
     Test.assertEqual(sum["lat0"] as Double, Fixtures.LAT0);

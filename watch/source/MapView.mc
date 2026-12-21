@@ -75,6 +75,13 @@ class MapView extends WatchUi.View {
     //! drawRoute skips ahead along a route lying farther than this beyond
     //! the screen; a skip costs about as much as checking five points.
     const SKIP_METRES = 100.0f;
+    // The free ride's map: where the walker stands, how far from them the
+    // track and the start may reach, the closest zoom (as NavController's
+    // closest), and the line that gives the way back.
+    const FREE_MAP_CY = 122;
+    const FREE_MAP_RADIUS = 64.0f;
+    const FREE_MAP_MAX_SCALE = 2.4f;
+    const FREE_MAP_TEXT_Y = 200;
 
     private var _c as NavController;
     // The current map transform, set at the start of each map draw.
@@ -1078,18 +1085,97 @@ class MapView extends WatchUi.View {
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
     }
 
-    //! A free ride or walk: the recording's numbers instead of a map, in the
-    //! data page's layout (docs/navigation.md, "Free ride"). The top strip
-    //! names it, or says it is paused, or that GPS is stuck.
+    //! A free ride or walk: a map of the track, the recording's numbers,
+    //! Explore and Nearby, one page at a time (docs/navigation.md, "Free
+    //! ride"). The top strip names it, or says it is paused, or that GPS is
+    //! stuck.
     private function drawFree(dc as Dc) as Void {
-        if (_c.freePage == 1) {
+        var page = _c.freePage;
+        if (page == 0) {
+            drawFreeMap(dc);
+        } else if (page == 2) {
             drawExplore(dc);
-            return;
-        }
-        if (_c.freePage == 2) {
+        } else if (page == 3) {
             drawNearby(dc);
-            return;
+        } else {
+            drawFreeNumbers(dc);
         }
+    }
+
+    //! The street the phone named, else what this is.
+    private function freeTitle() as String {
+        return _c.freeStreet.equals("") ? Format.capital("free " + _c.activityWord()) : _c.freeStreet;
+    }
+
+    //! The free ride's map: the track walked so far, the start with a dashed
+    //! line back to it and its distance below, heading-up and zoomed by
+    //! itself to fit them, as UP and DOWN switch pages.
+    private function drawFreeMap(dc as Dc) as Void {
+        var start = _c.startPoint();
+        _cy = FREE_MAP_CY;
+        _px = _c.x;
+        _py = _c.y;
+        _cos = Math.cos(_c.heading).toFloat();
+        _sin = Math.sin(_c.heading).toFloat();
+        _scale = freeScale(start);
+        setVisibleBox();
+        if (_c.hasFix) {
+            drawTrack(dc);
+            if (start != null) {
+                var tx = sx(start[0], start[1]);
+                var ty = sy(start[0], start[1]);
+                dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+                dc.setPenWidth(2);
+                Draw.dashedLine(dc, CX.toFloat(), _cy.toFloat(), tx, ty, 5);
+                dc.setPenWidth(1);
+                dc.fillCircle(tx, ty, 4);
+                Draw.flag(dc, tx.toNumber() + 6, ty.toNumber() - 12, 18, _fg);
+            }
+        }
+        drawWalker(dc);
+        if (_c.gpsSearching()) {
+            drawGpsRing(dc);
+        }
+        drawFreeStrip(dc, freeTitle());
+        var back = _c.wayBack();
+        if (back != null) {
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, FREE_MAP_TEXT_Y, Graphics.FONT_XTINY, Format.distance(back[0]) + " to start",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+        drawClock(dc, 228, Graphics.FONT_MEDIUM);
+        drawToast(dc, 24);
+    }
+
+    //! Pixels per metre that keep the track and the start within
+    //! FREE_MAP_RADIUS of the walker whichever way the map turns, so the
+    //! zoom does not change as the walker turns; at most FREE_MAP_MAX_SCALE.
+    private function freeScale(start as Array<Float>?) as Float {
+        var far = 0.0f;
+        if (start != null) {
+            far = (start[0] - _px) * (start[0] - _px) + (start[1] - _py) * (start[1] - _py);
+        }
+        // Up to 400 points: as in drawTrack, nothing but arithmetic.
+        var xs = _c.track.xs;
+        var ys = _c.track.ys;
+        var px = _px;
+        var py = _py;
+        for (var i = 0; i < xs.size(); i++) {
+            var dx = xs[i] - px;
+            var dy = ys[i] - py;
+            var d = dx * dx + dy * dy;
+            if (d > far) {
+                far = d;
+            }
+        }
+        var metres = Math.sqrt(far).toFloat();
+        var fit = metres > 1.0f ? FREE_MAP_RADIUS / metres : FREE_MAP_MAX_SCALE;
+        return fit < FREE_MAP_MAX_SCALE ? fit : FREE_MAP_MAX_SCALE;
+    }
+
+    //! The free ride's numbers, in the data page's layout: the timer, the
+    //! distance, the speed (pace for a walk) and the heart rate.
+    private function drawFreeNumbers(dc as Dc) as Void {
         var ride = _c.recorder.isRide();
         var info = Activity.getActivityInfo();
         var timer = "0:00";
@@ -1110,8 +1196,7 @@ class MapView extends WatchUi.View {
                 heart = (info.currentHeartRate as Number).format("%d");
             }
         }
-        // The street the phone named, else what this is.
-        drawFreeStrip(dc, _c.freeStreet.equals("") ? Format.capital("free " + _c.activityWord()) : _c.freeStreet);
+        drawFreeStrip(dc, freeTitle());
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(14, 134, 246, 134);

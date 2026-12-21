@@ -139,24 +139,25 @@ route at any time, and **Stop** to end the navigation.
 To only record a ride or a walk, tap **Free ride** on the phone's start panel
 (**Free walk** outside cycle mode), or press **START** on the watch's waiting
 page and choose **Free ride** or **Free walk**. The watch records at once,
-without a map, on three pages that **DOWN** and **UP** switch between:
+on four pages that **DOWN** and **UP** switch between:
 
 | Page | Shows |
 |------|-------|
+| Map | the street you are on, your track so far, and a dashed line back to where you started with its distance; it zooms by itself to fit them |
 | Numbers | the street you are on, timer, distance, speed (pace on foot) and heart rate |
 | Explore | the neighbourhood or town, an arrow back to where you started with its distance, and the wind (headwind, tailwind or crosswind) from Garmin's weather |
 | Nearby | the nearest drinking water, toilets, bike shop and café, each with its distance and an arrow |
 
-| Numbers | Explore | Nearby |
-|:---:|:---:|:---:|
-| <img src="docs/screenshots/watch-free.png" width="180" alt="Free walk numbers: Prins Hendrikkade in the top strip, timer, distance, pace and heart rate"> | <img src="docs/screenshots/watch-explore.png" width="180" alt="Explore page in Centrum: an arrow 810 m back to the start, and a crosswind of 13 km/h"> | <img src="docs/screenshots/watch-nearby.png" width="180" alt="Nearby page: café 35 m, water 180 m, bike shop 180 m and toilets 400 m, each with an arrow"> |
+| Map | Numbers | Explore | Nearby |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/watch-free-map.png" width="180" alt="Free walk map: the track so far, the start's flag with a dashed line back to it, and 770 m to start"> | <img src="docs/screenshots/watch-free.png" width="180" alt="Free walk numbers: Prins Hendrikkade in the top strip, timer, distance, pace and heart rate"> | <img src="docs/screenshots/watch-explore.png" width="180" alt="Explore page in Centrum: an arrow 810 m back to the start, and a crosswind of 13 km/h"> | <img src="docs/screenshots/watch-nearby.png" width="180" alt="Nearby page: café 35 m, water 180 m, bike shop 180 m and toilets 400 m, each with an arrow"> |
 
 A new neighbourhood shows as "Now in Jordaan". On a walk the watch also names
 the museums, monuments and other landmarks you pass, with a short buzz. The
 street, the area and the places come from the phone, from the same
 OpenFreeMap tiles as the routes, so they need the phone app running: a free
-ride started on the phone keeps it running. Without the phone the numbers,
-the way back and the wind still work.
+ride started on the phone keeps it running. Without the phone the map, the
+numbers, the way back and the wind still work.
 
 **START** or **BACK** pauses it; end it as any walk with **End ride** or
 **Save to Garmin**. History names it by where it went, such as "Home →

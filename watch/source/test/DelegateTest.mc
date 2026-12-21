@@ -125,16 +125,20 @@ function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as 
     Test.assert(c.isFree());
     Test.assert(c.recorder.isRecording());
     Test.assert(!c.recorder.isRide());
-    // DOWN goes on to Explore and Nearby, UP back, and the zoom stays.
+    // The map first; DOWN goes on to the numbers, Explore and Nearby, UP
+    // back, and the zoom stays.
     var zoom = c.zoomIndex;
+    Test.assertEqual(c.freePage, 0);
     Test.assert(delegate.onNextPage());
     Test.assertEqual(c.freePage, 1);
     Test.assert(delegate.onNextPage());
     Test.assertEqual(c.freePage, 2);
     Test.assert(delegate.onNextPage());
+    Test.assertEqual(c.freePage, 3);
+    Test.assert(delegate.onNextPage());
     Test.assertEqual(c.freePage, 0);
     Test.assert(delegate.onPreviousPage());
-    Test.assertEqual(c.freePage, 2);
+    Test.assertEqual(c.freePage, 3);
     Test.assertEqual(c.zoomIndex, zoom);
     Test.assert(delegate.onBack());
     Test.assert(!c.recorder.isRecording());
