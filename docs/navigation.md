@@ -167,7 +167,10 @@ The walk's summary page follows: a tick, "Walk ended" ("Ride ended", or
 "Saved to Garmin"), the destination, the start and end times, and the
 distance, timer, pace (km/h for a ride) and average heart rate, as on the
 data page. "Phone not connected" stands below them only while the phone is
-out of reach and does not have the walk yet. Any button closes the app; so does the page itself 10 s after the phone has the walk. A new route
+out of reach and History does not have the walk yet, and "Open the phone
+app" while the phone is in reach but its History has not answered for 15 s:
+Garmin Connect takes the walk even when the phone app is not running
+([protocol.md](protocol.md#the-walks-summary)). Any button closes the app; so does the page itself 10 s after History has the walk. A new route
 from the phone replaces the page and starts a new recording. The timer is
 the recording's own: it leaves out pauses and rides on public transport,
 whose time the summary counts apart.

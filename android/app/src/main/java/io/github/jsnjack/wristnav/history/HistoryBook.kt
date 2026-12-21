@@ -308,7 +308,12 @@ class HistoryRecorder(private val book: HistoryBook, private val scope: Coroutin
         scope.launch { book.stopped(routeId) }
     }
 
-    override fun ended(summary: WatchSummary) {
-        scope.launch { book.ended(summary)?.let(Estimate::line)?.let(log) }
+    override fun ended(summary: WatchSummary, saved: () -> Unit) {
+        scope.launch {
+            val journey = book.ended(summary)
+            // A recording History does not keep, one without a track, is answered too.
+            saved()
+            journey?.let(Estimate::line)?.let(log)
+        }
     }
 }

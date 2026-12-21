@@ -38,6 +38,7 @@ carries the track on into it.
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
 | `free` | `ride` | Free ride on the phone: start a free ride (`ride` 1) or walk (0) unless the watch records already (since 0.32). |
 | `here` | `st`, `ar`, `nb`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |
+| `got` | `end` | History has stored the summary whose `end` this is, so the watch forgets it (since 0.33; see [The walk's summary](#the-walks-summary)). |
 
 - `id`: the route id; `sid`: the street set it is drawn with (−1 when none yet).
   A route with the id the watch follows, the same number of points and the
@@ -136,12 +137,12 @@ and main streets on top whatever the order.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). A walk whose summary the phone has not had yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
+| `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). The oldest summary History does not have yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
 | `here` | `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
-| `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after this reached the phone. |
+| `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
 
 ### A free ride's surroundings
 
@@ -204,13 +205,22 @@ as missing.
 
 When the walk ends, the watch keeps the `stop` message in its storage, sends
 it if the phone is in reach, and tries again every 15 s while the summary
-page shows. Once Connect IQ reports it delivered, either by itself or in a
-hello, the watch forgets it. Until then every hello carries it, also after
-the app closed and started again; a newer walk's summary replaces an older
-one the phone never got. When the system closes the app during a walk, the
-recording ends as with End walk and the summary waits for the next hello,
-since a closing app cannot send. The phone counts a summary once: History
-ignores a recording whose `start` it has already.
+page shows. It forgets the summary only when the phone answers `got`, once
+History has stored it (since 0.33). This is the one message the phone
+confirms, because Connect IQ reports a message delivered as soon as Garmin
+Connect has it, even when the phone app is not running and never gets it:
+on 21 December 2026 two free rides started on the watch were lost that way,
+with the phone app closed by Android. Until `got` comes, every hello
+carries the oldest summary waiting, also after the app closed and started
+again, and each `got` brings a hello with the next one. Up to five wait; a
+sixth pushes out the oldest. While the phone is in reach but no `got` has
+come for 15 s, the summary page says "Open the phone app". When the system
+closes the app during a walk, the recording ends as with End walk and the
+summary waits for the next hello, since a closing app cannot send. The
+phone counts a summary once: History ignores a recording whose `start` it
+has already, and the phone still answers `got`. A `stop` ends the walk on
+the phone only when its summary follows a route the phone sent for that
+walk, so a repeated `stop` of an earlier walk leaves a newer one running.
 
 ## Delivery
 

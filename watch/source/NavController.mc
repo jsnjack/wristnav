@@ -90,10 +90,14 @@ class NavController {
     //! Auto without sunrise and sunset times: light from 7:00 to 19:00.
     const DAY_START_HOUR = 7;
     const DAY_END_HOUR = 19;
-    //! The summary page closes this long after the phone has the walk's
+    //! The summary page closes this long after History has the walk's
     //! summary (finishWalk), and tries to send it again this often until then.
     const SUMMARY_EXIT_MS = 10000;
     const SUMMARY_RETRY_MS = 15000;
+    //! At most this many summaries wait for the phone; a newer one pushes out
+    //! the oldest. One with a full track takes about 4 KB, and Storage takes
+    //! up to 32 KB a value.
+    const MAX_UNSENT = 5;
     //! A summary names at most this many routes: the first and the latest.
     const MAX_WALK_IDS = 40;
     //! A street set is indexed this many points at a time (a street counts 3
@@ -124,7 +128,9 @@ class NavController {
     //! Walking and riding keep their own zoom.
     const KEY_ZOOM = "zoom";
     const KEY_RIDE_ZOOM = "zoom.ride";
-    //! The "stop" message with the summary of a walk the phone does not have yet.
+    //! The "stop" messages with the summaries of walks History does not have yet, oldest first.
+    const KEY_SUMMARIES = "summaries";
+    //! Until 0.33 the watch kept one such message under this key, which start-up moves.
     const KEY_SUMMARY = "summary";
     //! True when the last free recording was a ride, which the free menu then offers first.
     const KEY_FREE_RIDE = "free.ride";
@@ -228,17 +234,19 @@ class NavController {
     public var ended as Boolean = false;
     //! The summary of the walk that ended ("sum", docs/protocol.md).
     public var summary as Dictionary? = null;
-    //! The phone has the summary of the walk that ended.
+    //! The phone's History has the summary of the walk that ended ("got").
     public var summarySent as Boolean = false;
-    //! When the summary was last sent or tried, or reached the phone (System.getTimer).
+    //! When the summary was last sent or tried, or reached History (System.getTimer).
     private var _summaryAt as Number = 0;
-    //! The "stop" message with a summary the phone does not have yet, also
-    //! in storage; every hello carries it until the phone has it.
-    private var _unsent as Dictionary? = null;
-    // The "end" of the summary in a message on its way, so that its answer
-    // never clears a newer summary.
+    //! When the walk ended (System.getTimer), for the hint on the summary page.
+    private var _endedAt as Number = 0;
+    //! The "stop" messages with summaries History does not have yet, oldest
+    //! first, also in storage. Every hello carries the oldest until the
+    //! phone answers "got": Connect IQ reports a message delivered once
+    //! Garmin Connect has it, even when the phone app is not running.
+    private var _unsent as Array<Dictionary> = [] as Array<Dictionary>;
+    // The "end" of the summary in a "stop" on its way, so it does not go twice at once.
     private var _sendingEnd as Number = -1;
-    private var _helloEnd as Number = -1;
     // The recording, for its summary: when it began (seconds since 1970),
     // the routes it followed, the latest destination, the seconds aboard
     // public transport and since when the walker is aboard (-1 when not),
@@ -346,10 +354,7 @@ class NavController {
         // SDK's RecordSample.
         _gpsStarted = true;
         applyGps(System.getTimer());
-        var unsent = Application.Storage.getValue(KEY_SUMMARY);
-        if (unsent instanceof Dictionary) {
-            _unsent = unsent;
-        }
+        loadUnsent();
         restore();
         updateColours();
         _link = new PhoneLink(method(:onMessage));
@@ -999,6 +1004,7 @@ class NavController {
         ended = true;
         summary = message["sum"] as Dictionary;
         summarySent = false;
+        _endedAt = System.getTimer();
         sendSummary();
         // Nothing on the summary page follows the walker.
         setGps(false);
@@ -1063,64 +1069,116 @@ class NavController {
         return message;
     }
 
-    //! Keeps a summary for the phone, replacing an older one it never got.
+    //! Restores the summaries History does not have yet, and moves the one
+    //! a watch app before 0.33 kept. The tests call it too.
+    function loadUnsent() as Void {
+        var stored = Application.Storage.getValue(KEY_SUMMARIES);
+        if (stored instanceof Array) {
+            for (var i = 0; i < stored.size(); i++) {
+                var message = stored[i];
+                if (message instanceof Dictionary) {
+                    _unsent.add(message as Dictionary);
+                }
+            }
+        }
+        var old = Application.Storage.getValue(KEY_SUMMARY);
+        if (old instanceof Dictionary) {
+            _unsent = ([old] as Array<Dictionary>).addAll(_unsent);
+            storeUnsent();
+            Application.Storage.deleteValue(KEY_SUMMARY);
+        }
+    }
+
+    //! Keeps a summary until History has it; beyond MAX_UNSENT the oldest goes.
     private function keepSummary(message as Dictionary) as Void {
-        _unsent = message;
+        if (_unsent.size() >= MAX_UNSENT) {
+            _unsent = _unsent.slice(1, null);
+            Log.line("summary: the oldest went, " + MAX_UNSENT + " were waiting for the phone");
+        }
+        _unsent.add(message);
+        storeUnsent();
+    }
+
+    //! Writes the summaries History does not have yet to storage.
+    private function storeUnsent() as Void {
+        if (_unsent.size() == 0) {
+            Application.Storage.deleteValue(KEY_SUMMARIES);
+            return;
+        }
         try {
-            Application.Storage.setValue(KEY_SUMMARY, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+            Application.Storage.setValue(KEY_SUMMARIES, _unsent as Array<Application.PropertyValueType>);
         } catch (e instanceof Lang.StorageFullException) {
-            // It lasts until the app closes.
+            // They last until the app closes.
             Log.line("summary: storage full");
         }
     }
 
-    //! Sends "stop" with the summary when the phone is in reach; otherwise
-    //! the next hello carries it (helloMessage).
+    //! The summary that ends at end ("end" in "sum") while History does not have it, or null.
+    private function unsentEnding(end as Number) as Dictionary? {
+        for (var i = 0; i < _unsent.size(); i++) {
+            if (summaryEnd(_unsent[i]) == end) {
+                return _unsent[i];
+            }
+        }
+        return null;
+    }
+
+    //! Sends "stop" with the summary of the walk that ended when the phone is
+    //! in reach, until History has it; the next hello carries it too
+    //! (helloMessage).
     private function sendSummary() as Void {
         _summaryAt = System.getTimer();
-        var message = _unsent;
+        var sum = summary;
         var link = _link;
-        if (message == null || link == null || _sendingEnd >= 0 || !isPhoneConnected()) {
+        if (sum == null || link == null || _sendingEnd >= 0 || !isPhoneConnected()) {
+            return;
+        }
+        var message = unsentEnding(sum["end"] as Number);
+        if (message == null) {
             return;
         }
         _sendingEnd = summaryEnd(message);
         link.sendThen(message, method(:onSummarySent));
     }
 
-    //! The summary's "stop" reached the phone, or failed.
+    //! The summary's "stop" left the watch, or failed. Either way only the
+    //! phone's "got" says History has it.
     function onSummarySent(sent as Boolean) as Void {
-        var end = _sendingEnd;
         _sendingEnd = -1;
-        if (sent) {
-            summaryDelivered(end);
-        }
     }
 
-    //! A hello reached the phone, or failed; one may carry a summary.
-    function onHelloSent(sent as Boolean) as Void {
-        var end = _helloEnd;
-        _helloEnd = -1;
-        if (sent) {
-            summaryDelivered(end);
-        }
-    }
-
-    //! The phone has the summary that ends at end ("end" in "sum"): it
-    //! leaves storage, and the summary page says so and closes
-    //! SUMMARY_EXIT_MS later. The tests call it too.
+    //! History has the summary that ends at end ("got"): it leaves storage,
+    //! the summary page closes SUMMARY_EXIT_MS later, and a hello carries the
+    //! next one waiting. The tests call it too.
     function summaryDelivered(end as Number) as Void {
-        var unsent = _unsent;
-        if (unsent == null || summaryEnd(unsent) != end) {
+        if (unsentEnding(end) == null) {
             return;
         }
-        _unsent = null;
-        Application.Storage.deleteValue(KEY_SUMMARY);
-        Log.line("summary: the phone has it");
-        if (ended) {
+        var kept = [] as Array<Dictionary>;
+        for (var i = 0; i < _unsent.size(); i++) {
+            if (summaryEnd(_unsent[i]) != end) {
+                kept.add(_unsent[i]);
+            }
+        }
+        _unsent = kept;
+        storeUnsent();
+        Log.line("summary: History has it, " + kept.size() + " waiting");
+        var sum = summary;
+        var endedAt = sum != null ? sum["end"] : null;
+        if (ended && endedAt instanceof Number && endedAt == end) {
             summarySent = true;
             _summaryAt = System.getTimer();
             WatchUi.requestUpdate();
         }
+        if (kept.size() > 0) {
+            sendHello();
+        }
+    }
+
+    //! True when the summary page should say to open the phone app: the
+    //! phone is in reach, but History has not answered for SUMMARY_RETRY_MS.
+    function waitsForPhoneApp() as Boolean {
+        return ended && !summarySent && isPhoneConnected() && System.getTimer() - _endedAt >= SUMMARY_RETRY_MS;
     }
 
     //! The "end" of a stored summary, which tells summaries apart.
@@ -1273,8 +1331,10 @@ class NavController {
             if (summarySent && since >= SUMMARY_EXIT_MS) {
                 exitApp();
             } else if (!summarySent && since >= SUMMARY_RETRY_MS) {
-                // The phone may have been out of reach or busy.
+                // The phone may have been out of reach, or its app not running.
                 sendSummary();
+                // The page may now say to open the phone app (waitsForPhoneApp).
+                WatchUi.requestUpdate();
             }
         }
     }
@@ -1770,6 +1830,13 @@ class NavController {
             return;
         } else if (type.equals("here")) {
             applyHere(message);
+        } else if (type.equals("got")) {
+            // History has a walk's summary.
+            var end = message["end"];
+            if (end instanceof Number || end instanceof Long) {
+                summaryDelivered((end as Numeric).toNumber());
+            }
+            return;
         } else if (type.equals("locate")) {
             // "Reroute now" on the phone.
             showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");
@@ -2226,16 +2293,13 @@ class NavController {
     private function sendHello() as Void {
         var link = _link;
         if (link != null) {
-            var hello = helloMessage();
-            var unsent = _unsent;
-            _helloEnd = unsent != null ? summaryEnd(unsent) : -1;
-            link.sendThen(hello, method(:onHelloSent));
+            link.send(helloMessage());
         }
     }
 
     //! The hello: the ids the watch holds, its version, the chunks it has
     //! of a street set still arriving, so the phone resends only the rest,
-    //! and the summary of a walk the phone does not have yet.
+    //! and the oldest summary History does not have yet.
     function helloMessage() as Dictionary {
         var route = guidance.route;
         var hello = {
@@ -2254,8 +2318,8 @@ class NavController {
             hello["psid"] = _chunkSetId;
             hello["have"] = have;
         }
-        var unsent = _unsent;
-        if (unsent != null) {
+        if (_unsent.size() > 0) {
+            var unsent = _unsent[0];
             hello["sum"] = unsent["sum"];
             if (unsent.hasKey("trk")) {
                 hello["trk"] = unsent["trk"];

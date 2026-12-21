@@ -106,7 +106,7 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
     c.onMessage(Fixtures.routeMessage(3, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(!c.ended);
     Test.assert(c.recorder.isRecording());
-    Application.Storage.deleteValue("summary");
+    Application.Storage.deleteValue("summaries");
     return true;
 }
 

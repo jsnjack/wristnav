@@ -133,7 +133,10 @@ and the APK to the install page (`make publish-apk` retries that step).
 - **The hello resyncs everything.** Messages are best effort. The watch says
   hello on start-up and whenever the phone reconnects, with the route and
   street ids it holds, and the phone resends what differs. Do not add
-  acknowledgements or persistent queues instead. Between hellos the phone
+  acknowledgements or persistent queues instead. The one exception is the
+  walk's summary, which the watch keeps until the phone answers `got`:
+  Connect IQ reports a message delivered once Garmin Connect has it, even
+  when the phone app is not running. Between hellos the phone
   sends again only the street chunks its own link gave up.
 - **One version.** Both apps carry monova's version: the APK through
   `-PappVersion`, the watch through `bin/version/version.xml`, which the

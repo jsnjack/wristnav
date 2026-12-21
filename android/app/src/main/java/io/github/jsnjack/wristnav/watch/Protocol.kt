@@ -357,6 +357,14 @@ object Protocol {
     fun free(ride: Boolean): Map<String, Any> = mapOf("t" to "free", "ride" to if (ride) 1 else 0)
 
     /**
+     * History has the summary of the walk that ended at [end] (its "end"),
+     * so the watch can forget it (since 0.33). The watch counts Connect IQ's
+     * delivery report for nothing: Garmin Connect reports a message
+     * delivered even when this app is not running to take it.
+     */
+    fun got(end: Instant): Map<String, Any> = mapOf("t" to "got", "end" to end.epochSecond.toInt())
+
+    /**
      * The answer to the watch's "here": "st" the street and "ar" the area
      * when known, "nb" the nearest of each kind as `[kind, name, lat, lon]`,
      * "lm" the landmarks as `[name, lat, lon]` (docs/protocol.md).

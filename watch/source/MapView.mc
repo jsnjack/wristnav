@@ -217,8 +217,9 @@ class MapView extends WatchUi.View {
     //! destination and when the walk began and ended, then the distance,
     //! the recording's timer, the pace (or speed on a ride) and the average
     //! heart rate. "Phone not connected" shows only while the phone misses
-    //! the walk. The top line says "Saved to Garmin" when the Garmin activity
-    //! was kept.
+    //! the walk, and "Open the phone app" while the phone is in reach but its
+    //! History has not answered (NavController.waitsForPhoneApp). The top
+    //! line says "Saved to Garmin" when the Garmin activity was kept.
     private function drawEnded(dc as Dc) as Void {
         var sum = _c.summary as Dictionary;
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
@@ -248,10 +249,11 @@ class MapView extends WatchUi.View {
         drawSummaryField(dc, 180, 112, "TIMER", Format.clock(seconds * 1000));
         drawSummaryField(dc, 80, 162, ride ? "km/h" : "PACE", ride ? Format.speed(speed) : Format.pace(speed));
         drawSummaryField(dc, 180, 162, "AVG HR", heartRate > 0 ? heartRate.format("%d") : "--");
-        if (!_c.summarySent && !_c.isPhoneConnected()) {
-            // The walk is not in the phone's History yet.
+        // The walk is not in the phone's History yet.
+        var hint = _c.summarySent ? null : !_c.isPhoneConnected() ? "Phone not connected" : _c.waitsForPhoneApp() ? "Open the phone app" : null;
+        if (hint != null) {
             dc.setColor(_warn, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(CX, 226, Graphics.FONT_XTINY, "Phone not connected", center);
+            dc.drawText(CX, 226, Graphics.FONT_XTINY, hint, center);
         }
     }
 

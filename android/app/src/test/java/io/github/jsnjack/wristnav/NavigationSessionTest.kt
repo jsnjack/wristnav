@@ -96,8 +96,18 @@ class NavigationSessionTest {
             calls.add("stopped $routeId")
         }
 
-        override fun ended(summary: WatchSummary) {
+        /** While true, History holds on to each walk that ended, as if still saving it, until [saveHeld]. */
+        var slow = false
+        private val held = ArrayList<() -> Unit>()
+
+        override fun ended(summary: WatchSummary, saved: () -> Unit) {
             calls.add("ended ${summary.routeIds}")
+            if (slow) held.add(saved) else saved()
+        }
+
+        fun saveHeld() {
+            held.forEach { it() }
+            held.clear()
         }
     }
 
@@ -573,7 +583,7 @@ class NavigationSessionTest {
         // A walk that ended while the phone was away rides along with the hello.
         h.session.onWatchMessage(WatchMessage.Hello(-1, -1, "0.19.0", summary = summary(listOf(3))))
         assertEquals(NavState(), h.state)
-        assertTrue(h.watch.sent.isEmpty())
+        assertEquals(listOf(mapOf("t" to "got", "end" to 1_765_217_000)), h.watch.sent)
 
         // An older walk's summary does not replace the arrival's numbers.
         h.planned()
@@ -583,6 +593,38 @@ class NavigationSessionTest {
         assertEquals(Phase.ARRIVED, h.state.phase)
         assertEquals(null, h.state.ended)
         assertEquals(listOf("ended [3]", "sent ${h.lastRouteId()} Café De Haven", "arrived ${h.lastRouteId()}", "ended [4]"), h.history.calls)
+    }
+
+    /**
+     * Connect IQ reports a message delivered once Garmin Connect has it, even
+     * when this app is not running (two free rides lost on 21 December
+     * 2026), so the watch keeps a summary until the phone says History has it.
+     */
+    @Test
+    fun theWatchHearsGotOnlyOnceHistoryHasTheWalk() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.history.slow = true
+        h.session.onWatchMessage(WatchMessage.Stop(summary(emptyList())))
+        assertTrue(h.watch.sent.none { it["t"] == "got" })
+
+        h.history.saveHeld()
+        assertEquals(listOf(mapOf("t" to "got", "end" to 1_765_217_000)), h.watch.sent)
+    }
+
+    @Test
+    fun anEarlierWalksStopLeavesThisWalkRunning() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        val id = h.lastRouteId() as Int
+        // The watch repeats the "stop" of a free ride that ended before this walk began.
+        h.session.onWatchMessage(WatchMessage.Stop(summary(emptyList())))
+        h.session.onWatchMessage(WatchMessage.Stop(summary(listOf(id - 1))))
+        assertEquals(Phase.NAVIGATING, h.state.phase)
+        assertEquals(listOf("sent $id Café De Haven", "ended []", "ended [${id - 1}]"), h.history.calls)
+        assertEquals(2, h.watch.sent.count { it["t"] == "got" })
+
+        h.session.onWatchMessage(WatchMessage.Stop(summary(listOf(id))))
+        assertEquals(NavState(), h.state)
     }
 
     /**

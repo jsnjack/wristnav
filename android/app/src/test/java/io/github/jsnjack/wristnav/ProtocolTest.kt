@@ -286,4 +286,10 @@ class ProtocolTest {
         assertEquals(mapOf("t" to "free", "ride" to 1), Protocol.free(true))
         assertEquals(mapOf("t" to "free", "ride" to 0), Protocol.free(false))
     }
+
+    @Test
+    fun gotNamesTheSummaryByItsEndAsAMonkeyCNumber() {
+        // An Int, which the watch reads as a Number; a Long would arrive as a Long.
+        assertEquals(mapOf("t" to "got", "end" to 1_797_836_625), Protocol.got(Instant.ofEpochSecond(1_797_836_625)))
+    }
 }

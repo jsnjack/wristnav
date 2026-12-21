@@ -36,6 +36,11 @@ class PhoneLink {
             if (done != null) {
                 done.invoke(true);
             }
+            // The phone's History takes every summary, and says so.
+            var sum = message["sum"];
+            if (sum instanceof Dictionary) {
+                _onMessage.invoke({"t" => "got", "end" => sum["end"]});
+            }
             return;
         }
         Communications.transmit(message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>, null,

@@ -703,8 +703,8 @@ function controllerPausesTheRecordingForARide(logger as Logger) as Boolean {
 
 //! Ending the walk sends the phone its summary: the routes it followed, its
 //! destination and arrival, and the way walked on the walk's grid with when
-//! each point was reached. Every hello carries a summary the phone does not
-//! have yet, until it has it.
+//! each point was reached. Every hello carries a summary History does not
+//! have yet, until the phone says it has it.
 (:test)
 function controllerSummarisesTheWalkForThePhone(logger as Logger) as Boolean {
     var c = new NavController();
@@ -749,14 +749,79 @@ function controllerSummarisesTheWalkForThePhone(logger as Logger) as Boolean {
     var walked = Codec.int16(trkt, 6) - Codec.int16(trkt, 0);
     Test.assert(walked >= 128 && walked <= 130);
     Test.assert(Codec.int16(trkt, 0) <= 2);
-    Test.assert(Application.Storage.getValue("summary") instanceof Dictionary);
+    Test.assert(Application.Storage.getValue("summaries") instanceof Array);
     Test.assert(!c.summarySent);
 
-    // Once the phone has it, it goes, and the page says so.
-    c.summaryDelivered(sum["end"] as Number);
+    // Connect IQ reports it delivered when Garmin Connect has it, also with
+    // the phone app not running: that proves nothing.
+    c.onSummarySent(true);
+    Test.assert(!c.summarySent);
+    Test.assert(c.helloMessage().hasKey("sum"));
+
+    // Once History has it, it goes, and the page closes soon after.
+    c.onMessage({"t" => "got", "end" => sum["end"]});
     Test.assert(c.summarySent);
     Test.assert(!c.helloMessage().hasKey("sum"));
-    return Application.Storage.getValue("summary") == null;
+    return Application.Storage.getValue("summaries") == null;
+}
+
+//! Every summary History does not have waits, the oldest first in each
+//! hello, until the phone answers "got" for it (two free rides were lost on
+//! 21 December 2026 when only the latest was kept, and only until Garmin
+//! Connect had it). Beyond five the oldest goes.
+(:test)
+function controllerKeepsEverySummaryUntilHistoryHasIt(logger as Logger) as Boolean {
+    Application.Storage.deleteValue("summaries");
+    var c = new NavController();
+    c.phoneOverride = false;
+    var ends = [] as Array<Number>;
+    for (var i = 0; i < 6; i++) {
+        c.clockShift += 600;
+        c.startFree(true);
+        c.finishWalk(false);
+        ends.add((c.summary as Dictionary)["end"] as Number);
+    }
+    // The first ride was pushed out; the second is the oldest left.
+    Test.assertEqual(((c.helloMessage()["sum"] as Dictionary)["end"] as Number), ends[1]);
+    Test.assertEqual((Application.Storage.getValue("summaries") as Array).size(), 5);
+
+    // A "got" for a summary the watch does not keep changes nothing.
+    c.onMessage({"t" => "got", "end" => ends[0]});
+    Test.assertEqual((Application.Storage.getValue("summaries") as Array).size(), 5);
+    Test.assert(!c.summarySent);
+
+    // History has the oldest: the next one rides along with the hellos.
+    c.onMessage({"t" => "got", "end" => ends[1]});
+    Test.assertEqual(((c.helloMessage()["sum"] as Dictionary)["end"] as Number), ends[2]);
+    // The page shows the last ride, which still waits.
+    Test.assert(!c.summarySent);
+
+    // The ends may also come as a Long.
+    c.onMessage({"t" => "got", "end" => (ends[5] as Number).toLong()});
+    Test.assert(c.summarySent);
+    for (var i = 2; i < 5; i++) {
+        c.summaryDelivered(ends[i]);
+    }
+    Test.assert(!c.helloMessage().hasKey("sum"));
+    return Application.Storage.getValue("summaries") == null;
+}
+
+//! The one summary a watch app before 0.33 kept moves to the list, first,
+//! when the app starts.
+(:test)
+function controllerMovesTheSummaryAnOlderAppKept(logger as Logger) as Boolean {
+    var old = {"t" => "stop", "sum" => {"start" => 100, "end" => 200}};
+    var newer = {"t" => "stop", "sum" => {"start" => 300, "end" => 400}};
+    Application.Storage.setValue("summary", old as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+    Application.Storage.setValue("summaries", [newer] as Array<Application.PropertyValueType>);
+    var c = new NavController();
+    c.loadUnsent();
+    Test.assert(Application.Storage.getValue("summary") == null);
+    Test.assertEqual(((c.helloMessage()["sum"] as Dictionary)["end"] as Number), 200);
+    c.summaryDelivered(200);
+    Test.assertEqual(((c.helloMessage()["sum"] as Dictionary)["end"] as Number), 400);
+    c.summaryDelivered(400);
+    return Application.Storage.getValue("summaries") == null;
 }
 
 //! The time aboard public transport counts from the vehicle leaving with the
@@ -893,7 +958,7 @@ function controllerStartsAFreeRideWithoutARoute(logger as Logger) as Boolean {
     Test.assert(!c.isFree());
     Test.assert(c.ended);
     Application.Storage.deleteValue("free.ride");
-    Application.Storage.deleteValue("summary");
+    Application.Storage.deleteValue("summaries");
     return true;
 }
 

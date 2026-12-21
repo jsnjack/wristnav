@@ -123,8 +123,8 @@ interface HistoryLog {
     /** Stop on the phone, or a new plan that ends the walk; the watch records on. */
     fun stopped(routeId: Int) {}
 
-    /** The walk ended on the watch, with what it recorded. */
-    fun ended(summary: WatchSummary) {}
+    /** The walk ended on the watch, with what it recorded; [saved] runs once History has stored it. */
+    fun ended(summary: WatchSummary, saved: () -> Unit) {}
 
     companion object {
         val NONE = object : HistoryLog {}
@@ -216,6 +216,9 @@ class NavigationSession(
 
     /** FREE: the watch asked "here", so its free ride runs and needs no "free" again. */
     private var freeRunning = false
+
+    /** Every route id sent to the watch since the walk began, by which a "stop" shows it ends this walk. */
+    private val walkIds = HashSet<Int>()
 
     /** The answer to the watch's "here" in progress; tests join it. */
     var hereJob: Job? = null
@@ -604,8 +607,11 @@ class NavigationSession(
 
     /**
      * Handles a message from the watch. A walk's summary goes to History in
-     * any phase: the watch sends it when the walk ends there, and every
-     * hello carries it until the phone has it, perhaps long after.
+     * any phase, and once History has it the watch hears "got": the watch
+     * sends it when the walk ends there, and every hello carries it until
+     * then, perhaps long after. A "stop" ends the walk here only when its
+     * summary follows one of this walk's routes: the watch repeats an
+     * earlier walk's "stop" until the phone answers.
      */
     suspend fun onWatchMessage(message: WatchMessage) {
         if (message is WatchMessage.Here) {
@@ -620,7 +626,10 @@ class NavigationSession(
         if (message is WatchMessage.Hello) helloSinceSend = true
         if (summary != null) {
             log("watch: walk ended, ${summary.routeIds.size} routes, ${summary.track.size} track points")
-            history.ended(summary)
+            history.ended(summary) {
+                log("watch: told the watch History has the walk")
+                watch.send(Protocol.got(summary.end))
+            }
             if (phase == Phase.ARRIVED && routeId in summary.routeIds) {
                 // A repeat keeps the card as it is, also after Change to walk.
                 mutableState.update { if (it.ended?.start == summary.start) it else it.copy(ended = summary) }
@@ -667,7 +676,14 @@ class NavigationSession(
                 history.arrived(routeId)
                 mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
             }
-            is WatchMessage.Stop -> finish()
+            is WatchMessage.Stop -> {
+                val ids = message.summary?.routeIds
+                if (ids == null || ids.any { it in walkIds }) {
+                    finish()
+                } else {
+                    log("watch: an earlier walk's summary, this walk goes on")
+                }
+            }
             is WatchMessage.Here -> Unit
         }
     }
@@ -992,6 +1008,7 @@ class NavigationSession(
         val currentGrid = grid ?: return
         val route = watchRoute ?: return
         val id = routeId
+        walkIds.add(id)
         watch.send(Protocol.routeMessage(id, streetsId, currentGrid, route, place.name, config(mode).watch)) {
             log("watch: route $id delivered ${since(waitingSince)} s after $waitingFor")
             if (id == routeId) mutableState.update { it.copy(delivery = it.delivery.copy(route = true)) }
@@ -1087,6 +1104,7 @@ class NavigationSession(
         reopenJob?.cancel()
         reopenJob = null
         freeRunning = false
+        walkIds.clear()
     }
 
     private fun problemFor(e: RouteException): Problem = when (e.reason) {
