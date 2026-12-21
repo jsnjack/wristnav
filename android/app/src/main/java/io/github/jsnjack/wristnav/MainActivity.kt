@@ -136,6 +136,8 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun changeToWalk() = navigator.changeEndedToWalk()
+
+        override fun changeToRun(journey: Journey) = navigator.changeRun(journey, true)
     }
 
     private val routesActions = object : SavedRoutesActions {
@@ -170,6 +172,8 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun changeMode(journey: Journey, mode: TravelMode) = navigator.changeMode(journey, mode)
+
+        override fun changeRun(journey: Journey, run: Boolean) = navigator.changeRun(journey, run)
 
         override fun deleteAll() = navigator.deleteHistory()
 

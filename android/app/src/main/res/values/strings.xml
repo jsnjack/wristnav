@@ -251,12 +251,15 @@
     <string name="history_delete_text">Garmin Connect keeps what was saved to Garmin.</string>
     <string name="history_change_to_walk">Change to walk</string>
     <string name="history_change_to_ride">Change to ride</string>
+    <string name="history_change_to_run">Change to run</string>
+    <string name="history_change_to_run_title">Change to run?</string>
     <string name="history_change_to_walk_title">Change to walk?</string>
     <string name="history_change_to_ride_title">Change to ride?</string>
     <string name="history_change_to_walk_text">Garmin Connect keeps it as a ride; change it there too.</string>
     <string name="history_change_to_ride_text">Garmin Connect keeps it as a walk; change it there too.</string>
     <string name="history_change">Change</string>
     <string name="slow_ride">%1$s km/h is a walking speed</string>
+    <string name="fast_walk">%1$s km/h is a running pace</string>
     <string name="stat_total">total time</string>
     <string name="stat_moving">moving time</string>
     <string name="stat_avg_pace">avg pace</string>

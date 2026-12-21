@@ -43,6 +43,12 @@ data class Journey(
     val walkedAt: List<List<Instant>> = emptyList(),
     /** The name the walker gave it in History; null for the destination's. */
     val title: String? = null,
+    /**
+     * A walk that was a run, as the walker said (since 0.38): History shows
+     * it as one, and it leaves the walking speed alone. The watch records
+     * it as a walk, and so does Garmin Connect until changed there.
+     */
+    val run: Boolean = false,
 ) {
     /** What History calls it: the walker's name for it, or the destination's. */
     val name: String get() = title ?: destination.name
@@ -112,6 +118,10 @@ data class Journey(
     val looksLikeAWalk: Boolean
         get() = riddenByBike && mode != TravelMode.TRANSIT && recorded?.let { slowForARide(it.distanceMetres, it.timerSeconds) } == true
 
+    /** A walk at a running pace that is not called a run yet ([fastForAWalk]). */
+    val looksLikeARun: Boolean
+        get() = mode == TravelMode.WALK && !riddenByBike && !run && recorded?.let { fastForAWalk(it.distanceMetres, movingSeconds ?: it.timerSeconds) } == true
+
     override fun toString() = "Journey($id, $mode, ${routeIds.size} routes, ${if (recorded == null) "not recorded" else "recorded"})"
 
     companion object {
@@ -126,6 +136,16 @@ data class Journey(
 
         /** A shorter ride, as a test round the block, is never called slow. */
         const val SLOW_RIDE_SECONDS = 300L
+
+        /**
+         * A brisk walk reaches 6.5 km/h and the slowest jog about 8, so a
+         * walk faster than this while moving was most likely a run.
+         */
+        const val RUN_KMH = 7.5
+
+        /** True when [metres] in [movingSeconds] on foot, over 5 minutes or more, is a running pace. */
+        fun fastForAWalk(metres: Double, movingSeconds: Long): Boolean =
+            movingSeconds >= SLOW_RIDE_SECONDS && metres * 3.6 / movingSeconds >= RUN_KMH
 
         /** True when [metres] in [timerSeconds] on a bike is a walking speed. */
         fun slowForARide(metres: Double, timerSeconds: Long): Boolean =

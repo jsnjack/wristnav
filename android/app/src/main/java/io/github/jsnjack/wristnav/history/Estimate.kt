@@ -50,11 +50,12 @@ object Estimate {
      * recording's start for a journey without times) to the arrival, stops
      * included, as the phone's time for a route counts them. Null for a
      * public transport trip, a journey that did not arrive or got a new
-     * destination on the way, a short one, and a ride at a walking speed
-     * ([Journey.looksLikeAWalk]), which may have been a walk.
+     * destination on the way, a short one, a ride at a walking speed
+     * ([Journey.looksLikeAWalk]), which may have been a walk, and a run,
+     * which is no walk.
      */
     fun sample(journey: Journey): Sample? {
-        if (journey.mode == TravelMode.TRANSIT || journey.plannedMetres <= 0 || journey.looksLikeAWalk) return null
+        if (journey.mode == TravelMode.TRANSIT || journey.plannedMetres <= 0 || journey.looksLikeAWalk || journey.run) return null
         if (journey.events.any { it.kind == JourneyEvent.Kind.NEW_DESTINATION }) return null
         val recorded = journey.recorded ?: return null
         val arrived = recorded.arrived ?: return null

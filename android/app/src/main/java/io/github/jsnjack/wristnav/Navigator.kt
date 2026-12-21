@@ -822,6 +822,11 @@ class Navigator(private val context: Context) {
         scope.launch { history.changeMode(journey.id, mode) }
     }
 
+    /** Calls a walk a run, or a run a walk again ([run] false). */
+    fun changeRun(journey: Journey, run: Boolean) {
+        scope.launch { history.changeRun(journey.id, run) }
+    }
+
     /** The walk that just ended on the watch was sent as a ride: History and the arrival card count it as a walk. */
     fun changeEndedToWalk() {
         val ended = session.state.value.ended ?: return

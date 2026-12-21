@@ -186,8 +186,9 @@ walking, cycling and on public transport by week, month or year. Each
 journey shows the route as planned against the way you went, where you
 stopped or left the route, its times, pace, heart rate and a speed chart. From
 there, **Go there** plans the same destination again, **Same way** follows the
-way you walked, and **GPX** shares it. Once you have a few walks and rides,
-the phone times new routes at your own average speed.
+way you walked, and **GPX** shares it. A walk at a running pace offers
+**Change to run**. Once you have a few walks and rides, the phone times new
+routes at your own average speed.
 
 ### Backup
 

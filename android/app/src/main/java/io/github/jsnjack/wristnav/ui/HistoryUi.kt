@@ -164,6 +164,9 @@ interface HistoryActions {
     /** Corrects a walk recorded as a ride, or the other way round. */
     fun changeMode(journey: Journey, mode: TravelMode) {}
 
+    /** Calls a walk a run, or ([run] false) a run a walk again. */
+    fun changeRun(journey: Journey, run: Boolean) {}
+
     fun deleteAll() {}
 
     /** Plans the way to the journey's destination from where the walker is. */
@@ -494,7 +497,7 @@ private fun JourneyRow(journey: Journey, zone: ZoneId, sketches: Sketches?, modi
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(journeyName(journey), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(modeIcon(journey.mode), null, tint = muted, modifier = Modifier.size(16.dp))
+                Icon(journeyIcon(journey), null, tint = muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 val parts = listOfNotNull(dayAndTime(journey.began, zone), stringResource(R.string.history_gpx).takeIf { journey.isTrack })
                 Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -637,10 +640,12 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
     var confirm by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var changeTo by remember { mutableStateOf<TravelMode?>(null) }
+    var toRun by remember { mutableStateOf(false) }
     var fullMap by rememberSaveable(journey.id) { mutableStateOf(false) }
     val recorded = journey.recorded
     // Garmin Connect has its own copy, which the phone cannot change: ask first.
     val change = { mode: TravelMode -> if (recorded?.keptOnGarmin == true) changeTo = mode else actions.changeMode(journey, mode) }
+    val changeToRun = { if (recorded?.keptOnGarmin == true) toRun = true else actions.changeRun(journey, true) }
     val rides = journey.rides.filter { it.alight < journey.planned.size }
         .map { MapRide(journey.planned.subList(it.board, it.alight + 1), it.colour) }
     val marks = journey.events.mapNotNull { event -> event.position.takeIf { event.kind == JourneyEvent.Kind.REROUTE } }
@@ -672,8 +677,15 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                         val label = if (mode == TravelMode.WALK) R.string.history_change_to_walk else R.string.history_change_to_ride
                         MenuItem(stringResource(label), modeIcon(mode)) { change(mode) }
                     }
+                    // A walk can be called a run, and a run a walk again; Garmin Connect has it as a walk either way.
+                    val runItem = when {
+                        journey.mode != TravelMode.WALK || journey.riddenByBike -> null
+                        journey.run -> MenuItem(stringResource(R.string.history_change_to_walk), AppIcons.Walk) { actions.changeRun(journey, false) }
+                        else -> MenuItem(stringResource(R.string.history_change_to_run), AppIcons.Run) { changeToRun() }
+                    }
                     val rename = MenuItem(stringResource(R.string.history_rename), Icons.Default.Edit) { renaming = true }
-                    Menu(*listOfNotNull(rename, changeItem, MenuItem(stringResource(R.string.history_delete), Icons.Default.Delete) { confirm = true }).toTypedArray())
+                    val items = listOfNotNull(rename, runItem, changeItem, MenuItem(stringResource(R.string.history_delete), Icons.Default.Delete) { confirm = true })
+                    Menu(*items.toTypedArray())
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
@@ -683,7 +695,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
             MapPreview(model, map) { fullMap = true }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(modeIcon(journey.mode), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Icon(journeyIcon(journey), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     val day = dayAndTime(journey.began, zone, withTime = false)
                     val times = if (recorded != null) {
@@ -697,6 +709,7 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                 if (journey.looksLikeAWalk && recorded != null) {
                     SlowRideNote(recorded.distanceMetres, recorded.timerSeconds) { change(TravelMode.WALK) }
                 }
+                if (journey.looksLikeARun) RunNote(journey) { changeToRun() }
                 remember(journey) { Speeds.of(journey) }?.let { SpeedChart(it, journey, zone) }
                 Timeline(journey, stops, zone)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -741,6 +754,12 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
         ChangeModeDialog(mode, { changeTo = null }) {
             changeTo = null
             actions.changeMode(journey, mode)
+        }
+    }
+    if (toRun) {
+        ChangeToRunDialog({ toRun = false }) {
+            toRun = false
+            actions.changeRun(journey, true)
         }
     }
 }
@@ -913,6 +932,36 @@ internal fun ChangeModeDialog(mode: TravelMode, onDismiss: () -> Unit, onConfirm
         onDismiss,
         onConfirm,
     )
+}
+
+/** Asks before calling a walk saved to Garmin a run: Garmin Connect keeps it as a walk. */
+@Composable
+internal fun ChangeToRunDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    Confirm(
+        stringResource(R.string.history_change_to_run_title),
+        stringResource(R.string.history_change_to_ride_text),
+        stringResource(R.string.history_change),
+        onDismiss,
+        onConfirm,
+    )
+}
+
+/**
+ * A walk at a running pace (Journey.looksLikeARun): its speed while moving
+ * and Change to run, on a journey's page and the arrival card.
+ */
+@Composable
+internal fun RunNote(journey: Journey, onChange: () -> Unit) {
+    val recorded = journey.recorded ?: return
+    val speed = Units.speed(recorded.distanceMetres, journey.movingSeconds ?: recorded.timerSeconds) ?: return
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+            Icon(AppIcons.Run, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.fast_walk, speed), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = onChange) { Text(stringResource(R.string.history_change_to_run)) }
+        }
+    }
 }
 
 /**

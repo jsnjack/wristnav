@@ -431,6 +431,14 @@ class ScreenshotTest {
     }
 
     @Test
+    fun journeyRun() = capture("9-journey-run") {
+        // Today's walk at a running pace: 2.6 km in the same time.
+        val walk = journeys().first()
+        val run = walk.copy(recorded = walk.recorded!!.copy(distanceMetres = 2600.0))
+        JourneyScreen(run, amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
+    }
+
+    @Test
     fun journeyTransit() = capture("9-journey-transit") {
         JourneyScreen(journeys()[1], amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
     }

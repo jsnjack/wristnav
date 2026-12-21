@@ -325,6 +325,51 @@ class HistoryTest {
     }
 
     @Test
+    fun aWalkAtARunningPaceLooksLikeARunUntilCalledOne() = runBlocking {
+        // 6.0 km in 40 minutes is 9 km/h; a brisk walk of 4 km in 40 minutes is 6.
+        assertTrue(Journey.fastForAWalk(6000.0, 2400))
+        assertFalse(Journey.fastForAWalk(4000.0, 2400))
+        // A sprint for the tram is too short to tell.
+        assertFalse(Journey.fastForAWalk(500.0, 200))
+
+        val b = Book()
+        b.book.ended(summary(emptyList(), minutes = 40, metres = 6000.0, destination = ""))
+        val run = b.journeys.single()
+        assertTrue(run.looksLikeARun)
+
+        b.book.changeRun(run.id, true)
+        val changed = b.journeys.single()
+        assertTrue(changed.run)
+        assertFalse(changed.looksLikeARun)
+        // A run is time on foot, and stays one in the store.
+        assertEquals(2400L, changed.walkingSeconds)
+        assertTrue(JourneyFilter.WALK.matches(changed))
+        assertTrue(JourneyJson.decode(JourneyJson.encode(changed))!!.run)
+        assertFalse(JourneyJson.decode(JourneyJson.encode(run))!!.run)
+
+        // Called a walk again, it offers the run once more.
+        b.book.changeRun(run.id, false)
+        assertTrue(b.journeys.single().looksLikeARun)
+        // A ride is never a run, and a run changed to a ride is no run.
+        b.book.changeRun(run.id, true)
+        b.book.changeMode(run.id, TravelMode.CYCLE)
+        assertFalse(b.journeys.single().run)
+        b.book.changeRun(run.id, true)
+        assertFalse(b.journeys.single().run)
+    }
+
+    @Test
+    fun aRunLeavesTheWalkingSpeedAlone() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        b.book.ended(summary(listOf(5), minutes = 10, metres = 1500.0))
+        val walk = b.journeys.single()
+        assertNotNull(Estimate.sample(walk))
+        b.book.changeRun(walk.id, true)
+        assertNull(Estimate.sample(b.journeys.single()))
+    }
+
+    @Test
     fun aPublicTransportTripKeepsItsMode() = runBlocking {
         val b = Book()
         b.book.sent(5, cafe, TravelMode.TRANSIT, Fixtures.lRoute(), isTrack = false)

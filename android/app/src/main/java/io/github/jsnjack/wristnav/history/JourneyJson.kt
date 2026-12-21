@@ -41,6 +41,7 @@ object JourneyJson {
         put("plannedMetres", JsonPrimitive(j.plannedMetres))
         if (j.plannedSeconds > 0) put("plannedSeconds", JsonPrimitive(j.plannedSeconds))
         j.title?.let { put("title", JsonPrimitive(it)) }
+        if (j.run) put("run", JsonPrimitive(true))
         put(
             "rides",
             buildJsonArray {
@@ -98,6 +99,7 @@ object JourneyJson {
             walked = kept.map { walked[it] },
             walkedAt = kept.map { walkedAt.getOrNull(it).orEmpty() },
             title = o.string("title"),
+            run = (o["run"] as? JsonPrimitive)?.booleanOrNull == true,
         )
     }
 

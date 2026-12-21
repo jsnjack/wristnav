@@ -246,6 +246,9 @@ interface MainActions {
     /** The walk that just ended on the watch was sent as a ride: count it as a walk. */
     fun changeToWalk() {}
 
+    /** The walk that just ended, [journey] in History, was a run. */
+    fun changeToRun(journey: Journey) {}
+
     /** Saves a favourite; a new Home or Work replaces the old one. */
     fun saveFavourite(favourite: Favourite) {}
 
@@ -435,7 +438,7 @@ fun MainScreen(ui: MainUi, actions: MainActions, map: @Composable (MapModel, Pad
                     phase == Phase.PREVIEW -> Preview(ui, actions, changeStart, cancel)
                     phase == Phase.NAVIGATING -> Navigating(ui, actions::reroute, actions::skipStart, actions::stop)
                     phase == Phase.FREE -> FreeRide(ui, actions::stop)
-                    else -> Arrived(ui.nav, actions::history, actions::changeToWalk, cancel)
+                    else -> Arrived(ui.nav, ui.lastJourney, actions, cancel)
                 }
             }
         }
@@ -1045,7 +1048,7 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onSkipStart: () -> Uni
  * numbers show, with a way into History.
  */
 @Composable
-private fun Arrived(nav: NavState, onHistory: () -> Unit, onChangeToWalk: () -> Unit, onDone: () -> Unit) {
+private fun Arrived(nav: NavState, last: Journey?, actions: MainActions, onDone: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.width(14.dp))
@@ -1062,16 +1065,28 @@ private fun Arrived(nav: NavState, onHistory: () -> Unit, onChangeToWalk: () -> 
     EndedNumbers(ended, trip = nav.mode == TravelMode.TRANSIT)
     if (ended.ride && Journey.slowForARide(ended.distanceMetres, ended.timerSeconds)) {
         var confirm by remember { mutableStateOf(false) }
-        SlowRideNote(ended.distanceMetres, ended.timerSeconds) { if (ended.keptOnGarmin) confirm = true else onChangeToWalk() }
+        SlowRideNote(ended.distanceMetres, ended.timerSeconds) { if (ended.keptOnGarmin) confirm = true else actions.changeToWalk() }
         if (confirm) {
             ChangeModeDialog(TravelMode.WALK, { confirm = false }) {
                 confirm = false
-                onChangeToWalk()
+                actions.changeToWalk()
+            }
+        }
+    }
+    // The walk once History has it, with its time moving.
+    val run = last?.takeIf { it.looksLikeARun && ended.start in it.recorded?.recordings.orEmpty() }
+    if (run != null) {
+        var confirm by remember { mutableStateOf(false) }
+        RunNote(run) { if (ended.keptOnGarmin) confirm = true else actions.changeToRun(run) }
+        if (confirm) {
+            ChangeToRunDialog({ confirm = false }) {
+                confirm = false
+                actions.changeToRun(run)
             }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedButton(onClick = onHistory, modifier = Modifier.weight(1f).height(52.dp)) {
+        OutlinedButton(onClick = actions::history, modifier = Modifier.weight(1f).height(52.dp)) {
             Icon(AppIcons.History, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.history))
@@ -1146,6 +1161,9 @@ internal fun modeIcon(mode: TravelMode) = when (mode) {
     TravelMode.CYCLE -> AppIcons.Bike
     TravelMode.TRANSIT -> AppIcons.Bus
 }
+
+/** A journey's icon: its mode's, or a runner for a walk that was a run. */
+internal fun journeyIcon(journey: Journey) = if (journey.run) AppIcons.Run else modeIcon(journey.mode)
 
 internal fun modeName(mode: TravelMode) = when (mode) {
     TravelMode.WALK -> R.string.mode_walk

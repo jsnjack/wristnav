@@ -175,6 +175,13 @@ class HistoryBook(
         changeMode(list, mode) { start in it.recorded?.recordings.orEmpty() }
     }
 
+    /** Calls walk [id] a run, or ([run] false) a walk again; a ride or a public transport trip stays what it is. */
+    suspend fun changeRun(id: Long, run: Boolean) = edit { list ->
+        val index = list.indexOfFirst { it.id == id }
+        val journey = list.getOrNull(index)
+        if (journey != null && journey.mode == TravelMode.WALK && !journey.riddenByBike) list[index] = journey.copy(run = run)
+    }
+
     /** Gives a journey its own [title]; blank gives it the destination's name back. */
     suspend fun rename(id: Long, title: String) = edit { list ->
         val index = list.indexOfFirst { it.id == id }
@@ -196,7 +203,7 @@ class HistoryBook(
         val index = list.indexOfFirst(which)
         val journey = list.getOrNull(index) ?: return
         if (journey.mode == TravelMode.TRANSIT || mode == TravelMode.TRANSIT || journey.mode == mode) return
-        list[index] = journey.copy(mode = mode, recorded = journey.recorded?.copy(ride = mode == TravelMode.CYCLE))
+        list[index] = journey.copy(mode = mode, recorded = journey.recorded?.copy(ride = mode == TravelMode.CYCLE), run = false)
     }
 
     /** Replaces the newest journey that sent [routeId] with [change] of it. */
