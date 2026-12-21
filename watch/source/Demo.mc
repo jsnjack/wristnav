@@ -154,20 +154,20 @@ module Demo {
                 "lm" => []
             });
         } else if (scene == 12) {
-            // DOWN: the numbers, with a fix, so GPS does not look lost.
-            c.freePage = 1;
+            // DOWN: the map, with a fix, so GPS does not look lost.
+            c.freePage = FreePage.MAP;
             var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
             var degrees = grid.toDegrees(70.0f, 1040.0f);
             c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
         } else if (scene == 13) {
             // DOWN again: the Explore page, with the way back and the wind.
-            c.freePage = 2;
+            c.freePage = FreePage.EXPLORE;
             var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
             var degrees = grid.toDegrees(80.0f, 1060.0f);
             c.updatePosition(degrees[0], degrees[1], 0.5f, 1.4f, _clock);
         } else if (scene == 14) {
             // DOWN again: what is nearby.
-            c.freePage = 3;
+            c.freePage = FreePage.NEARBY;
             WatchUi.requestUpdate();
         } else if (scene == 15) {
             c.finishWalk(false);

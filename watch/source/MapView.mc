@@ -843,6 +843,37 @@ class MapView extends WatchUi.View {
         }
     }
 
+    //! The free map's track as a line from the first point to the walker.
+    //! Its zoom fits the whole track on the screen, so it skips no point.
+    private function drawTrackLine(dc as Dc) as Void {
+        var xs = _c.track.xs;
+        var ys = _c.track.ys;
+        // Up to 400 points: as in drawTrack, sx and sy are inlined.
+        var cs = _cos * _scale;
+        var ss = _sin * _scale;
+        var kx = CX - _px * cs + _py * ss;
+        var ky = _cy + _px * ss + _py * cs;
+        var lastX = CX.toFloat();
+        var lastY = _cy.toFloat();
+        dc.setColor(_track, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(3);
+        for (var i = 0; i < xs.size(); i++) {
+            var wx = xs[i];
+            var wy = ys[i];
+            var tx = wx * cs - wy * ss + kx;
+            var ty = ky - wx * ss - wy * cs;
+            if (i > 0) {
+                dc.drawLine(lastX, lastY, tx, ty);
+            }
+            lastX = tx;
+            lastY = ty;
+        }
+        if (xs.size() > 0) {
+            dc.drawLine(lastX, lastY, CX, _cy);
+        }
+        dc.setPenWidth(1);
+    }
+
     //! Small rings on the next three turns.
     private function drawTurnMarks(dc as Dc, route as Route) as Void {
         var turns = route.turns;
@@ -1087,17 +1118,17 @@ class MapView extends WatchUi.View {
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
     }
 
-    //! A free ride or walk: a map of the track, the recording's numbers,
+    //! A free ride or walk: the recording's numbers, a map of the track,
     //! Explore and Nearby, one page at a time (docs/navigation.md, "Free
     //! ride"). The top strip names it, or says it is paused, or that GPS is
     //! stuck.
     private function drawFree(dc as Dc) as Void {
         var page = _c.freePage;
-        if (page == 0) {
+        if (page == FreePage.MAP) {
             drawFreeMap(dc);
-        } else if (page == 2) {
+        } else if (page == FreePage.EXPLORE) {
             drawExplore(dc);
-        } else if (page == 3) {
+        } else if (page == FreePage.NEARBY) {
             drawNearby(dc);
         } else {
             drawFreeNumbers(dc);
@@ -1109,9 +1140,9 @@ class MapView extends WatchUi.View {
         return _c.freeStreet.equals("") ? Format.capital("free " + _c.activityWord()) : _c.freeStreet;
     }
 
-    //! The free ride's map: the track walked so far, the start with a dashed
-    //! line back to it and its distance below, heading-up and zoomed by
-    //! itself to fit them, as UP and DOWN switch pages.
+    //! The free ride's map: the track walked so far as a line, the start
+    //! with a dashed line back to it and its distance below, heading-up and
+    //! zoomed by itself to fit them, as UP and DOWN switch pages.
     private function drawFreeMap(dc as Dc) as Void {
         var start = _c.startPoint();
         _cy = FREE_MAP_CY;
@@ -1122,7 +1153,7 @@ class MapView extends WatchUi.View {
         _scale = freeScale(start);
         setVisibleBox();
         if (_c.hasFix) {
-            drawTrack(dc);
+            drawTrackLine(dc);
             if (start != null) {
                 var tx = sx(start[0], start[1]);
                 var ty = sy(start[0], start[1]);

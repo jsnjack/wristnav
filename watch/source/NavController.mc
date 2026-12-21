@@ -9,6 +9,16 @@ import Toybox.Timer;
 import Toybox.Weather;
 import Toybox.WatchUi;
 
+//! A free ride's pages, in the order DOWN goes through them.
+module FreePage {
+    enum {
+        NUMBERS = 0,
+        MAP = 1,
+        EXPLORE = 2,
+        NEARBY = 3
+    }
+}
+
 //! Owns the navigation state: the route, streets, track, guidance and
 //! recording. Position fixes and phone messages come in here; the view reads
 //! the state and the delegate calls the actions.
@@ -77,7 +87,7 @@ class NavController {
     //! A walker sees about 150 m ahead; a rider about 220 m, which is 32 s at 25 km/h.
     const DEFAULT_ZOOM = 3;
     const DEFAULT_RIDE_ZOOM = 2;
-    //! A free ride's pages: the map, the numbers, Explore and Nearby.
+    //! How many pages a free ride has (FreePage).
     const FREE_PAGES = 4;
     //! Junction view: from the first turn alert the map zooms in so the turn
     //! sits JUNCTION_PIXELS above the walker (60 % of the map ahead), up to
@@ -184,9 +194,9 @@ class NavController {
     public var y as Float = 0.0f;
     //! Direction of travel in radians clockwise from north.
     public var heading as Float = 0.0f;
-    //! The free ride's page: 0 its numbers, 1 Explore (the way back and the
-    //! wind), 2 Nearby; UP and DOWN switch.
-    public var freePage as Number = 0;
+    //! The free ride's page (FreePage): UP and DOWN go through them, BACK
+    //! switches between the numbers and the map.
+    public var freePage as Number = FreePage.NUMBERS;
     //! From the phone's answer to "here" during a free ride ("" when
     //! unknown): the street, and the neighbourhood or town.
     public var freeStreet as String = "";
@@ -709,7 +719,7 @@ class NavController {
         _endedGrid = null;
         hasFix = false;
         showData = false;
-        freePage = 0;
+        freePage = FreePage.NUMBERS;
         forgetSurroundings();
         beginWalk();
         recorder.start(ride);
@@ -719,9 +729,16 @@ class NavController {
     }
 
     //! Goes step pages on (-1: back) through the free ride's pages: the
-    //! map, the numbers, Explore and Nearby.
+    //! numbers, the map, Explore and Nearby.
     function turnFreePage(step as Number) as Void {
         freePage = (freePage + step + FREE_PAGES) % FREE_PAGES;
+    }
+
+    //! BACK during a free ride: from the numbers to the map, and from any
+    //! other page to the numbers, as BACK switches between the map and the
+    //! data page on a walk with a route.
+    function switchFreeMap() as Void {
+        freePage = freePage == FreePage.NUMBERS ? FreePage.MAP : FreePage.NUMBERS;
     }
 
     //! Forgets what the phone said about a free ride's surroundings.

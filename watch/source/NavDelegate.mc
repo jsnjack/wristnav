@@ -8,9 +8,10 @@ import Toybox.WatchUi;
 //! board" instead of Resume (showRideMenu). Recording starts
 //! with the route (NavController.startRecording). Ending the walk shows its
 //! summary, which any button closes, and the app with it. On the arrival
-//! page BACK returns to the map. Without a route BACK leaves the app,
-//! through the pause menu while a recording runs, and START on the waiting
-//! page offers a free ride or walk (showFreeMenu).
+//! page BACK returns to the map. Without a route BACK leaves the app, and
+//! START on the waiting page offers a free ride or walk (showFreeMenu).
+//! During a free ride UP and DOWN go through its pages and BACK switches
+//! between its numbers and its map.
 class NavDelegate extends WatchUi.BehaviorDelegate {
     private var _c as NavController;
 
@@ -50,11 +51,12 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (leftSummary()) {
             return true;
         }
+        if (_c.isFree()) {
+            _c.switchFreeMap();
+            WatchUi.requestUpdate();
+            return true;
+        }
         if (_c.guidance.route == null) {
-            if (_c.recorder.hasSession()) {
-                pause();
-                return true;
-            }
             return false;
         }
         if (_c.showsArrival()) {
@@ -95,7 +97,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         showPauseMenu(_c);
     }
 
-    //! During a free ride DOWN goes to the next of its pages (numbers,
+    //! During a free ride DOWN goes to the next of its pages (numbers, map,
     //! Explore, Nearby) and UP to the one before; returns true then.
     private function switchedFreePage(step as Number) as Boolean {
         if (!_c.isFree()) {

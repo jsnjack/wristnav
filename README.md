@@ -143,14 +143,14 @@ on four pages that **DOWN** and **UP** switch between:
 
 | Page | Shows |
 |------|-------|
-| Map | the street you are on, your track so far, and a dashed line back to where you started with its distance; it zooms by itself to fit them |
-| Numbers | timer, distance, then speed and average speed on a ride, or pace and climb on foot |
+| Numbers | the street you are on, timer, distance, then speed and average speed on a ride, or pace and climb on foot |
+| Map | your track so far, and a dashed line back to where you started with its distance; it zooms by itself to fit them |
 | Explore | the neighbourhood or town, an arrow back to where you started with its distance and the time back at your pace so far, and the wind (headwind, tailwind or crosswind) from Garmin's weather; in the two hours before sunset, the sunset instead |
 | Nearby | the nearest drinking water, toilets, bike shop and café, each with its distance and an arrow |
 
-| Map | Numbers | Explore | Nearby |
+| Numbers | Map | Explore | Nearby |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/watch-free-map.png" width="180" alt="Free walk map: the track so far, the start's flag with a dashed line back to it, and 770 m to start"> | <img src="docs/screenshots/watch-free.png" width="180" alt="Free walk numbers: Prins Hendrikkade in the top strip, timer, distance, pace and climb"> | <img src="docs/screenshots/watch-explore.png" width="180" alt="Explore page in Centrum: an arrow 810 m back to the start, and a crosswind of 13 km/h"> | <img src="docs/screenshots/watch-nearby.png" width="180" alt="Nearby page: café 35 m, water 180 m, bike shop 180 m and toilets 400 m, each with an arrow"> |
+| <img src="docs/screenshots/watch-free.png" width="180" alt="Free walk numbers: Prins Hendrikkade in the top strip, timer, distance, pace and climb"> | <img src="docs/screenshots/watch-free-map.png" width="180" alt="Free walk map: the track so far, the start's flag with a dashed line back to it, and 790 m to start"> | <img src="docs/screenshots/watch-explore.png" width="180" alt="Explore page in Centrum: an arrow 810 m back to the start, and a crosswind of 13 km/h"> | <img src="docs/screenshots/watch-nearby.png" width="180" alt="Nearby page: café 35 m, water 180 m, bike shop 180 m and toilets 400 m, each with an arrow"> |
 
 A new neighbourhood shows as "Now in Jordaan". On a walk the watch also names
 the museums, monuments and other landmarks you pass, with a short buzz. The
@@ -160,7 +160,8 @@ ride started on the phone keeps it running. Without the phone the map, the
 numbers, the way back and the wind still work. If the way back at your pace
 would end after sunset, the watch buzzes once.
 
-**START** or **BACK** pauses it; end it as any walk with **End ride** or
+**BACK** switches between the numbers and the map, and **START** pauses
+the recording; end it as any walk with **End ride** or
 **Save to Garmin**. History names it by where it went, such as "Home →
 Work" or "Loop from Home". If you send a route
 from the phone during a free ride, the watch guides you and the recording

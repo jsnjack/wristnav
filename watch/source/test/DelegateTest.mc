@@ -59,16 +59,19 @@ function delegateStartPausesAndResumes(logger as Logger) as Boolean {
     return true;
 }
 
-//! A walk the phone stopped still records: BACK on the waiting page pauses
-//! it and asks, instead of closing the app.
+//! A walk the phone stopped still records, as a free one: BACK switches to
+//! its map instead of closing the app, and START pauses it and asks.
 (:test)
-function delegateBackAsksBeforeLeavingWithARecording(logger as Logger) as Boolean {
+function delegateBackKeepsTheAppWithARecording(logger as Logger) as Boolean {
     var c = new NavController();
     var delegate = new NavDelegate(c);
     c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     c.onMessage({"t" => "stop"});
     Test.assert(c.recorder.isRecording());
     Test.assert(delegate.onBack());
+    Test.assertEqual(c.freePage, FreePage.MAP);
+    Test.assert(c.recorder.isRecording());
+    Test.assert(delegate.onSelect());
     Test.assert(!c.recorder.isRecording());
     WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     return true;
@@ -111,9 +114,9 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
 }
 
 //! START on the waiting page offers a free ride or walk, a recording
-//! without a route. During one, UP and DOWN switch between its numbers, the
-//! Explore page and the Nearby page, and BACK pauses it and asks, as for a
-//! walk the phone stopped.
+//! without a route. During one, UP and DOWN go through its numbers, map,
+//! Explore and Nearby, BACK switches between the numbers and the map, and
+//! START pauses it and asks, as for a walk the phone stopped.
 (:test)
 function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as Boolean {
     var c = new NavController();
@@ -125,22 +128,32 @@ function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as 
     Test.assert(c.isFree());
     Test.assert(c.recorder.isRecording());
     Test.assert(!c.recorder.isRide());
-    // The map first; DOWN goes on to the numbers, Explore and Nearby, UP
+    // The numbers first; DOWN goes on to the map, Explore and Nearby, UP
     // back, and the zoom stays.
     var zoom = c.zoomIndex;
-    Test.assertEqual(c.freePage, 0);
+    Test.assertEqual(c.freePage, FreePage.NUMBERS);
     Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, 1);
+    Test.assertEqual(c.freePage, FreePage.MAP);
     Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, 2);
+    Test.assertEqual(c.freePage, FreePage.EXPLORE);
     Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, 3);
+    Test.assertEqual(c.freePage, FreePage.NEARBY);
     Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, 0);
+    Test.assertEqual(c.freePage, FreePage.NUMBERS);
     Test.assert(delegate.onPreviousPage());
-    Test.assertEqual(c.freePage, 3);
+    Test.assertEqual(c.freePage, FreePage.NEARBY);
     Test.assertEqual(c.zoomIndex, zoom);
+    // BACK goes to the numbers from any other page, then switches between
+    // the numbers and the map, and the recording runs on.
     Test.assert(delegate.onBack());
+    Test.assertEqual(c.freePage, FreePage.NUMBERS);
+    Test.assert(delegate.onBack());
+    Test.assertEqual(c.freePage, FreePage.MAP);
+    Test.assert(delegate.onBack());
+    Test.assertEqual(c.freePage, FreePage.NUMBERS);
+    Test.assert(c.recorder.isRecording());
+    // START pauses it and shows the pause menu.
+    Test.assert(delegate.onSelect());
     Test.assert(!c.recorder.isRecording());
     WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     Application.Storage.deleteValue("free.ride");

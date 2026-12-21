@@ -143,7 +143,7 @@ faint: white on metro 52's blue has 2.6, black 8.2.
 | Button | Action |
 |--------|--------|
 | UP / DOWN | on the ride page the departure before / after, or the stops while aboard (see "Public transport"); elsewhere zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 150 m ahead) and cycling (default 0.75, about 220 m ahead) |
-| BACK | switch between the map and the data page; on the waiting page, exit; during a free ride, pause with the pause menu |
+| BACK | switch between the map and the data page; on the waiting page, exit; during a free ride, switch between the numbers and the map |
 | START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume. Aboard public transport the menu is I got off, Not on board, End walk, Save to Garmin. On the waiting page, the free menu: Free ride, Free walk |
 
 The controls follow the watch's own activities. Recording starts when the
@@ -191,21 +191,25 @@ waiting page opens the free menu, Free ride and Free walk, with the last
 choice first (`showFreeMenu`); the recording starts at once, as a Garmin
 ride or walk. **Free ride** on the phone's start panel (**Free walk**
 outside cycle mode) starts one too (`free`, below). The watch shows four
-pages then; DOWN goes to the next and UP back
-(`NavController.turnFreePage`):
+pages then (`FreePage`), starting with the numbers; DOWN goes to the next
+and UP back (`NavController.turnFreePage`). BACK switches between the
+numbers and the map, and goes to the numbers from Explore or Nearby
+(`NavController.switchFreeMap`), as it switches between the map and the
+data page on a walk with a route.
 
-- **Map** (`MapView.drawFreeMap`, since 0.38): the track walked so far, the
-  start with a flag and a dashed line back to it, the walker's arrow,
-  heading-up, and "810 m to start" below. The street the phone named shows
-  in the top strip, else "Free ride" ("Ride paused" while paused). The map
-  zooms by itself, because UP and DOWN switch pages: it fits the
-  track and the start within 64 px of the walker whichever way the map
-  turns, so turning does not change the zoom, and comes no closer than the
-  route map's closest zoom (`MapView.freeScale`). It shows no streets.
-- **Numbers** (`MapView.drawFreeNumbers`), in the data page's layout, with
-  the same top strip: the timer, the distance, and for a ride the speed and
-  the average speed, for a walk the pace and the climb (total ascent) from
-  the activity; the time of day, and the GPS ring while GPS searches.
+- **Numbers** (`MapView.drawFreeNumbers`), in the data page's layout: the
+  street the phone named in the top strip, else "Free ride" ("Ride paused"
+  while paused); the timer, the distance, and for a ride the speed and the
+  average speed, for a walk the pace and the climb (total ascent) from the
+  activity; the time of day, and the GPS ring while GPS searches.
+- **Map** (`MapView.drawFreeMap`, since 0.38), with the same top strip: the
+  track walked so far as a line to the walker's arrow, the start with a
+  flag and a dashed line back to it, heading-up, and "810 m to start"
+  below. The map zooms by itself, because UP and DOWN switch pages: it
+  fits the track and the start within 64 px of the walker whichever way
+  the map turns, so turning does not change the zoom, and comes no closer
+  than the route map's closest zoom (`MapView.freeScale`). It shows no
+  streets. In 0.38 it was the first page and drew the track as dots.
 - **Explore** (`MapView.drawExplore`): the area the phone named in the top
   strip, else "Explore"; an arrow to where the recording began, its first
   fix, with the distance in a straight line (`NavController.wayBack`) and
@@ -224,8 +228,8 @@ pages then; DOWN goes to the next and UP back
   distance and an arrow; "Waiting for the phone" or "No phone" before any.
 
 The arrows turn with the heading, which follows the GPS course from 0.8 m/s.
-The pages redraw every second (`NavController.tick`). START and BACK pause
-the recording and show the pause menu, which ends it as any walk. These
+The pages redraw every second (`NavController.tick`). START pauses the
+recording and shows the pause menu, which ends it as any walk. These
 pages show whenever a recording runs without a route, so also after the
 phone's Stop.
 
