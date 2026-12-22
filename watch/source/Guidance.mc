@@ -98,6 +98,9 @@ class Guidance {
     public var thenMetres as Float = THEN_METRES;
     //! The GPS speed in metres per second at the last fix.
     public var speed as Float = 0.0f;
+    //! How late the positions come, in seconds: 0 from the watch's own GPS
+    //! (NavController.PHONE_GPS_LAG_SECONDS).
+    public var lagSeconds as Float = 0.0f;
 
     public var route as Route? = null;
     //! Index of the route segment matched at the last fix.
@@ -429,13 +432,13 @@ class Guidance {
             return GuidanceEvent.NONE;
         }
         var d = turn.along - along;
-        if (_alerted[nextTurn] < 2 && d <= turnNowMetres) {
+        if (_alerted[nextTurn] < 2 && d <= turnNowDistance()) {
             _alerted[nextTurn] = 2;
             return GuidanceEvent.TURN_NOW;
         }
         if (_alerted[nextTurn] < 1 && d <= firstAlertMetres()) {
             _alerted[nextTurn] = 1;
-            if (d - turnNowMetres < ALERT_GAP_SECONDS * movingSpeed()) {
+            if (d - turnNowDistance() < ALERT_GAP_SECONDS * movingSpeed()) {
                 return GuidanceEvent.NONE;
             }
             return GuidanceEvent.TURN_SOON;
@@ -667,9 +670,15 @@ class Guidance {
         return phase == RidePhase.NEXT_OFF ? GuidanceEvent.NEXT_STOP_OFF : GuidanceEvent.BOARDED;
     }
 
+    //! How far before a turn the second alert comes: earlier with positions
+    //! that come late.
+    function turnNowDistance() as Float {
+        return turnNowMetres + lagSeconds * movingSpeed();
+    }
+
     //! How far before a turn the first alert comes at the current speed.
     function firstAlertMetres() as Float {
-        var bySpeed = ALERT_SECONDS * movingSpeed();
+        var bySpeed = (ALERT_SECONDS + lagSeconds) * movingSpeed();
         return bySpeed > alertMetres ? bySpeed : alertMetres;
     }
 

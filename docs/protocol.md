@@ -38,6 +38,7 @@ carries the track on into it.
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
 | `free` | `ride` | Free ride on the phone: start a free ride (`ride` 1) or walk (0) unless the watch records already (since 0.32). |
 | `here` | `st`, `ar`, `nb`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |
+| `pos` | `lat`, `lon`, `spd`, `hdg`, `at`, or `st` | The phone's position for a watch whose own GPS has no fix (since 0.40; see [The phone's position](#the-phones-position)). |
 | `got` | `end` | History has stored the summary whose `end` this is, so the watch forgets it (since 0.33; see [The walk's summary](#the-walks-summary)). |
 
 - `id`: the route id; `sid`: the street set it is drawn with (−1 when none yet).
@@ -89,8 +90,8 @@ carries the track on into it.
   reroute 1/0, mode, GPS only 1/0, colours, speed]` from the phone's settings, with
   the off-route seconds and first alert of the route's mode. Mode is 0 on foot
   and 1 by bike; it came in 0.5, and a watch app reads a four-value `cfg` from
-  an older phone as a walk. GPS only came in 0.10; without it the watch uses
-  SatIQ or all systems (docs/navigation.md, "Battery"). Colours are 0 Auto
+  an older phone as a walk. GPS only came in 0.10; without it the watch
+  chooses the satellites (docs/navigation.md, "Battery"). Colours are 0 Auto
   (light by day, dark at night), 1 Dark and 2 Light; they came in 0.13, and
   without them, or with another number, the watch uses Auto. Speed is the
   speed the phone timed the route at, in centimetres per second (515 for
@@ -142,6 +143,7 @@ and main streets on top whatever the order.
 | `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
 | `here` | `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
+| `pos` | `on` | `on` 1: the watch's own GPS has no fix, send the phone's position; 0: no longer (since 0.40). |
 | `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
 
 ### A free ride's surroundings
@@ -168,6 +170,24 @@ the position, the four nearest it (`Surroundings`, docs/streets.md):
 Names are cut to 32 characters. The watch keeps the street until the rider
 is 150 m from where it was asked. A free ride the phone started (`free`)
 gets `free` again with each hello until the first `here` shows it runs.
+
+### The phone's position
+
+The watch sends `pos` with `on` 1 when it needs the phone's position
+(docs/navigation.md, "The phone's GPS"), again every 10 s until the phone
+answers and every 20 s after that, and `on` 0 once it needs it no more. The
+phone stops by itself 60 s after the last request, so a lost `on` 0 costs
+little. The phone answers with:
+
+- a position: `lat` and `lon` in degrees, `spd` in metres per second, `hdg`,
+  the course in whole degrees, left out below 0.8 m/s, and `at`, when the fix
+  came, in seconds since 1970. The watch drops one more than 20 s old. The
+  phone sends none less accurate than 50 m, and one at a time with 2 s
+  between, so street chunks get their turn; a newer one replaces one waiting.
+- or `st`: 1 while it searches, 2 when Android gives it no position until the
+  app is opened. The watch then says "Open the phone app".
+
+An older phone app does not answer, which reads the same.
 
 ### The walk's summary
 

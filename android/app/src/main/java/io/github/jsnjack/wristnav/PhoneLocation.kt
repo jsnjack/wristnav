@@ -5,15 +5,23 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.CancellationSignal
 import android.os.SystemClock
 import io.github.jsnjack.wristnav.geo.LatLon
+import io.github.jsnjack.wristnav.watch.PhoneFix
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
-/** The phone's position, for the start of a walk. Navigation itself uses the watch's GPS. */
+/** The phone's position, for the start of a walk, and for the watch only while its own GPS has no fix. */
 class PhoneLocation(private val context: Context) {
     fun hasPermission(): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -47,6 +55,32 @@ class PhoneLocation(private val context: Context) {
             .maxByOrNull { it.elapsedRealtimeNanos }?.toLatLon()
     }
 
+    /** Whether the exact position may be used: the approximate one is up to 3 km off, no help to the watch. */
+    fun hasExactPermission(): Boolean =
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** Positions about once a second while collected, leaving out rough ones; for a watch without GPS (nav.PhoneGps). */
+    @SuppressLint("MissingPermission")
+    fun fixes(): Flow<PhoneFix> = callbackFlow {
+        val manager = context.getSystemService(LocationManager::class.java)
+        val provider = PROVIDERS.firstOrNull { manager != null && manager.isProviderEnabled(it) }
+        val listener = LocationListener { location ->
+            if (location.hasAccuracy() && location.accuracy <= MAX_ACCURACY_METRES) trySend(location.toFix())
+        }
+        if (manager != null && provider != null && hasExactPermission()) {
+            val request = LocationRequest.Builder(FIX_INTERVAL_MS).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+            manager.requestLocationUpdates(provider, request, context.mainExecutor, listener)
+        }
+        awaitClose { manager?.removeUpdates(listener) }
+    }
+
+    private fun Location.toFix() = PhoneFix(
+        position = toLatLon(),
+        speed = if (hasSpeed()) speed.toDouble() else 0.0,
+        course = if (hasBearing() && hasSpeed() && speed >= MIN_COURSE_SPEED) bearing.roundToInt() % 360 else null,
+        at = Instant.now().minusNanos(SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos),
+    )
+
     private fun isFresh(location: Location): Boolean =
         SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos < MAX_AGE_NANOS &&
             location.accuracy <= MAX_ACCURACY_METRES
@@ -58,5 +92,7 @@ class PhoneLocation(private val context: Context) {
         const val TIMEOUT_MS = 20_000L
         const val MAX_AGE_NANOS = 60_000_000_000L
         const val MAX_ACCURACY_METRES = 50f
+        const val FIX_INTERVAL_MS = 1_000L
+        const val MIN_COURSE_SPEED = 0.8f
     }
 }

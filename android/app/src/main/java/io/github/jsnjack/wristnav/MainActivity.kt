@@ -281,6 +281,16 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        navigator.shown()
+    }
+
+    override fun onStop() {
+        navigator.hidden()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         navigator.watch.refresh()

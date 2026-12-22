@@ -217,8 +217,9 @@ class MapView extends WatchUi.View {
         if (_c.recorder.hasSession()) {
             hint = _c.recorder.isRecording() ? "START: end " + _c.activityWord() : "START: resume";
             var info = Activity.getActivityInfo();
-            if (info != null && info.elapsedDistance != null && info.timerTime != null) {
-                var walked = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f") + " km · "
+            var metres = _c.recordedMetres();
+            if (info != null && metres != null && info.timerTime != null) {
+                var walked = (metres / 1000.0f).format("%.2f") + " km · "
                     + Format.clock(info.timerTime as Number);
                 dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(CX, 190, Graphics.FONT_XTINY, walked, center);
@@ -553,9 +554,10 @@ class MapView extends WatchUi.View {
         }
         drawPanel(dc, route, offRoute, connected);
         drawToast(dc, TOP_LINE_Y + 14);
-        if (_c.gpsStuck && _c.currentToast() == null) {
+        var hint = _c.gpsHint();
+        if (hint != null && _c.currentToast() == null) {
             // Under the top line's "No GPS".
-            drawBanner(dc, TOP_LINE_Y + 14, "Restart the watch");
+            drawBanner(dc, TOP_LINE_Y + 14, hint);
         }
     }
 
@@ -1153,9 +1155,12 @@ class MapView extends WatchUi.View {
         }
     }
 
-    //! The street the phone named, else what this is.
+    //! The street the phone named, else that its GPS stands in, else what this is.
     private function freeTitle() as String {
-        return _c.freeStreet.equals("") ? Format.capital("free " + _c.activityWord()) : _c.freeStreet;
+        if (!_c.freeStreet.equals("")) {
+            return _c.freeStreet;
+        }
+        return _c.fromPhone ? "Phone GPS" : Format.capital("free " + _c.activityWord());
     }
 
     //! The free ride's map: the track walked so far as a line, the start
@@ -1238,15 +1243,15 @@ class MapView extends WatchUi.View {
             if (info.timerTime != null) {
                 timer = Format.clock(info.timerTime as Number);
             }
-            if (info.elapsedDistance != null) {
-                var metres = info.elapsedDistance as Float;
+            var metres = _c.recordedMetres();
+            if (metres != null) {
                 distance = (metres / 1000.0f).format(metres < 9995.0f ? "%.2f" : "%.1f");
             }
             if (_c.hasFix && !_c.gpsLost()) {
-                speed = info.currentSpeed;
+                speed = _c.currentSpeed();
             }
             if (ride) {
-                fourth = Format.speed(info.averageSpeed);
+                fourth = Format.speed(_c.averageSpeed());
             } else if (info.totalAscent != null) {
                 fourth = (info.totalAscent as Number).format("%d");
             }
@@ -1287,8 +1292,9 @@ class MapView extends WatchUi.View {
     private function drawFreeStrip(dc as Dc, title as String) as Void {
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 0, 260, 56);
-        if (_c.gpsStuck) {
-            title = "No GPS: restart watch";
+        var hint = _c.gpsHint();
+        if (hint != null) {
+            title = hint;
         } else if (!_c.recorder.isRecording()) {
             title = Format.capital(_c.activityWord()) + " paused";
         }

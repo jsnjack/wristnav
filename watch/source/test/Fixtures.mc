@@ -158,4 +158,20 @@ module Fixtures {
         var d = a - b;
         return d < tolerance && d > -tolerance;
     }
+
+    //! A free ride whose watch GPS has been silent long enough to ask the phone.
+    function phoneGpsRide() as NavController {
+        var c = new NavController();
+        c.phoneOverride = true;
+        c.applyGps(c.millis());
+        c.startFree(true);
+        c.timerShift = c.PHONE_GPS_AFTER_MS;
+        c.checkPhoneGps(c.millis());
+        return c;
+    }
+
+    //! The phone's position, north degrees north of the origin.
+    function phonePosition(north as Double, speed as Float) as Dictionary {
+        return {"t" => "pos", "lat" => LAT0 + north, "lon" => LON0, "spd" => speed, "at" => Time.now().value()} as Dictionary;
+    }
 }

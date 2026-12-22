@@ -684,7 +684,7 @@ class NavigationSession(
                     log("watch: an earlier walk's summary, this walk goes on")
                 }
             }
-            is WatchMessage.Here -> Unit
+            is WatchMessage.Here, is WatchMessage.PhoneGps -> Unit
         }
     }
 

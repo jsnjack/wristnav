@@ -21,6 +21,7 @@ import io.github.jsnjack.wristnav.nav.ModeTimes
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.NavigationSession
 import io.github.jsnjack.wristnav.nav.Phase
+import io.github.jsnjack.wristnav.nav.PhoneGps
 import io.github.jsnjack.wristnav.nav.Place
 import io.github.jsnjack.wristnav.net.UrlConnectionHttp
 import io.github.jsnjack.wristnav.route.BRouterRouter
@@ -50,6 +51,7 @@ import io.github.jsnjack.wristnav.transit.Trip
 import io.github.jsnjack.wristnav.ui.Sketches
 import io.github.jsnjack.wristnav.ui.TileSketches
 import kotlinx.coroutines.CompletableDeferred
+import io.github.jsnjack.wristnav.watch.WatchMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -200,6 +202,24 @@ class Navigator(private val context: Context) {
         history = HistoryRecorder(history, scope, freeNames) { Log.i(WatchLink.TAG, it) },
         explorer = explorer,
     )
+
+    /** The app is on the screen ([shown], [hidden]). */
+    private var onScreen = false
+
+    /** [NavigationService] runs with Android's location type, so the phone's GPS works with the screen off. */
+    var serviceHasLocation = false
+
+    private val phoneGps = PhoneGps(
+        watch = watch,
+        scope = scope,
+        allowed = { location.hasExactPermission() && (onScreen || serviceHasLocation) },
+        fixes = location::fixes,
+        clock = SystemClock::elapsedRealtime,
+        log = { Log.i(WatchLink.TAG, it) },
+    )
+
+    /** The phone's GPS runs for the watch. */
+    val phoneGpsRunning: StateFlow<Boolean> = phoneGps.running
     private val mutableSearch = MutableStateFlow(SearchState())
     private val mutableHere = MutableStateFlow<LatLon?>(null)
     private val mutableHeldShare = MutableStateFlow<Shared?>(null)
@@ -253,12 +273,25 @@ class Navigator(private val context: Context) {
                 Log.i(WatchLink.TAG, Estimate.line(it))
             }
         }
-        watch.onMessage = { message -> scope.launch { session.onWatchMessage(message) } }
+        watch.onMessage = { message ->
+            if (message is WatchMessage.PhoneGps) {
+                phoneGps.asked(message.wanted)
+            } else {
+                scope.launch { session.onWatchMessage(message) }
+            }
+        }
+        // A ride started on the watch has no service yet.
+        scope.launch {
+            phoneGpsRunning.collect {
+                watch.keepConnected = needsService
+                if (it) keepRunning()
+            }
+        }
         watch.start()
         scope.launch {
             state.collect { now ->
                 // During a walk the link to the watch mends itself (WatchLink.keepConnected).
-                watch.keepConnected = now.phase == Phase.NAVIGATING || now.phase == Phase.FREE
+                watch.keepConnected = needsService
                 // A plan that left the screen has nothing to send.
                 if (now.phase != Phase.PREVIEW && mutableSending.value != null) {
                     sendJob?.cancel()
@@ -786,7 +819,7 @@ class Navigator(private val context: Context) {
      * the way; [resumed] then starts it.
      */
     private fun keepRunning() {
-        if (state.value.phase != Phase.NAVIGATING && state.value.phase != Phase.FREE) return
+        if (!needsService) return
         try {
             context.startForegroundService(Intent(context, NavigationService::class.java))
             serviceRefused = false
@@ -796,9 +829,23 @@ class Navigator(private val context: Context) {
         }
     }
 
+    /** Something runs that the service must keep alive: a walk, or the phone's GPS for the watch. */
+    val needsService: Boolean
+        get() = state.value.phase == Phase.NAVIGATING || state.value.phase == Phase.FREE || phoneGpsRunning.value
+
     /** The app is on the screen (again). */
     fun resumed() {
-        if (serviceRefused) keepRunning()
+        // A service that began without the location type gets it now.
+        if (serviceRefused || (!serviceHasLocation && location.hasExactPermission())) keepRunning()
+        phoneGps.appShown()
+    }
+
+    fun shown() {
+        onScreen = true
+    }
+
+    fun hidden() {
+        onScreen = false
     }
 
     /** On the way to the start of the planned route: sends that route now. */

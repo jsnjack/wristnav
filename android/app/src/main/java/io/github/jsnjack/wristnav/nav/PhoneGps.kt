@@ -1,0 +1,110 @@
+package io.github.jsnjack.wristnav.nav
+
+import io.github.jsnjack.wristnav.watch.PhoneFix
+import io.github.jsnjack.wristnav.watch.Protocol
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The phone's GPS as the watch's last resort (docs/navigation.md, "The
+ * phone's GPS"). It runs only while the watch asks: the watch repeats its
+ * request, so without one for [LEASE_MS] the phone stops by itself.
+ *
+ * Android gives an app its position in the background only through a service
+ * that began while the app was on the screen. When it did not, the watch
+ * hears that the app must be opened, and [appShown] then starts.
+ */
+class PhoneGps(
+    private val watch: WatchChannel,
+    private val scope: CoroutineScope,
+    /** Whether Android gives this app a position now: it is on the screen, or its location service runs. */
+    private val allowed: () -> Boolean,
+    /** The phone's positions while collected. */
+    private val fixes: () -> Flow<PhoneFix>,
+    private val lease: suspend () -> Unit = { delay(LEASE_MS) },
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val log: (String) -> Unit = {},
+) {
+    private val mutableRunning = MutableStateFlow(false)
+
+    /** The phone's GPS runs for the watch, which needs the service. */
+    val running: StateFlow<Boolean> = mutableRunning
+
+    private var wanted = false
+    private var leaseJob: Job? = null
+    private var fixJob: Job? = null
+
+    /** A position is on its way, sent at [sentAt]; the link takes a few seconds for each. */
+    private var underWay = false
+    private var sentAt = 0L
+    private var sentAny = false
+
+    /** The watch asks for positions, again or for the first time, or no longer. */
+    fun asked(wants: Boolean) {
+        leaseJob?.cancel()
+        if (!wants) {
+            stop("the watch needs it no more")
+            return
+        }
+        wanted = true
+        leaseJob = scope.launch {
+            lease()
+            stop("the watch asked no more")
+        }
+        start()
+        // An answer each time, so the watch knows this app runs also while no position comes.
+        if (!sentAny || clock() - sentAt > STUCK_MS) watch.send(Protocol.noPosition(needsApp = !running.value))
+    }
+
+    /** The app is on the screen: positions the watch waits for can start. */
+    fun appShown() {
+        if (wanted && !running.value) start()
+    }
+
+    private fun start() {
+        if (running.value) return
+        if (!allowed()) {
+            log("phone gps: the watch asks, but the app must be opened")
+            return
+        }
+        log("phone gps: on for the watch")
+        mutableRunning.value = true
+        fixJob = scope.launch { fixes().collect(::send) }
+    }
+
+    private fun stop(why: String) {
+        wanted = false
+        sentAny = false
+        underWay = false
+        if (!running.value) return
+        log("phone gps: off, $why")
+        fixJob?.cancel()
+        mutableRunning.value = false
+    }
+
+    /**
+     * One position at a time, so street chunks and answers get their turn on
+     * the slow link; after [STUCK_MS] a newer one replaces it in the queue.
+     */
+    private fun send(fix: PhoneFix) {
+        val now = clock()
+        if (sentAny && now - sentAt < if (underWay) STUCK_MS else GAP_MS) return
+        if (!sentAny) log("phone gps: first position")
+        sentAny = true
+        underWay = true
+        sentAt = now
+        watch.send(Protocol.position(fix), onDropped = { underWay = false }, onDelivered = { underWay = false })
+    }
+
+    companion object {
+        /** Three of the watch's requests, one every 20 s. */
+        const val LEASE_MS = 60_000L
+        const val GAP_MS = 2_000L
+        const val STUCK_MS = 10_000L
+    }
+}

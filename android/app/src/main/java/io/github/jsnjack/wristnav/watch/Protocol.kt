@@ -29,7 +29,7 @@ data class WatchConfig(
     val mode: TravelMode = TravelMode.WALK,
     /**
      * The sixth value, 1 to use GPS alone and save battery; 0 lets the watch
-     * add satellite systems and the second band where they help (SatIQ).
+     * choose the satellites.
      * A watch app before 0.10 reads only the first five.
      */
     val gpsOnly: Boolean = false,
@@ -64,6 +64,11 @@ enum class WatchColours(val code: Int) {
     companion object {
         fun parse(name: String?): WatchColours = entries.firstOrNull { it.name == name } ?: AUTO
     }
+}
+
+/** One position of the phone's GPS. It is never logged: [toString] leaves it out. */
+data class PhoneFix(val position: LatLon, val speed: Double, val course: Int?, val at: Instant) {
+    override fun toString() = "PhoneFix"
 }
 
 /** Messages from the watch app (docs/protocol.md). */
@@ -102,6 +107,12 @@ sealed interface WatchMessage {
      * [summary] from a watch app since 0.19.
      */
     data class Stop(val summary: WatchSummary? = null) : WatchMessage
+
+    /**
+     * The watch's own GPS has no fix, so it asks for the phone's position
+     * while [wanted], again every 20 s; not [wanted] ends that (since 0.40).
+     */
+    data class PhoneGps(val wanted: Boolean) : WatchMessage
 
     /**
      * During a free ride the rider is at [position], heading [heading]
@@ -377,6 +388,23 @@ object Protocol {
         put("lm", here.landmarks.map { listOf(it.name.take(MAX_NAME), it.at.lat, it.at.lon) })
     }
 
+    /**
+     * The phone's position for a watch without GPS ("pos"): the speed in
+     * metres per second, the course in degrees only while moving, and when
+     * the fix came, so the watch drops one that waited too long.
+     */
+    fun position(fix: PhoneFix): Map<String, Any> = buildMap {
+        put("t", "pos")
+        put("lat", fix.position.lat)
+        put("lon", fix.position.lon)
+        put("spd", fix.speed)
+        fix.course?.let { put("hdg", it) }
+        put("at", fix.at.epochSecond.toInt())
+    }
+
+    /** No position for the watch yet: the phone searches, or ([needsApp]) this app must be opened first. */
+    fun noPosition(needsApp: Boolean): Map<String, Any> = mapOf("t" to "pos", "st" to if (needsApp) 2 else 1)
+
     /** Asks the watch to send a reroute request from where it is now. */
     fun locate(): Map<String, Any> = mapOf("t" to "locate")
 
@@ -405,6 +433,7 @@ object Protocol {
                 WatchMessage.Departures(int("id") ?: -1, int("ride") ?: return null, Instant.ofEpochSecond(from))
             }
             "stop" -> WatchMessage.Stop(summary(map))
+            "pos" -> WatchMessage.PhoneGps(int("on") == 1)
             "here" -> {
                 val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
                 if (!position.isValid) return null

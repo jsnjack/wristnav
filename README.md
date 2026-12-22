@@ -120,7 +120,8 @@ What the watch does along the way:
 | You leave the route | OFF ROUTE after 30 m for 10 s | after 30 m for 5 s |
 | The phone sends a new route | "New route +40 m": how much farther you go | the same |
 | You arrive | 1 long buzz, 20 m before the end | 30 m before |
-| GPS sends nothing for 2 minutes | "Restart the watch" and 1 long buzz: the watch's GPS can get stuck after a recording, and only a restart frees it (hold LIGHT, then Power Off) | the same |
+| The watch finds no GPS for 15 s | "Phone GPS": your phone's position stands in until the watch has its own. If it says "Open the phone app", open Wristnav once; the phone can then go back in your pocket | the same |
+| GPS sends nothing for 8 minutes, and the phone cannot help | "Restart the watch" and 1 long buzz (hold LIGHT, then Power Off) | the same |
 
 Rerouting needs the phone nearby and online. If you lose it, the watch keeps
 guiding along the old route. Tap **Reroute now** on the phone to ask for a new

@@ -25,10 +25,13 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
   times show the cost of each message and of each KB; to try 4.8 and 9.6 KB
   chunks, build with a larger `Protocol.CHUNK_BYTES`. This decides the chunk
   size and whether a compact street encoding is worth a protocol change.
-- [ ] **Multi-band GPS** (the FR255 has no SatIQ, so it uses all systems on
-  L1 and L5): its battery cost per hour, and whether it cuts false off-route
-  alarms among tall buildings. Compare one-hour walks with and without "GPS
-  only" by the `alive` lines' battery level and accuracy.
+- [ ] **GPS starts** since 0.40 (docs/navigation.md, "GPS"): on each walk or
+  ride, the seconds from `gps: on` to `gps: ready` in the watch's log, and
+  whether any start stays silent. If all are quick for a few weeks, try all
+  systems on both bands again to learn whether that was the cause.
+- [ ] **The phone's GPS** (docs/navigation.md, "The phone's GPS"): not yet
+  tried on the real watch and phone. Check how late its positions are, and
+  that they keep coming with the phone's screen off.
 - [ ] **Delays:** the time from sharing a place to guidance (`find:`,
   `plan:`, `watch: route … delivered`), and the reroute delay with the phone
   screen off (`reroute:` lines on both sides). This shows whether reroutes

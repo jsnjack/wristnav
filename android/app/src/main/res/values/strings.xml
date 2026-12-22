@@ -156,6 +156,8 @@
         <item quantity="one">Rerouted %1$d× · new route %2$s</item>
         <item quantity="other">Rerouted %1$d× · new route %2$s</item>
     </plurals>
+    <string name="notification_phone_gps_title">Phone GPS for your watch</string>
+    <string name="notification_phone_gps">Until the watch finds its own GPS</string>
     <string name="notification_problem">Reroute failed; the watch will ask again.</string>
 
     <!-- Public transport (TravelMode.TRANSIT), as in Google Maps. -->

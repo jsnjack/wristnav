@@ -23,7 +23,8 @@ that needs an account or an API key.
 
 The watch guides on its own: it matches GPS fixes to the route, times the
 alerts and records the walk. The phone is needed only to deliver routes and
-departures and to answer reroute requests. The approved design is
+departures, to answer reroute requests, and as a last resort for its position
+while the watch's GPS has no fix. The approved design is
 [docs/prototypes.html](docs/prototypes.html); it is the spec for both screens.
 
 ---
@@ -60,13 +61,13 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
-    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); HistoryLog
+    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); HistoryLog
     history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Speeds, Heatmap, Estimate, Sketch (the map behind a journey in the list), FreeNames (a free ride named by where it went); the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi, Sketches (drawn and kept), SavedRoutesUi
     Navigator.kt           wires session, watch link, location, search; one per process
     WatchLink.kt           Connect IQ SDK: device status, send queue with retries
-    NavigationService.kt   connectedDevice foreground service and its notification
+    NavigationService.kt   connectedDevice and location foreground service and its notification
   app/src/main/resources/brouter/  the BRouter ride profile the phone uploads
 scripts/                   headless-gui.sh (from standards), install-watch.sh, sim/ (simulator container)
 docs/                      protocol, navigation, routing, streets, sharing, simulator, prototypes.html
@@ -152,6 +153,8 @@ and the APK to the install page (`make publish-apk` retries that step).
 - **Build variants by annotation.** `monkey.jungle` excludes `(:demo)` code,
   `demo.jungle` excludes `(:live)` code, and `(:test)` code exists only in
   unit-test builds. `(:release)` and `(:debug)` are monkeyc's own; do not use them.
+- **Time on the watch comes from `NavController.millis`**, never
+  `System.getTimer`, which turns negative 25 days after a restart.
 - **No positions in logs** on either side. Photon and Nominatim get the position rounded
   to two decimals (about 1 km), never the exact one.
 

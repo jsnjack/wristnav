@@ -379,33 +379,71 @@ SDK's RecordSample does. If GPS stops again after a log that ends in
 recording on the FR255, FR265 and FR955 leaves the watch's sensors on after
 the app closes until the watch restarts, may be behind it.
 
-If GPS sends nothing at all for 30 s after it had a fix, or for 60 s before
-the first one, the app turns its location events off and, 2 s later, on
-again, at most every 2 minutes (`NavController.restartGpsIfQuiet`). A
-watch still searching may send no events either, so the wait before the
-first fix is longer. From the first restart of a GPS that sent nothing since
-it started, every other start asks for the system default (GPS alone)
-instead of the satellites chosen (`NavController.gpsDefault`), in case
-the watch cannot serve them. The log names every restart.
+The evening of 22 December it happened a fourth time, still with 0.38.2,
+which has no trial: GPS was switched on at 18:39:31 in the open and sent no
+event until 18:46:28, when a good fix came without a restart of the watch.
+The app had restarted its location events at 18:40:31, 18:42:31 and
+18:44:31, each time ending the search, and the fix came 3 s before the next
+restart. So the log cannot tell a dead GPS from a slow one: this watch sends
+no event while it searches. Since 0.40 the app removes every cause of its
+own that is known or suspected:
 
-A GPS that has sent no event at all for 2 minutes since the app switched it
-on is stuck (`NavController.checkStuck`): the watch buzzes once, the map
-shows "Restart the watch" under "No GPS", and the waiting page and the free
-ride's page say "No GPS: restart watch". Indoors a working GPS can be silent that long too, so the
-text names the cure without blaming the watch. The first event clears it.
+- **It lets the search run.** GPS that sends nothing for 60 s restarts once
+  (off, then on 2 s later), and then at most every 10 minutes
+  (`NavController.restartGpsIfQuiet`).
+- **It starts GPS as RecordSample does**, with the watch's own choice of
+  satellites (`NavController.enableGps`). From 9 December the app had asked
+  for all systems on both bands; the first failure came four days later, and
+  each failed start in the logs kept (19 and 22 December) began that way. Many
+  that worked did too, so this is a suspect, not a proven cause.
+- **It leaves GPS on until it closes**, the trial above.
+- **It counts time from its own start** (`NavController.millis`). The
+  watch's timer becomes negative about 25 days after a restart; against
+  that, "never" as a negative time meant "just now", and the app would not
+  have switched GPS on at all until the next restart. This was found in the
+  code and caused none of the four failures, whose logs show GPS going on.
+
+A GPS that has sent no event at all for 8 minutes since the app switched it
+on may be stuck (`NavController.checkStuck`): the watch buzzes once and
+says "Restart the watch", unless the phone's GPS stands in. The first event
+clears it. If GPS stays silent again, the log says which start it was and
+how the app closed before it.
+
+### The phone's GPS
+
+The last resort. When the watch's own GPS has had no fix for 15 s during a
+running recording, the watch asks the phone for its position
+(`NavController.checkPhoneGps`, "pos" in [protocol.md](protocol.md)), and
+goes on searching itself. The phone's positions then move the map, the
+guidance, the track and the reroutes; a toast says "Phone GPS", and the free
+ride's strip says so while no street is known. The first fix of the watch's
+own GPS takes over at once ("Watch GPS is back"). It is not asked for while
+paused, nor from a ride's stop until the walker is off, which go by the timetable.
+
+- **Late:** a position comes about every 3 s and about 3 s late, so both turn
+  alerts come that much earlier (`Guidance.lagSeconds`). The 3 s are an
+  estimate from the link's times, not measured with "pos".
+- **Distance:** Connect IQ cannot give the activity a position, so its own
+  distance leaves the stretch out. The watch measures it by the positions
+  and adds what the activity missed (`NavController.recordedMetres`) on its
+  pages and in the summary for History. The activity in Garmin Connect
+  keeps the gap.
+- **The phone app must run.** Android gives an app its position with the
+  screen off only through a service that began while the app was on the
+  screen. A walk or ride started on the phone has one (`NavigationService`,
+  type location). For one started on the watch, the watch buzzes and says
+  "Open the phone app"; opening it once starts the service, and the phone
+  can go back in the pocket. This needs no "Allow all the time".
+- **Battery:** the phone's GPS runs only while the watch asks. It stops when
+  the watch says so, or 60 s after its last request (`nav.PhoneGps`).
 
 ## Battery
 
-GPS uses most of the watch's power during a walk or ride. The app names its
-satellite systems (`NavController.enableGps`): by default SatIQ, with which
-the watch adds Galileo, GLONASS, BeiDou and the second band (L5) only where
-the sky is hard to read, such as between tall buildings, and otherwise stays
-on one band. Fewer false off-route alarms and reroutes in a city centre are
-worth the extra power there. The phone's "GPS only" setting (the sixth `cfg`
-value) asks for GPS alone, Connect IQ's default and the cheapest. A watch
-without SatIQ, such as the FR255, uses all systems on both bands (L1 and
-L5), or on L1 where it has one band; one that cannot choose gets the
-default. A changed setting restarts a running GPS.
+GPS uses most of the watch's power during a walk or ride. The watch
+chooses the satellites (`NavController.enableGps`); until 0.40 the app asked
+for all systems on both bands, L1 and L5 (see "GPS"), which may read the sky
+better between tall buildings. The phone's "GPS only" setting (the sixth
+`cfg` value) asks for GPS alone. A changed setting restarts a running GPS.
 
 Besides GPS, drawing the map is the app's main work, so it draws as little
 as it can (`NavController.updatePosition`, `MapView`):
@@ -528,8 +566,9 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
   phase; in ARRIVED, when it names the current route, the panel shows its
   numbers (`NavState.ended`).
 
-`NavigationService` is a foreground service of type `connectedDevice` that
-lives exactly as long as the NAVIGATING or FREE phase (in FREE its
+`NavigationService` is a foreground service of the types `connectedDevice` and
+`location` that lives as long as the NAVIGATING or FREE phase, or while the
+watch uses the phone's GPS (in FREE its
 notification says "Recording on your watch · naming streets and places",
 with Stop only). It keeps Android from stopping
 the app with the screen off, and its notification shows "Rerouted N× · new

@@ -91,7 +91,7 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
     Test.assertEqual((c.summary as Dictionary)["garmin"] as Number, 1);
     // Nothing needs GPS now, but it goes off only as the app closes.
     Test.assert(!c.gpsOn);
-    c.checkGps(System.getTimer() + c.GPS_SETTLE_MS);
+    c.checkGps(c.millis() + c.GPS_SETTLE_MS);
     Test.assert(c.gpsRunning);
     var delegate = new NavDelegate(c);
     Test.assert(delegate.onBack());

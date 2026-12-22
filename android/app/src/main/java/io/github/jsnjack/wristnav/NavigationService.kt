@@ -1,26 +1,31 @@
 package io.github.jsnjack.wristnav
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.util.Log
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Units
 import io.github.jsnjack.wristnav.route.TravelMode
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
  * Keeps the app alive while a walk lasts, so reroute requests from the watch
  * get answered with the screen off. Its notification shows the status and
- * has Stop and Reroute now. The type is connectedDevice: the app serves a
- * paired watch, and it needs no location in the background.
+ * has Stop and Reroute now. The type is connectedDevice, since the app serves
+ * a paired watch, and location, for a watch whose own GPS has no fix
+ * (nav.PhoneGps); it also runs while only that is needed.
  */
 class NavigationService : Service() {
     private val scope = MainScope()
@@ -32,10 +37,10 @@ class NavigationService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.channel_navigation), NotificationManager.IMPORTANCE_LOW),
         )
-        startForeground(NOTIFICATION_ID, notification(navigator.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        enterForeground()
         scope.launch {
-            navigator.state.collect { state ->
-                if (state.phase != Phase.NAVIGATING && state.phase != Phase.FREE) {
+            combine(navigator.state, navigator.phoneGpsRunning) { state, _ -> state }.collect { state ->
+                if (!navigator.needsService) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 } else {
@@ -45,7 +50,28 @@ class NavigationService : Service() {
         }
     }
 
+    /**
+     * With the location type, so the phone's GPS can stand in for the
+     * watch's with the screen off. Android grants that only while the app is
+     * on the screen and has the permission; otherwise the service runs as before.
+     */
+    private fun enterForeground() {
+        val notification = notification(navigator.state.value)
+        val connected = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                startForeground(NOTIFICATION_ID, notification, connected or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                navigator.serviceHasLocation = true
+                return
+            } catch (e: SecurityException) {
+                Log.w(WatchLink.TAG, "service: without the phone's GPS, the app is not on the screen")
+            }
+        }
+        startForeground(NOTIFICATION_ID, notification, connected)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == null && !navigator.serviceHasLocation) enterForeground()
         when (intent?.action) {
             ACTION_STOP -> navigator.stop()
             ACTION_REROUTE -> navigator.rerouteNow()
@@ -57,6 +83,7 @@ class NavigationService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        navigator.serviceHasLocation = false
         super.onDestroy()
     }
 
@@ -64,6 +91,18 @@ class NavigationService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
+        if (state.phase != Phase.NAVIGATING && state.phase != Phase.FREE) {
+            // A ride started on the watch, which has no GPS for now.
+            return Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(getString(R.string.notification_phone_gps_title))
+                .setContentText(getString(R.string.notification_phone_gps))
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_NAVIGATION)
+                .build()
+        }
         if (state.phase == Phase.FREE) {
             // A free ride has no route to reroute.
             return Notification.Builder(this, CHANNEL)

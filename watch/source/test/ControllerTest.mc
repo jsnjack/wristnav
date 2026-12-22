@@ -491,7 +491,7 @@ function controllerDropsMalformedMessages(logger as Logger) as Boolean {
 (:test)
 function controllerClearsAnExpiredToast(logger as Logger) as Boolean {
     var c = new NavController();
-    var now = System.getTimer() / 1000;
+    var now = c.millis() / 1000;
     c.showToast("Navigation ended");
     Test.assert(!c.clearExpiredToast(now));
     Test.assertEqual(c.currentToast() as String, "Navigation ended");
@@ -582,9 +582,9 @@ function controllerKeepsGpsOnWhileTheSummaryShows(logger as Logger) as Boolean {
     c.phoneOverride = false;
     c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(c.gpsRunning);
-    var before = System.getTimer();
+    var before = c.millis();
     c.finishWalk(false);
-    var after = System.getTimer();
+    var after = c.millis();
     Test.assert(!c.gpsOn);
     c.checkGps(before + c.GPS_SUMMARY_MS - 1);
     Test.assert(c.gpsRunning);
@@ -598,7 +598,7 @@ function controllerKeepsGpsOnWhileTheSummaryShows(logger as Logger) as Boolean {
     c.finishWalk(false);
     c.onMessage(Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(c.gpsOn);
-    c.checkGps(System.getTimer() + c.GPS_SETTLE_MS);
+    c.checkGps(c.millis() + c.GPS_SETTLE_MS);
     return c.gpsRunning;
 }
 
@@ -608,7 +608,7 @@ function controllerKeepsGpsOnWhileTheSummaryShows(logger as Logger) as Boolean {
 (:test)
 function controllerSwitchesGpsAtMostOnceInTwoSeconds(logger as Logger) as Boolean {
     var c = new NavController();
-    var t = System.getTimer();
+    var t = c.millis();
     c.applyGps(t);
     Test.assert(c.gpsRunning);
     c.setGps(false);
@@ -639,36 +639,130 @@ function controllerSwitchesGpsAtMostOnceInTwoSeconds(logger as Logger) as Boolea
     return c.gpsRunning;
 }
 
-//! GPS that sends no event for GPS_SILENT_MS after it starts restarts, at
-//! most every GPS_RESTART_MS; from the first such restart on, every other
-//! start asks for the system default.
+//! GPS that sends no event for GPS_SILENT_MS after it starts restarts once,
+//! then searches undisturbed for GPS_RESTART_MS. On 22 December 2026 a
+//! restart every 2 minutes kept interrupting the search.
 (:test)
-function controllerRestartsAGpsThatSendsNothing(logger as Logger) as Boolean {
+function controllerLetsASilentGpsSearchAfterOneRestart(logger as Logger) as Boolean {
     var c = new NavController();
-    var t = System.getTimer();
+    var t = c.millis();
     c.applyGps(t);
-    Test.assert(!c.gpsDefault());
     c.checkGps(t + c.GPS_SILENT_MS - 1);
     Test.assert(c.gpsRunning);
     t += c.GPS_SILENT_MS;
     c.checkGps(t);
     Test.assert(!c.gpsRunning);
-    Test.assert(c.gpsDefault());
     c.checkGps(t + c.GPS_SETTLE_MS);
     Test.assert(c.gpsRunning);
-    c.checkGps(t + c.GPS_RESTART_MS - 1);
-    Test.assert(c.gpsRunning);
-    // The second asks for the satellites chosen again.
-    t += c.GPS_RESTART_MS;
-    c.checkGps(t);
-    Test.assert(!c.gpsRunning);
-    Test.assert(!c.gpsDefault());
-    c.checkGps(t + c.GPS_SETTLE_MS);
-    Test.assert(c.gpsRunning);
-    t += c.GPS_RESTART_MS;
-    c.checkGps(t);
-    Test.assert(c.gpsDefault());
+    for (var after = c.GPS_SETTLE_MS; after < c.GPS_RESTART_MS; after += 10000) {
+        c.checkGps(t + after);
+        Test.assert(c.gpsRunning);
+    }
+    c.checkGps(t + c.GPS_RESTART_MS);
     return !c.gpsRunning;
+}
+
+//! A free ride whose watch has no fix asks the phone after
+//! PHONE_GPS_AFTER_MS, not before, and ignores a position it did not ask for.
+(:test)
+function controllerAsksThePhoneOnlyAfterAWait(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = true;
+    var t = c.millis();
+    c.applyGps(t);
+    c.startFree(true);
+    c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS - 1);
+    Test.assertEqual(c.phoneGpsAsks, 0);
+    // Not asked for: ignored.
+    c.onMessage(Fixtures.phonePosition(0.0d, 5.0f));
+    Test.assert(!c.fromPhone);
+    c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS);
+    return c.phoneGpsAsks == 1;
+}
+
+//! The phone's positions move the walker, feed the track, count as distance
+//! the activity misses, and stop counting once the watch's own GPS is back.
+(:test)
+function controllerRidesOnThePhonesPositions(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    Test.assertEqual(c.phoneGpsAsks, 1);
+    Test.assert(c.gpsSearching());
+    c.onMessage({"t" => "pos", "st" => 2});
+    Test.assert(c.phoneGpsNeedsApp());
+    Test.assertEqual(c.gpsHint() as String, "Open the phone app");
+    c.onMessage(Fixtures.phonePosition(0.0d, 5.0f));
+    Test.assert(c.fromPhone);
+    Test.assert(c.hasFix);
+    Test.assert(!c.gpsSearching());
+    Test.assert(c.gpsHint() == null);
+    Test.assertEqual(c.currentSpeed() as Float, 5.0f);
+    c.onMessage(Fixtures.phonePosition(0.001d, 5.0f));
+    c.onMessage(Fixtures.phonePosition(0.002d, 5.0f));
+    // Standing still, the wander of a few metres adds nothing.
+    c.onMessage(Fixtures.phonePosition(0.00203d, 0.0f));
+    c.onMessage(Fixtures.phonePosition(0.002d, 0.0f));
+    Test.assert(Fixtures.near(c.recordedMetres() as Float, 222.4f, 0.5f));
+    Test.assert(c.track.xs.size() >= 3);
+    Test.assertEqual((c.summaryMessage(false)["sum"] as Dictionary)["dist"] as Number, 222);
+    // The watch's own fix takes over, and later positions of the phone do nothing.
+    c.updatePosition(Fixtures.LAT0 + 0.003d, Fixtures.LON0, null, 5.0f, 0);
+    Test.assert(!c.fromPhone);
+    var y = c.y;
+    c.onMessage(Fixtures.phonePosition(0.01d, 5.0f));
+    Test.assertEqual(c.y, y);
+    // One "stop", and the distance stays.
+    c.checkPhoneGps(c.millis() + c.PHONE_SETTLE_MS);
+    c.checkPhoneGps(c.millis() + c.PHONE_SETTLE_MS + 1000);
+    Test.assertEqual(c.phoneGpsAsks, 1);
+    return Fixtures.near(c.recordedMetres() as Float, 333.6f, 0.5f);
+}
+
+//! A position that waited too long on the link, or a broken one, is not used.
+(:test)
+function controllerIgnoresAnOldPhonePosition(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    var old = Fixtures.phonePosition(0.0d, 5.0f);
+    old["at"] = c.epochNow() - 60;
+    c.onMessage(old);
+    Test.assert(!c.fromPhone);
+    c.onMessage({"t" => "pos", "lat" => "52", "lon" => 4.9d});
+    return !c.fromPhone;
+}
+
+//! While the phone does not answer, the watch asks every PHONE_GPS_RETRY_MS
+//! and says to open the phone app; paused, it needs no position.
+(:test)
+function controllerAsksToOpenThePhoneApp(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = true;
+    var t = c.millis();
+    c.applyGps(t);
+    c.startFree(true);
+    // The time the hint goes by.
+    c.timerShift = 60000;
+    c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS);
+    c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS + c.PHONE_GPS_RETRY_MS - 1);
+    Test.assertEqual(c.phoneGpsAsks, 1);
+    c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS + c.PHONE_GPS_RETRY_MS);
+    Test.assertEqual(c.phoneGpsAsks, 2);
+    Test.assertEqual(c.gpsHint() as String, "Open the phone app");
+    c.recorder.pause();
+    c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS + 2 * c.PHONE_GPS_RETRY_MS);
+    Test.assertEqual(c.phoneGpsAsks, 2);
+    return c.gpsHint() == null;
+}
+
+//! The watch's timer rolls over to negative about 25 days after a restart;
+//! the time between two of its values must not.
+(:test)
+function controllerCountsTimeAcrossTheTimersRollOver(logger as Logger) as Boolean {
+    Test.assertEqual(NavController.elapsedMs(-2147483000, 2147483000), 1296);
+    Test.assertEqual(NavController.elapsedMs(-1000000, -1003000), 3000);
+    var c = new NavController();
+    var t = c.millis();
+    Test.assert(t >= 0 && t < 5000);
+    c.applyGps(t);
+    return c.gpsRunning;
 }
 
 //! A GPS that sends no event at all for GPS_STUCK_MS after the app switched
@@ -679,7 +773,7 @@ function controllerRestartsAGpsThatSendsNothing(logger as Logger) as Boolean {
 (:test)
 function controllerCallsAGpsThatNeverAnswersStuck(logger as Logger) as Boolean {
     var c = new NavController();
-    var t = System.getTimer();
+    var t = c.millis();
     c.applyGps(t);
     c.checkGps(t + c.GPS_STUCK_MS - 1);
     Test.assert(!c.gpsStuck);
