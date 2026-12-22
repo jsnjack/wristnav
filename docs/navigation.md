@@ -86,10 +86,11 @@ canal bridge, are no surprise. After a missed turn it shows a U-turn arrow,
 "Turn back" and the distance back to the turn, until the walker returns or the
 off-route wait ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or
 orange without the phone ("Back to route: 40 m", with a dashed line to the
-route). Above the map stand the time of day and, below it, the distance and
-time left ("1.1 km · 14 min"), or "No GPS", "GPS lost" or, off route, "No
-phone". From 0.26 to 0.38 the time of day took the place of the time left,
-which then stood only on the data page; riders missed it. The
+route). Above the map stand the time of day and, below it, the
+arrival time and the distance left ("ETA 09:55 · 1.1 km",
+`MapView.arrivalTime`), or "No GPS", "GPS lost" or, off route, "No phone".
+From 0.26 to 0.38.2 the map showed neither the arrival nor the time left,
+which riders missed; the minutes left are on the data page. The
 time of day stands on every page, in the watch's 12 or 24 hour format, and
 redraws when the minute changes. Beside it a phone icon shows only when the
 phone is out of reach, and a grey dot only while the recording is paused. The
@@ -322,8 +323,9 @@ From the stop until the walker gets off, the watch never calls the walker
 off route or past a turn, and asks for no reroute: a vehicle often runs
 beside the line the planner drew. The phone answers a reroute on a walking
 part with a new trip from the walker, leaving now, the one that arrives
-first, which also covers a missed vehicle. The time left (above the map
-and on the data page) runs by the timetable to the end of the last ride and then at
+first, which also covers a missed vehicle. The time left (the arrival
+time above the map, and the data page) runs by the timetable to the end of
+the last ride and then at
 the walker's speed; the arc on the data page shows the part of the route
 behind the walker, since the recording leaves out the rides. The walked
 path leaves out the rides too.

@@ -121,7 +121,7 @@
 
 <p class="small">Added in December 2026, public transport: from the stop until you get off, a ride page replaces the map. It shows the line in its own colour and its direction, then the departure time and platform while you wait, then the stops left while you ride. Two vibrations say the next stop is yours, three say get off now; without GPS, as underground, the stops count by the timetable. The recording pauses during the ride.</p>
 
-<p class="small">Changed on 22 December 2026: the time left is back on the map, beside the distance left, and the time of day stands above them. Since 17 December only the data page had shown it.</p>
+<p class="small">Changed on 22 December 2026: the map shows the arrival time (ETA) beside the distance left, and the time of day stands above them. Since 17 December only the data page had shown when you arrive.</p>
 <p class="small">Changed on 21 December 2026, free rides and walks: after the numbers, a map page shows the track so far as a line, with the start's flag, a dashed line back to it and its distance below; it zooms by itself to fit them, as UP and DOWN switch pages. BACK switches between the numbers and the map, as on a walk with a route; START pauses. The numbers page shows the average speed on a ride and the climb on a walk instead of the heart rate. Explore adds the time back at the pace so far, and in the two hours before sunset the sunset instead of the wind; the watch buzzes once when the way back would end after it. In History a free ride is named by where it went ("Home → Work", "Loop from Home", "In Centrum"), and a walk at a running pace offers Change to run.</p>
 <p class="small">Changed on 21 December 2026: each activity in History's list shows its way over a sketch of the map around it, with water, parks and streets in muted colours, a hollow dot where it set off and a full one where it ended. Without the tiles, as offline, the way lies on the mode's colour.</p>
 <p class="small">Changed on 17 December 2026, after the first trip by public transport: the time of day is on every page. At a stop the watch lists every departure that stops at your exit, with platform and minutes, and you can choose another with UP and DOWN. Boarding and getting off follow the live times where the operator gives them and GPS is gone; "Get off now" waits for GPS, and START offers I got off and Not on board. On board the stops are listed and scroll. The turn panel is white on dark green, the route has an edge in the background's colour, and lines' numbers are black or white by contrast. History shows the lines you rode.</p>
@@ -443,20 +443,20 @@ sequenceDiagram
       text: 'The route has arrived and the watch is looking for satellites: a ring turns round the edge until the first fix, which buzzes once. The same ring and "GPS lost" come back when fixes stop for 10 seconds, as in a tunnel.' },
     nav: { label: 'Map', title: 'Street view while walking', pos: [0, 300], hdg: 0,
       track: [[0, 0], [0, 300]], ahead: [[0, 300], ...A_REST], marks: [[0, 400], [300, 400], [300, 650]],
-      banner: 'guide', turn: ['right', '100 m', 'Lindenstraat'], clock: '14:20', bottom: '1.0 km · 12 min', phone: true,
-      text: 'The streets and footpaths around the route, with main roads thicker and footpaths dashed. The magenta line is the route ahead, the blue dots are where you have been, and the arrow is you. The map turns so that the direction you walk points up. The panel at the bottom shows the next turn; the top shows the time of day, and the distance and time left, with a phone icon only when the phone is out of reach, which only rerouting needs. The first route\'s toast says whether the watch records a walk or a ride. Press UP and DOWN to zoom.' },
+      banner: 'guide', turn: ['right', '100 m', 'Lindenstraat'], clock: '14:20', arrives: true, bottom: '14:32 · 1.0 km', phone: true,
+      text: 'The streets and footpaths around the route, with main roads thicker and footpaths dashed. The magenta line is the route ahead, the blue dots are where you have been, and the arrow is you. The map turns so that the direction you walk points up. The panel at the bottom shows the next turn; the top shows the time of day, and below it the arrival time and the distance left, with a phone icon only when the phone is out of reach, which only rerouting needs. The first route\'s toast says whether the watch records a walk or a ride. Press UP and DOWN to zoom.' },
     turn: { label: 'Turn coming', title: 'Turn coming: the second street on the right', pos: [0, 350], hdg: 0, junction: 50,
       track: [[0, 0], [0, 350]], ahead: [[0, 350], ...A_REST], marks: [[0, 400], [300, 400]], vib: true,
-      banner: 'guide', turn: ['right', '50 m', 'Lindenstraat'], clock: '14:21', bottom: '980 m · 12 min', phone: true,
+      banner: 'guide', turn: ['right', '50 m', 'Lindenstraat'], clock: '14:21', arrives: true, bottom: '14:33 · 980 m', phone: true,
       text: 'The watch vibrates 50 m before the turn and again at the turn, and turns the backlight on. From the first vibration the map zooms in so the turn sits 100 px above you, up to 2.4 px per metre, until 20 m past it; then it goes back to your zoom. Here a small street on the right comes first, and the route turns into the second one.' },
     offroute: { label: 'Off route', title: 'Off route, rerouting', pos: [345, 400], hdg: 90, cy: 120,
       track: [[0, 0], [0, 400], [345, 400]], dim: [[300, 400], [300, 650], [450, 750], [650, 750]],
-      banner: 'reroute', clock: '14:25', bottom: '660 m · 8 min', phone: true,
+      banner: 'reroute', clock: '14:25', arrives: true, bottom: '14:33 · 660 m', phone: true,
       text: 'You missed the left turn onto the footpath. After 30 m off the route for 10 seconds, the watch vibrates, dims the old route and asks the phone for a new one. While you are off route, the map centres on you, so you also see the streets behind you.' },
     newroute: { label: 'New route', title: 'New route arrived', pos: [370, 400], hdg: 90,
       track: [[0, 0], [0, 400], [370, 400]], ahead: [[370, 400], [450, 400], [450, 750], [650, 750]],
       marks: [[450, 400], [450, 750]], banner: 'guide', turn: ['left', '80 m', 'Kerkstraat'],
-      toast: 'New route · +70 m', clock: '14:25', bottom: '630 m · 8 min', phone: true,
+      toast: 'New route · +70 m', clock: '14:25', arrives: true, bottom: '14:33 · 630 m', phone: true,
       text: 'About 15–20 seconds after you left the route (an estimate to measure), the new route arrives. The watch vibrates and shows it. The new route goes on to the destination instead of back to the missed turn, so here it uses Kerkstraat and adds 70 m.' },
     nophone: { label: 'Off route, no phone', title: 'Off route without the phone', pos: [345, 400], hdg: 90, cy: 120,
       track: [[0, 0], [0, 400], [345, 400]], ahead: [[300, 400], [300, 650], [450, 750], [650, 750]],
@@ -573,11 +573,12 @@ sequenceDiagram
       ctx.beginPath(); ctx.arc(130, 130, 126, 0, 7); ctx.stroke();
       ctx.strokeStyle = T.fg; ctx.beginPath(); ctx.arc(130, 130, 126, -Math.PI / 2, 0); ctx.stroke(); ctx.restore();
     }
-    // top: the time of day, and the distance and time left, or what stops guidance
-    const tw = width(st.bottom, 15, true) + 12;
+    // top: the time of day, and the arrival time and distance left, or what stops guidance
+    const fw = st.arrives ? width('ETA ', 15, true) : 0, tw = fw + width(st.bottom, 15, true) + 12;
     ctx.fillStyle = T.bg; ctx.fillRect(0, 0, 260, 57);
     text(st.clock, 130, 31, 28, T.fg, { bold: true });
-    text(st.bottom, 130, 51, 15, T.fg, { bold: true });
+    if (fw) text('ETA', 130 - tw / 2 + 6, 51, 15, T.muted, { bold: true, align: 'left' });
+    text(st.bottom, 130 - tw / 2 + 6 + fw, 51, 15, T.fg, { bold: true, align: 'left' });
     if (!st.phone) phoneIcon(130 - tw / 2 - 10, 46, false, T);
     if (st.toast) {
       const w = width(st.toast, 15, true) + 20;

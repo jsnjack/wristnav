@@ -18,7 +18,7 @@ class MapView extends WatchUi.View {
     const CY_OFF_ROUTE = 120;
     //! The turn panel fills the screen below PANEL_TOP, where the map shows
     //! only the way already walked; the time of day is centred on CLOCK_Y and
-    //! the distance and time left on TOP_LINE_Y, over a strip that covers the
+    //! the arrival time and the distance left on TOP_LINE_Y, over a strip that covers the
     //! map down to TOP_HEIGHT (docs/navigation.md).
     const PANEL_TOP = 190;
     const TOP_LINE_Y = 46;
@@ -494,6 +494,12 @@ class MapView extends WatchUi.View {
     //! "1 stop", "3 stops".
     private function stops(count as Number) as String {
         return count == 1 ? "1 stop" : count.format("%d") + " stops";
+    }
+
+    //! The time of day at the destination, at the walker's speed so far
+    //! (NavController.minutesLeft).
+    private function arrivalTime() as String {
+        return clockAt(_c.epochNow() + _c.minutesLeft() * 60);
     }
 
     //! The time of day at epoch (seconds since 1970), in the watch's format.
@@ -1042,11 +1048,13 @@ class MapView extends WatchUi.View {
     }
 
     //! The top edge, over the far end of the map: the time of day, and below
-    //! it the distance and time left, or what keeps guidance from working.
+    //! it the arrival time ("ETA") and the distance left, or what keeps
+    //! guidance from working.
     //! Beside that, the phone icon only without the phone, and a grey dot
     //! only while the recording is paused.
     private function drawTopLine(dc as Dc, offRoute as Boolean, connected as Boolean) as Void {
         var text;
+        var label = "";
         if (!_c.hasFix) {
             text = "No GPS";
         } else if (_c.gpsLost()) {
@@ -1054,13 +1062,18 @@ class MapView extends WatchUi.View {
         } else if (offRoute && !connected) {
             text = "No phone";
         } else {
-            text = Format.distance(_c.guidance.remaining()) + " · " + Format.duration(_c.minutesLeft());
+            text = arrivalTime() + " · " + Format.distance(_c.guidance.remaining());
+            label = "ETA ";
         }
         dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 0, 260, TOP_HEIGHT);
         drawClock(dc, CLOCK_Y, Graphics.FONT_MEDIUM);
-        var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
-        dc.drawText(CX, TOP_LINE_Y, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var labelWidth = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
+        var width = labelWidth + dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
+        var left = CX - width / 2 + 6;
+        dc.drawText(left + labelWidth, TOP_LINE_Y, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left, TOP_LINE_Y, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         if (!connected) {
             var px = CX - width / 2 - 10;
             Draw.phone(dc, px, TOP_LINE_Y, false, _fg);
@@ -1101,8 +1114,6 @@ class MapView extends WatchUi.View {
             dc.drawText(left + 30, 36, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
         var left = _c.guidance.remaining();
-        var minutes = _c.minutesLeft();
-        var arrive = clockAt(_c.epochNow() + minutes * 60);
         var info = Activity.getActivityInfo();
         var timer = "0:00";
         if (info != null && info.timerTime != null) {
@@ -1113,9 +1124,9 @@ class MapView extends WatchUi.View {
         dc.drawLine(14, 134, 246, 134);
         dc.drawLine(CX, 56, CX, 210);
         dc.setPenWidth(1);
-        drawField(dc, 80, 60, "ARRIVE", arrive);
+        drawField(dc, 80, 60, "ARRIVE", arrivalTime());
         drawField(dc, 180, 60, "LEFT km", (left / 1000.0f).format(left < 9995.0f ? "%.2f" : "%.1f"));
-        drawField(dc, 80, 138, "LEFT min", minutes.format("%d"));
+        drawField(dc, 80, 138, "LEFT min", _c.minutesLeft().format("%d"));
         drawField(dc, 180, 138, "TIMER", timer);
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
     }
