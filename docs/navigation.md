@@ -200,11 +200,12 @@ numbers and the map, and goes to the numbers from Explore or Nearby
 (`NavController.switchFreeMap`), as it switches between the map and the
 data page on a walk with a route.
 
-- **Numbers** (`MapView.drawFreeNumbers`), in the data page's layout: the
-  street the phone named in the top strip, else "Free ride" ("Ride paused"
-  while paused); the timer, the distance, and for a ride the speed and the
-  average speed, for a walk the pace and the climb (total ascent) from the
-  activity; the time of day, and the GPS ring while GPS searches.
+- **Numbers** (`MapView.drawFreeNumbers`): the street the phone named in the
+  top strip, else "Free ride" ("Ride paused" while paused); large, the time
+  of day and the speed now, for a walk the pace, with its unit beside it so
+  that a pace does not read as a time; below them small the timer, the
+  distance, and for a ride the average speed, for a walk the climb (total
+  ascent) from the activity; and the GPS ring while GPS searches.
 - **Map** (`MapView.drawFreeMap`, since 0.38), with the same top strip: the
   track walked so far as a line to the walker's arrow, the start with a
   flag and a dashed line back to it, heading-up, and "810 m to start"

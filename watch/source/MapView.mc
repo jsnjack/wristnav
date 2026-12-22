@@ -77,6 +77,11 @@ class MapView extends WatchUi.View {
     //! drawRoute skips ahead along a route lying farther than this beyond
     //! the screen; a skip costs about as much as checking five points.
     const SKIP_METRES = 100.0f;
+    // The free ride's numbers: the middles of the clock and the speed, and
+    // the line above the small numbers.
+    const FREE_CLOCK_Y = 84;
+    const FREE_SPEED_Y = 141;
+    const FREE_ROW_Y = 180;
     // The free ride's map: where the walker stands, how far from them the
     // track and the start may reach, the closest zoom (as NavController's
     // closest), and the line that gives the way back.
@@ -1219,9 +1224,9 @@ class MapView extends WatchUi.View {
         return fit < FREE_MAP_MAX_SCALE ? fit : FREE_MAP_MAX_SCALE;
     }
 
-    //! The free ride's numbers, in the data page's layout: the timer and the
-    //! distance, then for a ride the speed and the average speed, for a walk
-    //! the pace and the climb.
+    //! The free ride's numbers: the time of day and the speed now, or on a
+    //! walk the pace, large; below them small the timer, the distance, and
+    //! for a ride the average speed, for a walk the climb.
     private function drawFreeNumbers(dc as Dc) as Void {
         var ride = _c.recorder.isRide();
         var info = Activity.getActivityInfo();
@@ -1234,7 +1239,8 @@ class MapView extends WatchUi.View {
                 timer = Format.clock(info.timerTime as Number);
             }
             if (info.elapsedDistance != null) {
-                distance = ((info.elapsedDistance as Float) / 1000.0f).format("%.2f");
+                var metres = info.elapsedDistance as Float;
+                distance = (metres / 1000.0f).format(metres < 9995.0f ? "%.2f" : "%.1f");
             }
             if (_c.hasFix && !_c.gpsLost()) {
                 speed = info.currentSpeed;
@@ -1246,21 +1252,34 @@ class MapView extends WatchUi.View {
             }
         }
         drawFreeStrip(dc, freeTitle());
+        drawClock(dc, FREE_CLOCK_Y, Graphics.FONT_NUMBER_HOT);
+        // The unit beside it tells a pace from the time of day.
+        var now = ride ? Format.speed(speed) : Format.pace(speed);
+        var unit = ride ? "km/h" : "/km";
+        var wide = dc.getTextWidthInPixels(now, Graphics.FONT_NUMBER_HOT);
+        var left = CX - (wide + 6 + dc.getTextWidthInPixels(unit, Graphics.FONT_XTINY)) / 2;
+        dc.drawText(left, FREE_SPEED_Y, Graphics.FONT_NUMBER_HOT, now, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + wide + 6, FREE_SPEED_Y + 12, Graphics.FONT_XTINY, unit, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setPenWidth(2);
-        dc.drawLine(14, 134, 246, 134);
-        dc.drawLine(CX, 56, CX, 210);
+        dc.drawLine(30, FREE_ROW_Y, 230, FREE_ROW_Y);
         dc.setPenWidth(1);
-        drawField(dc, 80, 60, "TIMER", timer);
-        drawField(dc, 180, 60, "km", distance);
-        drawField(dc, 80, 138, ride ? "km/h" : "PACE", ride ? Format.speed(speed) : Format.pace(speed));
-        drawField(dc, 180, 138, ride ? "AVG km/h" : "CLIMB m", fourth);
-        drawClock(dc, 228, Graphics.FONT_MEDIUM);
+        drawSmallField(dc, 76, "TIMER", timer);
+        drawSmallField(dc, 141, "km", distance);
+        drawSmallField(dc, 193, ride ? "AVG" : "CLIMB m", fourth);
         if (_c.gpsSearching()) {
             drawGpsRing(dc);
         }
         // Over the title, which it hides for a few seconds.
         drawToast(dc, 24);
+    }
+
+    //! A small number in the row below FREE_ROW_Y, with its label above it.
+    private function drawSmallField(dc as Dc, x as Number, label as String, value as String) as Void {
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, FREE_ROW_Y + 14, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, FREE_ROW_Y + 35, Graphics.FONT_TINY, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! The free ride's top strip: title, or that the recording is paused,

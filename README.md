@@ -143,14 +143,14 @@ on four pages that **DOWN** and **UP** switch between:
 
 | Page | Shows |
 |------|-------|
-| Numbers | the street you are on, timer, distance, then speed and average speed on a ride, or pace and climb on foot |
+| Numbers | large, the time of day and your speed now (pace on foot); below, the timer, the distance and the average speed (climb on foot); at the top, the street you are on |
 | Map | your track so far, and a dashed line back to where you started with its distance; it zooms by itself to fit them |
 | Explore | the neighbourhood or town, an arrow back to where you started with its distance and the time back at your pace so far, and the wind (headwind, tailwind or crosswind) from Garmin's weather; in the two hours before sunset, the sunset instead |
 | Nearby | the nearest drinking water, toilets, bike shop and café, each with its distance and an arrow |
 
 | Numbers | Map | Explore | Nearby |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/watch-free.png" width="180" alt="Free walk numbers: Prins Hendrikkade in the top strip, timer, distance, pace and climb"> | <img src="docs/screenshots/watch-free-map.png" width="180" alt="Free walk map: the track so far, the start's flag with a dashed line back to it, and 790 m to start"> | <img src="docs/screenshots/watch-explore.png" width="180" alt="Explore page in Centrum: an arrow 810 m back to the start, and a crosswind of 13 km/h"> | <img src="docs/screenshots/watch-nearby.png" width="180" alt="Nearby page: café 35 m, water 180 m, bike shop 180 m and toilets 400 m, each with an arrow"> |
+| <img src="docs/screenshots/watch-free.png" width="180" alt="Free walk numbers: Prins Hendrikkade in the top strip, the time of day and the pace large, and timer, distance and climb below"> | <img src="docs/screenshots/watch-free-map.png" width="180" alt="Free walk map: the track so far, the start's flag with a dashed line back to it, and 790 m to start"> | <img src="docs/screenshots/watch-explore.png" width="180" alt="Explore page in Centrum: an arrow 810 m back to the start, and a crosswind of 13 km/h"> | <img src="docs/screenshots/watch-nearby.png" width="180" alt="Nearby page: café 35 m, water 180 m, bike shop 180 m and toilets 400 m, each with an arrow"> |
 
 A new neighbourhood shows as "Now in Jordaan". On a walk the watch also names
 the museums, monuments and other landmarks you pass, with a short buzz. The
