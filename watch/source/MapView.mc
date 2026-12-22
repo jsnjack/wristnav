@@ -178,29 +178,24 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, y, font, timeNow(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
+    //! The page without a route: the app's name and version, which shows the
+    //! release installed (the phone warns when its own differs), and one line
+    //! with the phone icon, crossed out without the phone, and the GPS.
     private function drawWaiting(dc as Dc) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        drawClock(dc, 28, Graphics.FONT_MEDIUM);
-        dc.drawText(CX, 70, Graphics.FONT_SMALL, "Wristnav", center);
-        dc.drawText(CX, 106, Graphics.FONT_XTINY, "Send a route", center);
-        dc.drawText(CX, 128, Graphics.FONT_XTINY, "from the phone", center);
-        var connected = _c.isPhoneConnected();
-        dc.setColor(connected ? _accent : _warn, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 162, Graphics.FONT_XTINY, connected ? "Phone connected" : "Phone not connected", center);
-        // The version shows which release is installed: the phone warns when
-        // its own differs. A stuck GPS needs a restart of the watch instead.
-        if (_c.gpsStuck) {
-            dc.setColor(_warn, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(CX, 186, Graphics.FONT_XTINY, "No GPS: restart watch", center);
-        } else {
-            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(CX, 186, Graphics.FONT_XTINY, (_c.gpsReady ? "GPS ready" : "Finding GPS…") + " · " + _c.version(), center);
-        }
+        drawClock(dc, 34, Graphics.FONT_MEDIUM);
+        dc.drawText(CX, 112, Graphics.FONT_MEDIUM, "Wristnav", center);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 142, Graphics.FONT_XTINY, _c.version(), center);
+        // A stuck GPS needs a restart of the watch.
+        var gps = _c.gpsStuck ? "No GPS: restart watch" : _c.gpsReady ? "GPS ready" : "Finding GPS…";
+        var left = CX - (dc.getTextWidthInPixels(gps, Graphics.FONT_XTINY) + 18) / 2;
+        dc.setColor(_c.gpsStuck ? _warn : _c.gpsReady ? _accent : _fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + 18, 194, Graphics.FONT_XTINY, gps, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        Draw.phone(dc, left + 5, 194, _c.isPhoneConnected(), _fg);
         if (_c.gpsSearching()) {
             drawGpsRing(dc);
         }
-        dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 222, Graphics.FONT_XTINY, "BACK: exit", center);
         drawToast(dc, 20);
     }
 

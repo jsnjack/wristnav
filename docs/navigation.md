@@ -178,9 +178,10 @@ from the phone replaces the page and starts a new recording. The timer is
 the recording's own: it leaves out pauses and rides on public transport,
 whose time the summary counts apart.
 
-Without a route the watch shows a waiting page that says to share a place on
-the phone, with "BACK: exit" and, at the top, the app's version
-([protocol.md](protocol.md#versions)). BACK exits only there: while navigating it
+Without a route the watch shows a waiting page (`MapView.drawWaiting`): the
+time, the app's name and version ([protocol.md](protocol.md#versions)), one
+line with the phone icon, crossed out without the phone, and the GPS ("Finding
+GPS…", "GPS ready"). BACK exits only there: while navigating it
 switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
 with "START: end walk", which shows the pause menu. BACK returns to the map; the next route closes the
