@@ -11,7 +11,7 @@ between. The phone keeps a history of every walk, ride and trip.
 
 | Turn ahead | Missed turn | New route | On the tram |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/watch-turn.png" width="180" alt="Watch map zoomed in on a junction, with a right turn into Lindenstraat in 25 m"> | <img src="docs/screenshots/watch-turn-back.png" width="180" alt="Watch map after a missed left turn, showing Turn back, 35 m to Molenpad"> | <img src="docs/screenshots/watch-new-route.png" width="180" alt="Watch map showing New route +40 m and a left turn into Kerkstraat in 25 m"> | <img src="docs/screenshots/watch-ride.png" width="180" alt="Watch page aboard tram 52 to Noord: Vijzelgracht, Rokin and Noorderpark with their times, 4 stops, 8 min"> |
+| <img src="docs/screenshots/watch-turn.png" width="180" alt="Watch map zoomed in on a junction, with a right turn into Lindenstraat in 20 m, 950 m and 13 min left"> | <img src="docs/screenshots/watch-turn-back.png" width="180" alt="Watch map after a missed left turn, showing Turn back, 40 m to Molenpad"> | <img src="docs/screenshots/watch-new-route.png" width="180" alt="Watch map showing New route +40 m and a left turn into Kerkstraat in 50 m"> | <img src="docs/screenshots/watch-ride.png" width="180" alt="Watch page aboard tram 52 to Noord: Vijzelgracht, Rokin and Noorderpark with their times, 4 stops, 8 min"> |
 
 | Pick a place | Check the route | Public transport | History |
 |:---:|:---:|:---:|:---:|

@@ -86,8 +86,10 @@ canal bridge, are no surprise. After a missed turn it shows a U-turn arrow,
 "Turn back" and the distance back to the turn, until the walker returns or the
 off-route wait ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or
 orange without the phone ("Back to route: 40 m", with a dashed line to the
-route). The top line shows the time of day and the distance left ("09:41 · 1.1
-km"), or after the time "No GPS", "GPS lost" or, off route, "No phone". The
+route). Above the map stand the time of day and, below it, the distance and
+time left ("1.1 km · 14 min"), or "No GPS", "GPS lost" or, off route, "No
+phone". From 0.26 to 0.38 the time of day took the place of the time left,
+which then stood only on the data page; riders missed it. The
 time of day stands on every page, in the watch's 12 or 24 hour format, and
 redraws when the minute changes. Beside it a phone icon shows only when the
 phone is out of reach, and a grey dot only while the recording is paused. The
@@ -142,7 +144,7 @@ faint: white on metro 52's blue has 2.6, black 8.2.
 
 | Button | Action |
 |--------|--------|
-| UP / DOWN | on the ride page the departure before / after, or the stops while aboard (see "Public transport"); elsewhere zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 150 m ahead) and cycling (default 0.75, about 220 m ahead) |
+| UP / DOWN | on the ride page the departure before / after, or the stops while aboard (see "Public transport"); elsewhere zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 100 m ahead) and cycling (default 0.75, about 150 m ahead) |
 | BACK | switch between the map and the data page; on the waiting page, exit; during a free ride, switch between the numbers and the map |
 | START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume. Aboard public transport the menu is I got off, Not on board, End walk, Save to Garmin. On the waiting page, the free menu: Free ride, Free walk |
 
@@ -320,8 +322,8 @@ From the stop until the walker gets off, the watch never calls the walker
 off route or past a turn, and asks for no reroute: a vehicle often runs
 beside the line the planner drew. The phone answers a reroute on a walking
 part with a new trip from the walker, leaving now, the one that arrives
-first, which also covers a missed vehicle. The time left (top line and
-data page) runs by the timetable to the end of the last ride and then at
+first, which also covers a missed vehicle. The time left (above the map
+and on the data page) runs by the timetable to the end of the last ride and then at
 the walker's speed; the arc on the data page shows the part of the route
 behind the walker, since the recording leaves out the rides. The walked
 path leaves out the rides too.
@@ -331,7 +333,7 @@ path leaves out the rides too.
 Until the first fix a ring turns round the screen's edge, a quarter of it
 moving on each second (`MapView.drawGpsRing`), and the first fix buzzes once,
 as the watch's own activities do. When fixes stop for 10 s, as in a tunnel,
-the top line says "GPS lost", the walker turns grey and the ring turns
+the line under the clock says "GPS lost", the walker turns grey and the ring turns
 again; the next fix redraws at once. The timer behind this ticks every
 second (`NavController.tick`) and checks the phone every fifth tick.
 
@@ -397,7 +399,7 @@ as it can (`NavController.updatePosition`, `MapView`):
   or the guidance changed (the next turn, off route, "Turn back", arrival,
   rerouting), or a toast is showing. On the route the map faces along it, so
   GPS course noise does not turn it. While the next turn lies beyond the top
-  of the map (168 px ahead), a move must reach 3 px; standing still (under
+  of the map (111 px ahead), a move must reach 3 px; standing still (under
   0.8 m/s), GPS wander must reach 4 m. At 1.1 px per metre a walker's map
   redraws about every second near a turn and every other second far from
   one, and standing at a traffic light costs no drawing. Near a turn the

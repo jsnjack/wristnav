@@ -17,17 +17,19 @@ class MapView extends WatchUi.View {
     const CY_ON_ROUTE = 168;
     const CY_OFF_ROUTE = 120;
     //! The turn panel fills the screen below PANEL_TOP, where the map shows
-    //! only the way already walked; the top line, the time of day and the
-    //! distance left, is centred on TOP_LINE_Y (docs/navigation.md).
+    //! only the way already walked; the time of day is centred on CLOCK_Y and
+    //! the distance and time left on TOP_LINE_Y, over a strip that covers the
+    //! map down to TOP_HEIGHT (docs/navigation.md).
     const PANEL_TOP = 190;
-    const TOP_LINE_Y = 26;
+    const TOP_LINE_Y = 46;
+    const TOP_HEIGHT = 57;
     //! The panel's second line is cut to this width: the round screen is narrow there.
     const NAME_WIDTH = 140;
 
     //! The turn panel and every highlighted row: white on it has a contrast
     //! of 9, where the brighter green it replaced had 3.
     const COLOR_PANEL = 0x005500;
-    //! The time of day at the top of the pages without a map.
+    //! The time of day at the top of the map and the ride page.
     const CLOCK_Y = 21;
     //! The route stands out from the streets by an outline this much wider.
     const OUTLINE = 5;
@@ -533,10 +535,11 @@ class MapView extends WatchUi.View {
         }
         drawWalker(dc);
         drawScaleBar(dc);
+        drawTopLine(dc, offRoute, connected);
         if (_c.gpsSearching()) {
+            // After the top line, whose strip would hide the ring.
             drawGpsRing(dc);
         }
-        drawTopLine(dc, offRoute, connected);
         drawPanel(dc, route, offRoute, connected);
         drawToast(dc, TOP_LINE_Y + 14);
         if (_c.gpsStuck && _c.currentToast() == null) {
@@ -1038,29 +1041,28 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, top + 12, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    //! The top edge, which shows only the far end of the map: the time of day
-    //! and the distance left, or what keeps guidance from working. Beside it,
-    //! the phone icon only without the phone, and a grey dot only while the
-    //! recording is paused.
+    //! The top edge, over the far end of the map: the time of day, and below
+    //! it the distance and time left, or what keeps guidance from working.
+    //! Beside that, the phone icon only without the phone, and a grey dot
+    //! only while the recording is paused.
     private function drawTopLine(dc as Dc, offRoute as Boolean, connected as Boolean) as Void {
-        var text = Format.distance(_c.guidance.remaining());
+        var text;
         if (!_c.hasFix) {
             text = "No GPS";
         } else if (_c.gpsLost()) {
             text = "GPS lost";
         } else if (offRoute && !connected) {
             text = "No phone";
+        } else {
+            text = Format.distance(_c.guidance.remaining()) + " · " + Format.duration(_c.minutesLeft());
         }
-        text = timeNow() + " · " + text;
-        var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
         dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(CX - width / 2, TOP_LINE_Y - 11, width, 22);
-        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 0, 260, TOP_HEIGHT);
+        drawClock(dc, CLOCK_Y, Graphics.FONT_MEDIUM);
+        var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
         dc.drawText(CX, TOP_LINE_Y, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         if (!connected) {
             var px = CX - width / 2 - 10;
-            dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(px - 9, TOP_LINE_Y - 11, 18, 22);
             Draw.phone(dc, px, TOP_LINE_Y, false, _fg);
         }
         if (_c.recorder.hasSession() && !_c.recorder.isRecording()) {

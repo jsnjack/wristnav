@@ -77,14 +77,14 @@ class NavController {
     //! TURN_OFF_MAP_PIXELS ahead of the walker), the map waits for a bigger
     //! move: nothing near a turn is on screen to keep up with.
     const FAR_REDRAW_PIXELS = 3.0f;
-    const TURN_OFF_MAP_PIXELS = 168.0f;
+    const TURN_OFF_MAP_PIXELS = 111.0f;
     //! Standing still, GPS fixes wander a few metres; the map follows only a
     //! move this big. The walker may lag this much when setting off.
     const STILL_METRES = 4.0f;
     //! Map scales in pixels per metre; DOWN moves left, UP moves right.
     //! The closest is also the junction view's limit.
     const ZOOMS = [0.35f, 0.5f, 0.75f, 1.1f, 1.6f, 2.4f] as Array<Float>;
-    //! A walker sees about 150 m ahead; a rider about 220 m, which is 32 s at 25 km/h.
+    //! A walker sees about 100 m ahead; a rider about 150 m, which is 21 s at 25 km/h.
     const DEFAULT_ZOOM = 3;
     const DEFAULT_RIDE_ZOOM = 2;
     //! How many pages a free ride has (FreePage).
