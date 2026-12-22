@@ -89,11 +89,10 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
     Test.assert(c.guidance.route == null);
     Test.assert(c.ended);
     Test.assertEqual((c.summary as Dictionary)["garmin"] as Number, 1);
-    // GPS goes off GPS_SETTLE_MS after the recording ended, not with it.
+    // Nothing needs GPS now, but it goes off only as the app closes.
     Test.assert(!c.gpsOn);
-    Test.assert(c.gpsRunning);
     c.checkGps(System.getTimer() + c.GPS_SETTLE_MS);
-    Test.assert(!c.gpsRunning);
+    Test.assert(c.gpsRunning);
     var delegate = new NavDelegate(c);
     Test.assert(delegate.onBack());
     Test.assert(delegate.onSelect());

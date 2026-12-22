@@ -574,6 +574,34 @@ function controllerStartsTheTimeLeftAtThePhonesSpeed(logger as Logger) as Boolea
     return true;
 }
 
+//! After a walk GPS stays on until the app closes, at most two minutes, and
+//! a new route within them carries on with it, without a switch off and on.
+(:test)
+function controllerKeepsGpsOnWhileTheSummaryShows(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(c.gpsRunning);
+    var before = System.getTimer();
+    c.finishWalk(false);
+    var after = System.getTimer();
+    Test.assert(!c.gpsOn);
+    c.checkGps(before + c.GPS_SUMMARY_MS - 1);
+    Test.assert(c.gpsRunning);
+    // Left open, the page switches it off.
+    c.checkGps(after + c.GPS_SUMMARY_MS);
+    Test.assert(!c.gpsRunning);
+
+    c = new NavController();
+    c.phoneOverride = false;
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    c.finishWalk(false);
+    c.onMessage(Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(c.gpsOn);
+    c.checkGps(System.getTimer() + c.GPS_SETTLE_MS);
+    return c.gpsRunning;
+}
+
 //! GPS switches on or off at most once every GPS_SETTLE_MS; a change in
 //! between waits for the timer (checkGps). After GPS went off, on and off
 //! at once, the FR255 later sent no fixes at all.

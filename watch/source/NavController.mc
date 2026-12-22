@@ -45,10 +45,15 @@ class NavController {
     //! moment a recording ends: after GPS went off, on and off at once, the
     //! FR255 later sent no fixes at all (docs/navigation.md, "GPS").
     const GPS_SETTLE_MS = 2000;
-    //! A GPS that has sent no event at all for this long since the app
-    //! switched it on is stuck: the FR255 then serves no app until the
-    //! watch restarts, so the screen says to restart it (docs/navigation.md,
+    //! After a walk GPS stays on until the app closes, at most this long:
+    //! the three times the FR255's GPS stopped working, it had gone off on
+    //! the summary page, seconds before the app closed (docs/navigation.md,
     //! "GPS").
+    const GPS_SUMMARY_MS = 120000;
+    //! A GPS that has sent no event at all for this long since the app
+    //! switched it on is stuck: the FR255 then serves no app, nor its own
+    //! activities, until the watch restarts, so the screen says to restart
+    //! it (docs/navigation.md, "GPS").
     const GPS_STUCK_MS = 120000;
     //! The timer's period: the GPS ring turns on each tick, and every
     //! PHONE_CHECK_MS the phone check runs.
@@ -175,8 +180,9 @@ class NavController {
     //! A fix on the current route's grid; gpsReady is any fix, with or without a route.
     public var hasFix as Boolean = false;
     public var gpsReady as Boolean = false;
-    //! GPS should run: it does from start-up until the walk ends, and rests
-    //! on the summary page (docs/navigation.md, "GPS"). gpsRunning says
+    //! GPS should run: it does from start-up until the walk ends. On the
+    //! summary page nothing needs it, and it goes off as the app closes
+    //! (GPS_SUMMARY_MS; docs/navigation.md, "GPS"). gpsRunning says
     //! whether it does; applyGps brings the two together.
     public var gpsOn as Boolean = true;
     //! Location events are on.
@@ -385,10 +391,8 @@ class NavController {
 
     //! Stops GPS and ends a walk that is still being recorded.
     function stop() as Void {
-        // Only when location events are on. After a walk the summary page
-        // has switched them off already, and the two times the FR255's GPS
-        // served nothing afterwards until the watch restarted (13 and 19
-        // December 2026), the app had switched them off twice at its end.
+        // Only when location events are on: a summary page open for longer
+        // than GPS_SUMMARY_MS has switched them off already.
         if (gpsRunning) {
             Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
             gpsRunning = false;
@@ -427,7 +431,8 @@ class NavController {
     //! Notes, once, a GPS that has sent no event at all for GPS_STUCK_MS
     //! since the app first switched it on: it buzzes, and the screens say
     //! to restart the watch. Restarting the location events did not help
-    //! on 13 and 19 December 2026; only a restart of the watch did.
+    //! on 19 December 2026; only a restart of the watch did, and on 22
+    //! December the watch's own activities had no GPS either.
     private function checkStuck(time as Number) as Void {
         if (gpsStuck || _gpsEverHeard || !gpsOn || _gpsFirstOnMs < 0 || time - _gpsFirstOnMs < GPS_STUCK_MS) {
             return;
@@ -441,9 +446,11 @@ class NavController {
 
     //! Switches GPS on or off as gpsOn asks, or off for a restart, at most
     //! once every GPS_SETTLE_MS: a restart switches it on again on a later
-    //! tick. Unit tests, which never call start(), change only the state.
+    //! tick. On the summary page a running GPS stays on until the app stops
+    //! (stop), at most GPS_SUMMARY_MS. Unit tests, which never call start(),
+    //! change only the state.
     function applyGps(time as Number) as Void {
-        if (time - _gpsChangedMs < GPS_SETTLE_MS) {
+        if (time - _gpsChangedMs < GPS_SETTLE_MS || (gpsRunning && ended && time - _endedAt < GPS_SUMMARY_MS)) {
             return;
         }
         if (gpsRunning && (!gpsOn || _gpsRestart)) {
@@ -1076,7 +1083,7 @@ class NavController {
         } else {
             recorder.discard();
         }
-        // The recording used GPS too: GPS goes off GPS_SETTLE_MS later.
+        // The recording used GPS too: a change of GPS waits GPS_SETTLE_MS.
         _gpsChangedMs = System.getTimer();
         Log.line(garmin ? "recording: saved to Garmin" : "recording: ended");
         _ridePaused = false;
@@ -1089,7 +1096,8 @@ class NavController {
         summarySent = false;
         _endedAt = System.getTimer();
         sendSummary();
-        // Nothing on the summary page follows the walker.
+        // Nothing on the summary page follows the walker, but GPS goes off
+        // only with the app (applyGps).
         setGps(false);
         WatchUi.requestUpdate();
     }
@@ -1683,6 +1691,10 @@ class NavController {
     //! Handles one GPS fix.
     function onPosition(info as Position.Info) as Void {
         noteGpsEvent(info.accuracy as Number);
+        if (ended) {
+            // The summary page follows nothing.
+            return;
+        }
         var location = info.position;
         if (location == null || info.accuracy < Position.QUALITY_POOR) {
             return;

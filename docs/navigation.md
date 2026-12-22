@@ -337,11 +337,12 @@ the line under the clock says "GPS lost", the walker turns grey and the ring tur
 again; the next fix redraws at once. The timer behind this ticks every
 second (`NavController.tick`) and checks the phone every fifth tick.
 
-GPS runs from the app's start until the walk ends (Save or Discard), also
-while the recording is paused, as in the watch's own activities, and rests
-on the summary page. It starts before anything that can start a recording,
-the stored route or one the phone sent while the app was closed, as in the
-SDK's RecordSample. The app changes it through one place
+GPS runs from the app's start until the app closes after the walk, also
+while the recording is paused, as in the watch's own activities. The summary
+page follows no fix, and GPS goes off there only when the page stays open
+for 2 minutes (`GPS_SUMMARY_MS`). GPS starts before anything that can start
+a recording, the stored route or one the phone sent while the app was
+closed, as in the SDK's RecordSample. The app changes it through one place
 (`NavController.applyGps`), at most once every 2 s (`GPS_SETTLE_MS`), and
 not in the moment a recording ends: a change that comes sooner waits for a
 later tick. On 13 December 2026 the end of a ride switched GPS off, on and off
@@ -358,9 +359,20 @@ own position stayed "last known", and a restart of the location events did
 not help; only a restart of the watch did. Both times the app had switched
 its location events off twice at the end, once on the summary page and once
 as it closed, while a start that worked that evening had closed with GPS
-still on. The app now switches them off as it closes only when they are on
-(`NavController.stop`). This is the only difference the logs show, so it is
-a suspect, not a proven cause. Garmin's acknowledged bug CIQQA-3357, where a
+still on. Since 0.30 the app switches them off as it closes only when they
+are on (`NavController.stop`).
+
+That was not the cause: on 22 December 2026 it happened a third time. A ride
+ended at 12:20:47, GPS went off once, two seconds later, and the app closed
+at 12:21:02. At 12:47:57 the FR255 (firmware 29.52) sent no location event,
+and the watch's own activity found no GPS either, so the watch's GPS itself
+had stopped, not only the app's location events. After a restart of the
+watch the first fix came in 15 s. What sets it off is not known. All three
+times GPS had gone off on the summary page, seconds before the app closed,
+but other walks ended the same way and the next start worked. As a trial the
+app now leaves GPS on there and switches it off only as it closes, as the
+SDK's RecordSample does. If GPS stops again after a log that ends in
+"gps: off as the app stops", this was not the cause either. Garmin's acknowledged bug CIQQA-3357, where a
 recording on the FR255, FR265 and FR955 leaves the watch's sensors on after
 the app closes until the watch restarts, may be behind it.
 
