@@ -893,8 +893,8 @@ class Navigator(private val context: Context) {
 
     /**
      * Starts a free ride, or a free walk outside cycle mode, on the watch,
-     * and keeps the app running to tell it the street, the area and what is
-     * nearby (docs/navigation.md, "Free ride").
+     * and keeps the app running to tell it the street, the area and
+     * a walk's landmarks (docs/navigation.md, "Free ride").
      */
     fun startFree() {
         session.startFree(settings.values.value.travelMode)

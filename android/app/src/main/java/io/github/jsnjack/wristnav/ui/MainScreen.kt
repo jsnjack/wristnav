@@ -742,8 +742,8 @@ private fun FreeRow(mode: TravelMode, onStart: () -> Unit) {
 
 /**
  * A free ride the phone started: the watch records it, and the phone tells
- * it the street, the area and what is nearby until Stop, which ends only
- * the phone's part.
+ * it the street, the area and a walk's landmarks until Stop, which ends
+ * only the phone's part.
  */
 @Composable
 private fun FreeRide(ui: MainUi, onStop: () -> Unit) {

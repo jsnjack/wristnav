@@ -22,7 +22,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean {
         Log.line("button: up");
-        if (leftSummary() || switchedFreePage(-1)) {
+        if (leftSummary() || _c.isFree()) {
             return true;
         }
         if (!_c.moveOnRide(-1)) {
@@ -34,7 +34,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onNextPage() as Boolean {
         Log.line("button: down");
-        if (leftSummary() || switchedFreePage(1)) {
+        if (leftSummary() || _c.isFree()) {
             return true;
         }
         if (!_c.moveOnRide(1)) {
@@ -52,8 +52,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
             return true;
         }
         if (_c.isFree()) {
-            _c.switchFreeMap();
-            WatchUi.requestUpdate();
+            // One page, and leaving it would end the recording.
             return true;
         }
         if (_c.guidance.route == null) {
@@ -95,17 +94,6 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
             _c.pauseRecording();
         }
         showPauseMenu(_c);
-    }
-
-    //! During a free ride DOWN goes to the next of its pages (numbers, map,
-    //! Explore, Nearby) and UP to the one before; returns true then.
-    private function switchedFreePage(step as Number) as Boolean {
-        if (!_c.isFree()) {
-            return false;
-        }
-        _c.turnFreePage(step);
-        WatchUi.requestUpdate();
-        return true;
     }
 
     //! On the summary page any button closes the app; returns true there.

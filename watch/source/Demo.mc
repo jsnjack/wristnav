@@ -142,34 +142,9 @@ module Demo {
             var degrees = grid.toDegrees(60.0f, 1020.0f);
             c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
         } else if (scene == 11) {
-            // The phone's answer to "here": the street, the area and what is near.
-            var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
-            var tap = grid.toDegrees(210.0f, 1180.0f);
-            var toilets = grid.toDegrees(-260.0f, 1270.0f);
-            var bikes = grid.toDegrees(-90.0f, 1000.0f);
-            var cafe = grid.toDegrees(100.0f, 1090.0f);
-            c.onMessage({
-                "t" => "here", "st" => "Prins Hendrikkade", "ar" => "Centrum",
-                "nb" => [[0, "", tap[0], tap[1]], [1, "", toilets[0], toilets[1]], [2, "Fietsenmaker", bikes[0], bikes[1]], [3, "Café De Haven", cafe[0], cafe[1]]],
-                "lm" => []
-            });
+            // The phone's answer to "here": the street and the area.
+            c.onMessage({"t" => "here", "st" => "Prins Hendrikkade", "ar" => "Centrum", "lm" => []});
         } else if (scene == 12) {
-            // DOWN: the map, with a fix, so GPS does not look lost.
-            c.freePage = FreePage.MAP;
-            var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
-            var degrees = grid.toDegrees(70.0f, 1040.0f);
-            c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
-        } else if (scene == 13) {
-            // DOWN again: the Explore page, with the way back and the wind.
-            c.freePage = FreePage.EXPLORE;
-            var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
-            var degrees = grid.toDegrees(80.0f, 1060.0f);
-            c.updatePosition(degrees[0], degrees[1], 0.5f, 1.4f, _clock);
-        } else if (scene == 14) {
-            // DOWN again: what is nearby.
-            c.freePage = FreePage.NEARBY;
-            WatchUi.requestUpdate();
-        } else if (scene == 15) {
             c.finishWalk(false);
         } else {
             return false;

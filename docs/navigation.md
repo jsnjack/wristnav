@@ -194,51 +194,36 @@ walker only wants it recorded (`NavController.startFree`). START on the
 waiting page opens the free menu, Free ride and Free walk, with the last
 choice first (`showFreeMenu`); the recording starts at once, as a Garmin
 ride or walk. **Free ride** on the phone's start panel (**Free walk**
-outside cycle mode) starts one too (`free`, below). The watch shows four
-pages then (`FreePage`), starting with the numbers; DOWN goes to the next
-and UP back (`NavController.turnFreePage`). BACK switches between the
-numbers and the map, and goes to the numbers from Explore or Nearby
-(`NavController.switchFreeMap`), as it switches between the map and the
-data page on a walk with a route.
+outside cycle mode) starts one too (`free`, below). The watch
+shows one page then (`MapView.drawFree`): the time of day large in the right
+column, hours over minutes, as on the Orbit watch face and in its digits
+(`MapView.drawColumnTime`); on the left the speed now, for a walk the pace,
+over the distance; the timer small at the top; and a bar across the bottom.
 
-- **Numbers** (`MapView.drawFreeNumbers`): the street the phone named in the
-  top strip, else "Free ride" ("Ride paused" while paused); large, the time
-  of day and the speed now, for a walk the pace, with its unit beside it so
-  that a pace does not read as a time; below them small the timer, the
-  distance, and for a ride the average speed, for a walk the climb (total
-  ascent) from the activity; and the GPS ring while GPS searches.
-- **Map** (`MapView.drawFreeMap`, since 0.38), with the same top strip: the
-  track walked so far as a line to the walker's arrow, the start with a
-  flag and a dashed line back to it, heading-up, and "810 m to start"
-  below. The map zooms by itself, because UP and DOWN switch pages: it
-  fits the track and the start within 64 px of the walker whichever way
-  the map turns, so turning does not change the zoom, and comes no closer
-  than the route map's closest zoom (`MapView.freeScale`). It shows no
-  streets. In 0.38 it was the first page and drew the track as dots.
-- **Explore** (`MapView.drawExplore`): the area the phone named in the top
-  strip, else "Explore"; an arrow to where the recording began, its first
-  fix, with the distance in a straight line (`NavController.wayBack`) and
-  the time back at the pace so far, the distance over the timer, from the
-  first minute and 100 m (`Format.minutesBack`). The right half shows the
-  wind from the watch's weather, Garmin's forecast that the phone syncs
-  (`NavController.wind`): headwind within 45° of ahead, tailwind within 45°
-  of behind, otherwise crosswind (`Format.windSide`), with its speed in
-  km/h and an arrow where the air goes. In the two hours before sunset it
-  shows the sunset instead, its time and "in 1:10" (`NavController.sunset`,
-  from the watch's `Weather.getSunset`). When the time back would end
-  after sunset the watch buzzes once with "Back after sunset"
-  (`NavController.checkSunset`, once a minute).
-- **Nearby** (`MapView.drawNearby`): the nearest drinking water, toilets,
-  bike shop and café the phone found, nearest first, each with its
-  distance and an arrow; "Waiting for the phone" or "No phone" before any.
+The bar (`NavController.freeLine`) shows the first of these that holds: a
+toast; "Open phone app" or "Restart watch", with "No GPS" at the top instead
+of the timer; "Ride paused"; "Finding GPS…", with the GPS ring; the street
+the phone named; "Phone GPS"; the way back to the start in a straight line
+from 50 m on ("810 m to start"); "Free ride". It is green, amber when the
+rider has something to do, and black on a light screen (white on a dark one)
+for a toast. A long name gets smaller letters before it is cut.
 
-The arrows turn with the heading, which follows the GPS course from 0.8 m/s.
-The pages redraw every second (`NavController.tick`). START pauses the
-recording and shows the pause menu, which ends it as any walk. These
-pages show whenever a recording runs without a route, so also after the
-phone's Stop.
+Until 0.40 there were three more pages: a map of the track, Explore (the way
+back with an arrow, the wind or the sunset) and Nearby (water, toilets, bike
+shop, café). They went to keep the ride simple. When the time back to the
+start, at the pace so far, would end after sunset, the watch still buzzes
+once with "Back after sunset" (`NavController.checkSunset`, once a minute).
 
-The street, the area and the places come from the phone: the watch asks
+The page redraws every second (`NavController.tick`). START pauses the
+recording and shows the pause menu, which ends it as any walk; UP, DOWN and
+BACK do nothing, so a stray press does not end the recording. The page
+shows whenever a recording runs without a route, so also after the phone's
+Stop. The summary of a recording without a destination has the same layout
+(`MapView.drawFreeEnded`): the distance, the timer and the average speed or
+pace, with "In History", "Sending to phone", "Open phone app" or "No phone"
+in the bar.
+
+The street, the area and the landmarks come from the phone: the watch asks
 `here` every 100 m and after a turn, and the phone answers from the map
 tiles it already downloads for routes (`explore.Surroundings`,
 [protocol.md](protocol.md#a-free-rides-surroundings)). A new area shows as
@@ -246,7 +231,7 @@ a toast, "Now in Jordaan". On a walk the phone also lists the landmarks
 within 300 m (museums, attractions, castles, monuments, places of
 worship), and the watch names each it passes within 40 m with a toast and
 a short buzz, once (`NavController.passLandmarks`). Without the phone the
-numbers, the way back and the wind still work. The phone app answers only
+numbers and the way back still work. The phone app answers only
 while it runs: a free ride started on the phone keeps it running, as Send
 does; one started on the watch gets answers only while the phone app
 happens to be open or navigating.
@@ -587,8 +572,8 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
   The phone answers `here` in every phase, one at a time; of requests that
   come meanwhile only the latest is answered next (`NavigationSession.answer`).
   The answer's tiles come through the disk cache, and the last 12 tiles stay
-  read in memory. The log says what an answer held ("a street, an area, 4
-  nearby, 0 landmarks"), never a name or a tile, which tell where the rider
+  read in memory. The log says what an answer held ("a street, an area,
+  0 landmarks"), never a name or a tile, which tell where the rider
   is.
 - **History:** the session tells `HistoryLog` each walk sent, each new route
   and its reason, the arrival and a stop on the phone, by route id. A
@@ -896,7 +881,7 @@ Home", "Loop from Home" when it ends within 150 m of its start, or "In
 Centrum" when both ends are in one area. An end within 150 m of a favourite
 takes its name (Home and Work by their word), else of a recent destination
 or the end of a saved route, else the area the map tiles name there
-(`Surroundings`, as for the watch's Explore page). The name is a `title`,
+(`Surroundings`, as for the watch's free ride). The name is a `title`,
 so Rename changes it; Go there names the free ride's end by the saved
 place there instead, since the name tells the way. Free journeys from before 0.38, and any whose area
 the tiles could not give then, are named when the app starts, up to 20 at

@@ -77,20 +77,22 @@ class MapView extends WatchUi.View {
     //! drawRoute skips ahead along a route lying farther than this beyond
     //! the screen; a skip costs about as much as checking five points.
     const SKIP_METRES = 100.0f;
-    // The free ride's numbers: the middles of the clock and the speed, and
-    // the line above the small numbers.
-    const FREE_CLOCK_Y = 84;
-    const FREE_SPEED_Y = 141;
-    const FREE_ROW_Y = 180;
-    // The free ride's map: where the walker stands, how far from them the
-    // track and the start may reach, the closest zoom (as NavController's
-    // closest), and the line that gives the way back.
-    const FREE_MAP_CY = 122;
-    const FREE_MAP_RADIUS = 64.0f;
-    const FREE_MAP_MAX_SCALE = 2.4f;
-    const FREE_MAP_TEXT_Y = 200;
-    // The sunset shows on Explore from two hours before it.
-    const SUNSET_AHEAD_SECONDS = 7200;
+    // A free ride's page: a line at COLUMN_X parts the time, hours over
+    // minutes centred on TIME_X, from the page's data, which ends at DATA_X;
+    // one small line above at FREE_TOP_Y, and below BAR_TOP the bar that
+    // names the street. HOUR_Y and MINUTE_Y are the tops of the digits.
+    const COLUMN_X = 125;
+    const COLUMN_TOP = 58;
+    const COLUMN_BOTTOM = 182;
+    const TIME_X = 181;
+    const HOUR_Y = 50;
+    const MINUTE_Y = 121;
+    const DATA_X = 116;
+    const DATA_WIDTH = 100;
+    const FREE_TOP_Y = 25;
+    const BAR_TOP = 195;
+    const BAR_TEXT_Y = 216;
+    const BAR_WIDTH = 180;
 
     private var _c as NavController;
     // The current map transform, set at the start of each map draw.
@@ -117,6 +119,11 @@ class MapView extends WatchUi.View {
     // Hints, good news and the part of the walk done; and warnings.
     private var _accent as Number = 0x55FF55;
     private var _warn as Number = COLOR_NO_PHONE;
+
+    // The free ride's time digits, bold for the hours and light for the
+    // minutes, loaded when first drawn.
+    private var _hourFont as WatchUi.FontResource? = null;
+    private var _minuteFont as WatchUi.FontResource? = null;
 
     function initialize(controller as NavController) {
         View.initialize();
@@ -231,9 +238,15 @@ class MapView extends WatchUi.View {
     //! heart rate. "Phone not connected" shows only while the phone misses
     //! the walk, and "Open the phone app" while the phone is in reach but its
     //! History has not answered (NavController.waitsForPhoneApp). The top
-    //! line says "Saved to Garmin" when the Garmin activity was kept.
+    //! line says "Saved to Garmin" when the Garmin activity was kept. A
+    //! recording without a destination has its own page (drawFreeEnded).
     private function drawEnded(dc as Dc) as Void {
         var sum = _c.summary as Dictionary;
+        var named = sum["dest"];
+        if (!(named instanceof String) || named.length() == 0) {
+            drawFreeEnded(dc, sum);
+            return;
+        }
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var ride = sum["ride"] == 1;
         var title = sum["garmin"] == 1 ? "Saved to Garmin" : ride ? "Ride ended" : "Walk ended";
@@ -244,10 +257,7 @@ class MapView extends WatchUi.View {
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 26, 49, Graphics.FONT_SMALL, title, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        var destination = sum["dest"];
-        if (destination instanceof String && destination.length() > 0) {
-            dc.drawText(CX, 75, Graphics.FONT_XTINY, fit(dc, destination, Graphics.FONT_XTINY, 190), center);
-        }
+        dc.drawText(CX, 75, Graphics.FONT_XTINY, fit(dc, named, Graphics.FONT_XTINY, 190), center);
         dc.drawText(CX, 96, Graphics.FONT_XTINY, clockAt(sum["start"] as Number) + " - " + clockAt(sum["end"] as Number), center);
         var metres = (sum["dist"] as Number).toFloat();
         var seconds = sum["timer"] as Number;
@@ -854,37 +864,6 @@ class MapView extends WatchUi.View {
         }
     }
 
-    //! The free map's track as a line from the first point to the walker.
-    //! Its zoom fits the whole track on the screen, so it skips no point.
-    private function drawTrackLine(dc as Dc) as Void {
-        var xs = _c.track.xs;
-        var ys = _c.track.ys;
-        // Up to 400 points: as in drawTrack, sx and sy are inlined.
-        var cs = _cos * _scale;
-        var ss = _sin * _scale;
-        var kx = CX - _px * cs + _py * ss;
-        var ky = _cy + _px * ss + _py * cs;
-        var lastX = CX.toFloat();
-        var lastY = _cy.toFloat();
-        dc.setColor(_track, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(3);
-        for (var i = 0; i < xs.size(); i++) {
-            var wx = xs[i];
-            var wy = ys[i];
-            var tx = wx * cs - wy * ss + kx;
-            var ty = ky - wx * ss - wy * cs;
-            if (i > 0) {
-                dc.drawLine(lastX, lastY, tx, ty);
-            }
-            lastX = tx;
-            lastY = ty;
-        }
-        if (xs.size() > 0) {
-            dc.drawLine(lastX, lastY, CX, _cy);
-        }
-        dc.setPenWidth(1);
-    }
-
     //! Small rings on the next three turns.
     private function drawTurnMarks(dc as Dc, route as Route) as Void {
         var turns = route.turns;
@@ -1133,263 +1112,126 @@ class MapView extends WatchUi.View {
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
     }
 
-    //! A free ride or walk: the recording's numbers, a map of the track,
-    //! Explore and Nearby, one page at a time (docs/navigation.md, "Free
-    //! ride"). The top strip names it, or says it is paused, or that GPS is
-    //! stuck.
+    //! A free ride or walk: the recording's numbers left of the time of day
+    //! (docs/navigation.md, "Free ride").
     private function drawFree(dc as Dc) as Void {
-        var page = _c.freePage;
-        if (page == FreePage.MAP) {
-            drawFreeMap(dc);
-        } else if (page == FreePage.EXPLORE) {
-            drawExplore(dc);
-        } else if (page == FreePage.NEARBY) {
-            drawNearby(dc);
-        } else {
-            drawFreeNumbers(dc);
-        }
-    }
-
-    //! The street the phone named, else that its GPS stands in, else what this is.
-    private function freeTitle() as String {
-        if (!_c.freeStreet.equals("")) {
-            return _c.freeStreet;
-        }
-        return _c.fromPhone ? "Phone GPS" : Format.capital("free " + _c.activityWord());
-    }
-
-    //! The free ride's map: the track walked so far as a line, the start
-    //! with a dashed line back to it and its distance below, heading-up and
-    //! zoomed by itself to fit them, as UP and DOWN switch pages.
-    private function drawFreeMap(dc as Dc) as Void {
-        var start = _c.startPoint();
-        _cy = FREE_MAP_CY;
-        _px = _c.x;
-        _py = _c.y;
-        _cos = Math.cos(_c.heading).toFloat();
-        _sin = Math.sin(_c.heading).toFloat();
-        _scale = freeScale(start);
-        setVisibleBox();
-        if (_c.hasFix) {
-            drawTrackLine(dc);
-            if (start != null) {
-                var tx = sx(start[0], start[1]);
-                var ty = sy(start[0], start[1]);
-                dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-                dc.setPenWidth(2);
-                Draw.dashedLine(dc, CX.toFloat(), _cy.toFloat(), tx, ty, 5);
-                dc.setPenWidth(1);
-                dc.fillCircle(tx, ty, 4);
-                Draw.flag(dc, tx.toNumber() + 6, ty.toNumber() - 12, 18, _fg);
-            }
-        }
-        drawWalker(dc);
         if (_c.gpsSearching()) {
+            // First: the bar covers its lower part.
             drawGpsRing(dc);
         }
-        drawFreeStrip(dc, freeTitle());
-        var back = _c.wayBack();
-        if (back != null) {
-            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(CX, FREE_MAP_TEXT_Y, Graphics.FONT_XTINY, Format.distance(back[0]) + " to start",
-                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        }
-        drawClock(dc, 228, Graphics.FONT_MEDIUM);
-        drawToast(dc, 24);
+        drawFreeNumbers(dc);
+        drawColumnTime(dc);
+        var line = _c.freeLine();
+        var kind = line[1];
+        drawBar(dc, line[0], kind == FreeLine.TOAST ? _fg : kind == FreeLine.WARNING ? COLOR_NO_PHONE : COLOR_PANEL,
+            kind == FreeLine.TOAST ? _bg : kind == FreeLine.WARNING ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE);
     }
 
-    //! Pixels per metre that keep the track and the start within
-    //! FREE_MAP_RADIUS of the walker whichever way the map turns, so the
-    //! zoom does not change as the walker turns; at most FREE_MAP_MAX_SCALE.
-    private function freeScale(start as Array<Float>?) as Float {
-        var far = 0.0f;
-        if (start != null) {
-            far = (start[0] - _px) * (start[0] - _px) + (start[1] - _py) * (start[1] - _py);
+    //! The time of day right of the column line, hours over minutes, in the
+    //! same place during a free ride and on its summary.
+    private function drawColumnTime(dc as Dc) as Void {
+        var hours = _hourFont;
+        var minutes = _minuteFont;
+        if (hours == null || minutes == null) {
+            hours = WatchUi.loadResource(Rez.Fonts.OrTimeB) as WatchUi.FontResource;
+            minutes = WatchUi.loadResource(Rez.Fonts.OrTimeR) as WatchUi.FontResource;
+            _hourFont = hours;
+            _minuteFont = minutes;
         }
-        // Up to 400 points: as in drawTrack, nothing but arithmetic.
-        var xs = _c.track.xs;
-        var ys = _c.track.ys;
-        var px = _px;
-        var py = _py;
-        for (var i = 0; i < xs.size(); i++) {
-            var dx = xs[i] - px;
-            var dy = ys[i] - py;
-            var d = dx * dx + dy * dy;
-            if (d > far) {
-                far = d;
-            }
-        }
-        var metres = Math.sqrt(far).toFloat();
-        var fit = metres > 1.0f ? FREE_MAP_RADIUS / metres : FREE_MAP_MAX_SCALE;
-        return fit < FREE_MAP_MAX_SCALE ? fit : FREE_MAP_MAX_SCALE;
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(1);
+        dc.drawLine(COLUMN_X, COLUMN_TOP, COLUMN_X, COLUMN_BOTTOM);
+        var time = timeNow();
+        var colon = time.find(":") as Number;
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(TIME_X, HOUR_Y, hours, time.substring(0, colon) as String, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(TIME_X, MINUTE_Y, minutes, time.substring(colon + 1, null) as String, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    //! The free ride's numbers: the time of day and the speed now, or on a
-    //! walk the pace, large; below them small the timer, the distance, and
-    //! for a ride the average speed, for a walk the climb.
+    //! The bar across the bottom, its text as large as fits.
+    private function drawBar(dc as Dc, text as String, fill as Number, ink as Number) as Void {
+        dc.setColor(fill, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, BAR_TOP, 260, 260 - BAR_TOP);
+        var font = barFont(dc, text);
+        dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, BAR_TEXT_Y, font, fit(dc, text, font, BAR_WIDTH), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! The largest font in which the text fits the bar, else the smallest.
+    function barFont(dc as Dc, text as String) as Graphics.FontDefinition {
+        if (dc.getTextWidthInPixels(text, Graphics.FONT_SMALL) <= BAR_WIDTH) {
+            return Graphics.FONT_SMALL;
+        }
+        return dc.getTextWidthInPixels(text, Graphics.FONT_TINY) <= BAR_WIDTH ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+    }
+
+    //! The small line above the columns: the timer, or "No GPS" while
+    //! the bar says what to do about it.
+    private function drawFreeTop(dc as Dc, text as String) as Void {
+        var stuck = _c.gpsHint() != null;
+        dc.setColor(stuck ? _warn : _muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, FREE_TOP_Y, Graphics.FONT_XTINY, stuck ? "No GPS" : text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! The free ride's numbers: the speed now, or on a walk the pace, over
+    //! the distance, and the timer small at the top.
     private function drawFreeNumbers(dc as Dc) as Void {
         var ride = _c.recorder.isRide();
         var info = Activity.getActivityInfo();
-        var timer = "0:00";
-        var distance = "0.00";
         var speed = null as Float?;
-        var fourth = "--";
-        if (info != null) {
-            if (info.timerTime != null) {
-                timer = Format.clock(info.timerTime as Number);
-            }
-            var metres = _c.recordedMetres();
-            if (metres != null) {
-                distance = (metres / 1000.0f).format(metres < 9995.0f ? "%.2f" : "%.1f");
-            }
-            if (_c.hasFix && !_c.gpsLost()) {
-                speed = _c.currentSpeed();
-            }
-            if (ride) {
-                fourth = Format.speed(_c.averageSpeed());
-            } else if (info.totalAscent != null) {
-                fourth = (info.totalAscent as Number).format("%d");
-            }
+        if (info != null && _c.hasFix && !_c.gpsLost()) {
+            speed = _c.currentSpeed();
         }
-        drawFreeStrip(dc, freeTitle());
-        drawClock(dc, FREE_CLOCK_Y, Graphics.FONT_NUMBER_HOT);
-        // The unit beside it tells a pace from the time of day.
-        var now = ride ? Format.speed(speed) : Format.pace(speed);
-        var unit = ride ? "km/h" : "/km";
-        var wide = dc.getTextWidthInPixels(now, Graphics.FONT_NUMBER_HOT);
-        var left = CX - (wide + 6 + dc.getTextWidthInPixels(unit, Graphics.FONT_XTINY)) / 2;
-        dc.drawText(left, FREE_SPEED_Y, Graphics.FONT_NUMBER_HOT, now, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(left + wide + 6, FREE_SPEED_Y + 12, Graphics.FONT_XTINY, unit, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setPenWidth(2);
-        dc.drawLine(30, FREE_ROW_Y, 230, FREE_ROW_Y);
-        dc.setPenWidth(1);
-        drawSmallField(dc, 76, "TIMER", timer);
-        drawSmallField(dc, 141, "km", distance);
-        drawSmallField(dc, 193, ride ? "AVG" : "CLIMB m", fourth);
-        if (_c.gpsSearching()) {
-            drawGpsRing(dc);
-        }
-        // Over the title, which it hides for a few seconds.
-        drawToast(dc, 24);
+        var metres = _c.recordedMetres();
+        drawFreeTop(dc, Format.clock(info != null && info.timerTime != null ? info.timerTime as Number : 0));
+        // A pace is wider, and smaller it does not read as the time of day.
+        drawValue(dc, 78, ride ? Format.speed(speed) : Format.pace(speed), ride ? "km/h" : "min/km",
+            ride ? Graphics.FONT_NUMBER_MEDIUM : Graphics.FONT_NUMBER_MILD);
+        drawValue(dc, 144, kilometres(metres != null ? metres : 0.0f), "km", Graphics.FONT_NUMBER_MILD);
     }
 
-    //! A small number in the row below FREE_ROW_Y, with its label above it.
-    private function drawSmallField(dc as Dc, x as Number, label as String, value as String) as Void {
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, FREE_ROW_Y + 14, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, FREE_ROW_Y + 35, Graphics.FONT_TINY, value, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    //! "5.24", and from 10 km "10.2".
+    private function kilometres(metres as Float) as String {
+        return (metres / 1000.0f).format(metres < 9995.0f ? "%.2f" : "%.1f");
     }
 
-    //! The free ride's top strip: title, or that the recording is paused,
-    //! or that GPS is stuck.
-    private function drawFreeStrip(dc as Dc, title as String) as Void {
-        dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, 0, 260, 56);
-        var hint = _c.gpsHint();
-        if (hint != null) {
-            title = hint;
-        } else if (!_c.recorder.isRecording()) {
-            title = Format.capital(_c.activityWord()) + " paused";
-        }
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 36, Graphics.FONT_XTINY, fit(dc, title, Graphics.FONT_XTINY, 180), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-    }
-
-    //! The free ride's Nearby page: the nearest drinking water, toilets,
-    //! bike shop and café the phone found, nearest first, each with its
-    //! distance and an arrow turned with the heading.
-    private function drawNearby(dc as Dc) as Void {
-        drawFreeStrip(dc, "Nearby");
-        var places = _c.nearbyPlaces();
-        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        if (places.size() == 0) {
-            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(CX, 130, Graphics.FONT_TINY, PhoneLink.isConnected() ? "Waiting for the phone" : "No phone", center);
-        }
-        var left = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+    //! A large number left of the time, centred on y, with its unit below.
+    private function drawValue(dc as Dc, y as Number, number as String, unit as String, font as Graphics.FontDefinition) as Void {
         var right = Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER;
-        for (var i = 0; i < places.size(); i++) {
-            var place = places[i];
-            var y = 82 + i * 36;
-            Draw.pointer(dc, 38, y, 10, place[3] as Float, _c.gpsLost() ? _muted : _fg);
-            dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(56, y, Graphics.FONT_TINY, Format.nearbyKind(place[0] as Number), left);
-            dc.drawText(230, y, Graphics.FONT_TINY, Format.distance(place[2] as Float), right);
-        }
-        drawClock(dc, 228, Graphics.FONT_MEDIUM);
-        if (_c.gpsSearching()) {
-            drawGpsRing(dc);
-        }
-        drawToast(dc, 24);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(DATA_X, y, font, number, right);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(DATA_X, y + 26, Graphics.FONT_XTINY, unit, right);
     }
 
-    //! The free ride's Explore page: an arrow to where the recording began
-    //! with its distance and the time back at the pace so far, and the wind
-    //! from the watch's weather, both turned with the heading; in the two
-    //! hours before sunset the sunset instead of the wind
-    //! (docs/navigation.md, "Free ride").
-    private function drawExplore(dc as Dc) as Void {
-        drawFreeStrip(dc, _c.freeArea.equals("") ? "Explore" : _c.freeArea);
+    //! The summary of a recording without a destination, laid out as the free
+    //! ride's page: the distance, the timer and the average speed or pace.
+    //! The bar says whether History on the phone has it.
+    private function drawFreeEnded(dc as Dc, sum as Dictionary) as Void {
+        var ride = sum["ride"] == 1;
+        var metres = (sum["dist"] as Number).toFloat();
+        var seconds = sum["timer"] as Number;
+        var speed = seconds > 0 ? metres / seconds : 0.0f;
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(2);
-        dc.drawLine(CX, 56, CX, 186);
-        dc.setPenWidth(1);
-        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        var back = _c.wayBack();
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(80, 70, Graphics.FONT_XTINY, "TO START", center);
-        if (back != null) {
-            Draw.pointer(dc, 80, 106, 20, back[1], _c.gpsLost() ? _muted : _fg);
-        }
+        dc.drawText(CX, FREE_TOP_Y, Graphics.FONT_XTINY, sum["garmin"] == 1 ? "Saved to Garmin" : ride ? "Ride ended" : "Walk ended",
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var right = Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER;
+        drawValue(dc, 74, kilometres(metres), "km", Graphics.FONT_NUMBER_MILD);
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(80, 146, Graphics.FONT_SMALL, back != null ? Format.distance(back[0]) : "--", center);
-        var minutes = _c.minutesBack();
-        if (minutes != null) {
-            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(80, 172, Graphics.FONT_XTINY, Format.duration(minutes), center);
-        }
-        var sunset = _c.sunset();
-        var left = sunset != null ? sunset - _c.epochNow() : -1;
-        if (sunset != null && left > 0 && left <= SUNSET_AHEAD_SECONDS) {
-            drawSunset(dc, sunset, left);
+        dc.drawText(DATA_X, 130, Graphics.FONT_SMALL, Format.clock(seconds * 1000), right);
+        dc.drawText(DATA_X, 157, Graphics.FONT_SMALL, ride ? Format.speed(speed) : Format.pace(speed), right);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(DATA_X, 179, Graphics.FONT_XTINY, ride ? "km/h avg" : "min/km avg", right);
+        drawColumnTime(dc);
+        if (_c.summarySent) {
+            drawBar(dc, "In History", COLOR_PANEL, Graphics.COLOR_WHITE);
+        } else if (!_c.isPhoneConnected()) {
+            drawBar(dc, "No phone", COLOR_NO_PHONE, Graphics.COLOR_BLACK);
+        } else if (_c.waitsForPhoneApp()) {
+            drawBar(dc, "Open phone app", COLOR_NO_PHONE, Graphics.COLOR_BLACK);
         } else {
-            drawWind(dc);
+            drawBar(dc, "Sending to phone", COLOR_PANEL, Graphics.COLOR_WHITE);
         }
-        drawClock(dc, 228, Graphics.FONT_MEDIUM);
-        if (_c.gpsSearching()) {
-            drawGpsRing(dc);
-        }
-        drawToast(dc, 24);
-    }
-
-    //! Explore's right half before sunset: its time, and how long until it.
-    private function drawSunset(dc as Dc, sunset as Number, left as Number) as Void {
-        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(180, 70, Graphics.FONT_XTINY, "SUNSET", center);
-        dc.setColor(_warn, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(180, 108, Graphics.FONT_MEDIUM, clockAt(sunset), center);
-        var minutes = (left + 59) / 60;
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(180, 146, Graphics.FONT_XTINY,
-            "in " + (minutes < 60 ? minutes.format("%d") + " min" : (minutes / 60).format("%d") + ":" + (minutes % 60).format("%02d")), center);
-    }
-
-    //! Explore's right half: the wind, as an arrow where the air goes and
-    //! its speed.
-    private function drawWind(dc as Dc) as Void {
-        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-        var wind = _c.wind();
-        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(180, 70, Graphics.FONT_XTINY, wind != null ? Format.windSide(wind[1]) : "WIND", center);
-        if (wind != null && wind[0] >= 0.5f) {
-            // The arrow shows where the air goes, so from ahead it points at the rider.
-            Draw.pointer(dc, 180, 106, 20, wind[1] + Math.PI.toFloat(), _accent);
-        }
-        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(180, 146, Graphics.FONT_SMALL, wind != null ? (wind[0] * 3.6f + 0.5f).toNumber().format("%d") + " km/h" : "--", center);
     }
 
     //! The part of the walk done, as an arc round the screen's edge below

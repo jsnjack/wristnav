@@ -41,7 +41,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     Guidance.mc            route matching, turn alerts, off-route and arrival, rides on public transport (pure logic)
     Route.mc Streets.mc    decode the phone's messages (Route.mc also chooses among a ride's departures); Codec.mc base64 and int16, Geo.mc the grid
     Track.mc               the walked path with its times, thinned to 400 points
-    MapView.mc Draw.mc     the map page, data page and waiting page; arrows, flag, icons
+    MapView.mc Draw.mc     the map page, data page, free ride and waiting page; arrows, flag, icons
     NavDelegate.mc         buttons and the pause menu
     Recorder.mc Buzz.mc    activity recording and vibration patterns
     PhoneLink.mc Format.mc phone transmit/receive; distance, time and pace text
@@ -57,7 +57,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
-    explore/               Surroundings: a free ride's street, area, nearby places and landmarks from the tiles
+    explore/               Surroundings: a free ride's street, area and landmarks from the tiles
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)

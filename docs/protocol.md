@@ -37,7 +37,7 @@ carries the track on into it.
 | `stop` | | Navigation ended on the phone. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
 | `free` | `ride` | Free ride on the phone: start a free ride (`ride` 1) or walk (0) unless the watch records already (since 0.32). |
-| `here` | `st`, `ar`, `nb`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |
+| `here` | `st`, `ar`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |
 | `pos` | `lat`, `lon`, `spd`, `hdg`, `at`, or `st` | The phone's position for a watch whose own GPS has no fix (since 0.40; see [The phone's position](#the-phones-position)). |
 | `got` | `end` | History has stored the summary whose `end` this is, so the watch forgets it (since 0.33; see [The walk's summary](#the-walks-summary)). |
 
@@ -160,15 +160,13 @@ the position, the four nearest it (`Surroundings`, docs/streets.md):
 - `ar`: the area: the nearest quarter within 600 m, else suburb, village or
   town within 2 km, else the city within 5 km, else neighbourhood or hamlet
   within 600 m. Left out when there is none.
-- `nb`: the nearest drinking water, toilets, bike shop and café, one of
-  each at most, as `[kind, name, lat, lon]`: kind 0 water, 1 toilets, 2 bike
-  shop, 3 café; name "" when the map has none.
 - `lm`: on a walk, up to 6 named museums, attractions, castles, monuments
   and places of worship within 300 m, nearest first, as `[name, lat, lon]`.
   The watch announces each within 40 m, once.
 
 Names are cut to 32 characters. The watch keeps the street until the rider
-is 150 m from where it was asked. A free ride the phone started (`free`)
+is 150 m from where it was asked. Until 0.40 the answer also carried `nb`, the
+nearest water, toilets, bike shop and café. A free ride the phone started (`free`)
 gets `free` again with each hello until the first `here` shows it runs.
 
 ### The phone's position

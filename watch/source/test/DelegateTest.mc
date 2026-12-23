@@ -59,8 +59,8 @@ function delegateStartPausesAndResumes(logger as Logger) as Boolean {
     return true;
 }
 
-//! A walk the phone stopped still records, as a free one: BACK switches to
-//! its map instead of closing the app, and START pauses it and asks.
+//! A walk the phone stopped still records, as a free one: BACK does not
+//! close the app, and START pauses it and asks.
 (:test)
 function delegateBackKeepsTheAppWithARecording(logger as Logger) as Boolean {
     var c = new NavController();
@@ -69,7 +69,6 @@ function delegateBackKeepsTheAppWithARecording(logger as Logger) as Boolean {
     c.onMessage({"t" => "stop"});
     Test.assert(c.recorder.isRecording());
     Test.assert(delegate.onBack());
-    Test.assertEqual(c.freePage, FreePage.MAP);
     Test.assert(c.recorder.isRecording());
     Test.assert(delegate.onSelect());
     Test.assert(!c.recorder.isRecording());
@@ -113,8 +112,7 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
 }
 
 //! START on the waiting page offers a free ride or walk, a recording
-//! without a route. During one, UP and DOWN go through its numbers, map,
-//! Explore and Nearby, BACK switches between the numbers and the map, and
+//! without a route. During one, UP, DOWN and BACK do nothing, and
 //! START pauses it and asks, as for a walk the phone stopped.
 (:test)
 function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as Boolean {
@@ -127,29 +125,12 @@ function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as 
     Test.assert(c.isFree());
     Test.assert(c.recorder.isRecording());
     Test.assert(!c.recorder.isRide());
-    // The numbers first; DOWN goes on to the map, Explore and Nearby, UP
-    // back, and the zoom stays.
+    // One page: the buttons are taken, so the app stays open.
     var zoom = c.zoomIndex;
-    Test.assertEqual(c.freePage, FreePage.NUMBERS);
     Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, FreePage.MAP);
-    Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, FreePage.EXPLORE);
-    Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, FreePage.NEARBY);
-    Test.assert(delegate.onNextPage());
-    Test.assertEqual(c.freePage, FreePage.NUMBERS);
     Test.assert(delegate.onPreviousPage());
-    Test.assertEqual(c.freePage, FreePage.NEARBY);
+    Test.assert(delegate.onBack());
     Test.assertEqual(c.zoomIndex, zoom);
-    // BACK goes to the numbers from any other page, then switches between
-    // the numbers and the map, and the recording runs on.
-    Test.assert(delegate.onBack());
-    Test.assertEqual(c.freePage, FreePage.NUMBERS);
-    Test.assert(delegate.onBack());
-    Test.assertEqual(c.freePage, FreePage.MAP);
-    Test.assert(delegate.onBack());
-    Test.assertEqual(c.freePage, FreePage.NUMBERS);
     Test.assert(c.recorder.isRecording());
     // START pauses it and shows the pause menu.
     Test.assert(delegate.onSelect());

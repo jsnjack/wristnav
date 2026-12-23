@@ -377,14 +377,12 @@ object Protocol {
 
     /**
      * The answer to the watch's "here": "st" the street and "ar" the area
-     * when known, "nb" the nearest of each kind as `[kind, name, lat, lon]`,
-     * "lm" the landmarks as `[name, lat, lon]` (docs/protocol.md).
+     * when known, "lm" the landmarks as `[name, lat, lon]` (docs/protocol.md).
      */
     fun hereMessage(here: Here): Map<String, Any> = buildMap {
         put("t", "here")
         here.street?.let { put("st", it.take(MAX_NAME)) }
         here.area?.let { put("ar", it.take(MAX_NAME)) }
-        put("nb", here.nearby.map { listOf(it.kind.code, it.name.take(MAX_NAME), it.at.lat, it.at.lon) })
         put("lm", here.landmarks.map { listOf(it.name.take(MAX_NAME), it.at.lat, it.at.lon) })
     }
 

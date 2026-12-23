@@ -133,22 +133,6 @@ module Draw {
     }
 
     //! A chequered finish flag centred on (cx, cy).
-    //! A filled arrow like the walker, centred on (cx, cy) and turned by
-    //! angle radians clockwise from straight up: the way back and the wind.
-    function pointer(dc as Dc, cx as Number, cy as Number, size as Number, angle as Float, color as Number) as Void {
-        var shape = [[0.0f, -1.0f], [0.75f, 0.8f], [0.0f, 0.35f], [-0.75f, 0.8f]];
-        var sin = Math.sin(angle).toFloat();
-        var cos = Math.cos(angle).toFloat();
-        var points = [] as Array<[Numeric, Numeric]>;
-        for (var i = 0; i < shape.size(); i++) {
-            var x = shape[i][0] * size;
-            var y = shape[i][1] * size;
-            points.add([cx + x * cos - y * sin, cy + x * sin + y * cos]);
-        }
-        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(points);
-    }
-
     function flag(dc as Dc, cx as Number, cy as Number, size as Number, color as Number) as Void {
         var x0 = cx - size * 0.35f;
         var top = cy - size * 0.5f;

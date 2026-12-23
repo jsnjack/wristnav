@@ -473,7 +473,7 @@ class NavigationSession(
      * Starts a free ride ([TravelMode.CYCLE]) or walk on the watch, which
      * records it without a route (docs/navigation.md, "Free ride"). The
      * phone stays to answer the watch's "here" with the street, the area
-     * and what is nearby. The watch app gets "free" now if it is open, and
+     * and a walk's landmarks. The watch app gets "free" now if it is open, and
      * after each hello until its first "here" shows the ride runs.
      */
     fun startFree(mode: TravelMode) {

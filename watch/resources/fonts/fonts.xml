@@ -1,0 +1,7 @@
+<!-- The free ride's time: Sora digits and a colon, 64 px high, one bit per
+     pixel, copied from the watchface repository (its tools/fontgen.py makes
+     them). SIL Open Font License 1.1: watch/licenses/OFL-sora.txt. -->
+<fonts>
+    <font id="OrTimeB" filename="OrTimeB.fnt" antialias="false"/>
+    <font id="OrTimeR" filename="OrTimeR.fnt" antialias="false"/>
+</fonts>

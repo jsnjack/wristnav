@@ -123,29 +123,6 @@ module Format {
         return (metresPerSecond * 3.6f).format("%.1f");
     }
 
-    //! What a wind from this direction (radians clockwise from the heading)
-    //! is to the rider: within 45° of ahead a headwind, within 45° of behind
-    //! a tailwind, else a crosswind.
-    function windSide(fromRadians as Float) as String {
-        var a = fromRadians.abs();
-        if (a <= Math.PI / 4) {
-            return "HEADWIND";
-        }
-        return a >= 3 * Math.PI / 4 ? "TAILWIND" : "CROSSWIND";
-    }
-
-    //! The Nearby page's word for a kind code (Protocol's PoiKind).
-    function nearbyKind(code as Number) as String {
-        if (code == 0) {
-            return "Water";
-        } else if (code == 1) {
-            return "Toilets";
-        } else if (code == 2) {
-            return "Bike shop";
-        }
-        return "Café";
-    }
-
     //! "Walk" for "walk".
     function capital(word as String) as String {
         var first = word.substring(0, 1);

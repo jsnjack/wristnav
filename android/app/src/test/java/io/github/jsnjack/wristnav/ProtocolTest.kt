@@ -271,14 +271,12 @@ class ProtocolTest {
 
     @Test
     fun theAnswerToHereCarriesNamesAndPositions() {
-        val tap = Poi("", PoiKind.WATER, LatLon(52.37, 4.89))
         val palace = Poi("Koninklijk Paleis met een heel lange naam erbij", PoiKind.CASTLE, LatLon(52.3731, 4.8913))
-        val message = Protocol.hereMessage(Here("Damrak", null, listOf(tap), listOf(palace)))
+        val message = Protocol.hereMessage(Here("Damrak", null, listOf(palace)))
         assertEquals(
             mapOf(
                 "t" to "here",
                 "st" to "Damrak",
-                "nb" to listOf(listOf(0, "", 52.37, 4.89)),
                 "lm" to listOf(listOf("Koninklijk Paleis met een heel l", 52.3731, 4.8913)),
             ),
             message,

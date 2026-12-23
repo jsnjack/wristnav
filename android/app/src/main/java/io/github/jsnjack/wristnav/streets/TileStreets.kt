@@ -411,9 +411,9 @@ object VectorTile {
 
     private fun readPoi(feature: Feature, extent: Int, tile: Tile, pois: MutableList<Poi>) {
         val kind = PoiKind.of(feature.properties["class"] as? String) ?: return
-        val name = (feature.properties["name"] as? String)?.trim().orEmpty()
         // A landmark is worth telling only by its name.
-        if (kind.landmark && name.isEmpty()) return
+        val name = (feature.properties["name"] as? String)?.trim()
+        if (name.isNullOrEmpty()) return
         val at = point(feature, extent, tile) ?: return
         pois.add(Poi(name, kind, at))
     }

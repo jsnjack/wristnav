@@ -9,7 +9,6 @@ import io.github.jsnjack.wristnav.net.HttpResponse
 import io.github.jsnjack.wristnav.streets.NamedLine
 import io.github.jsnjack.wristnav.streets.PlaceKind
 import io.github.jsnjack.wristnav.streets.PlaceName
-import io.github.jsnjack.wristnav.streets.Poi
 import io.github.jsnjack.wristnav.streets.PoiKind
 import io.github.jsnjack.wristnav.streets.Tile
 import io.github.jsnjack.wristnav.streets.TileFacts
@@ -52,10 +51,9 @@ class ExploreTest {
         assertEquals(36, facts.places.size)
         assertEquals(16, facts.places.count { it.kind == PlaceKind.QUARTER })
         assertEquals("Amsterdam", facts.places.single { it.kind == PlaceKind.CITY }.name)
-        // Water taps and toilets count without a name, landmarks only with one.
+        // Landmarks count only with a name; taps, shops and the rest never.
         assertEquals(
             mapOf(
-                PoiKind.WATER to 43, PoiKind.TOILETS to 44, PoiKind.BIKE_SHOP to 32, PoiKind.CAFE to 268,
                 PoiKind.MUSEUM to 49, PoiKind.ATTRACTION to 57, PoiKind.CASTLE to 1, PoiKind.MONUMENT to 1, PoiKind.WORSHIP to 27,
             ),
             facts.pois.groupingBy { it.kind }.eachCount(),
@@ -69,10 +67,6 @@ class ExploreTest {
         assertEquals("Dam", here.street)
         // The nearest quarter, the Jordaan, is 820 m away: Centrum, 770 m.
         assertEquals("Centrum", here.area)
-        assertEquals(
-            listOf(PoiKind.WATER to "", PoiKind.TOILETS to "", PoiKind.BIKE_SHOP to "Damstraat Rentabike", PoiKind.CAFE to "Dam Good Coffee"),
-            here.nearby.map { it.kind to it.name },
-        )
         assertEquals(
             listOf("Dam", "Madame Tussauds Amsterdam", "Nationaal Monument", "Koninklijk Paleis", "Ripley's Believe It or Not", "Nieuwe Kerk"),
             here.landmarks.map { it.name },
@@ -116,16 +110,6 @@ class ExploreTest {
     }
 
     @Test
-    fun nearbyHasTheNearestOfEachKindFromAnyTile() {
-        val near = Poi("", PoiKind.WATER, at(0.0, 900.0))
-        val far = Poi("", PoiKind.WATER, at(0.0, -1200.0))
-        val cafe = Poi("Mundi", PoiKind.CAFE, at(400.0, 0.0))
-        val tiles = listOf(TileFacts(emptyList(), emptyList(), listOf(far)), TileFacts(emptyList(), emptyList(), listOf(cafe, near)))
-        val here = Surroundings.answer(tiles, origin, null, walking = false)
-        assertEquals(listOf(near, cafe), here.nearby)
-    }
-
-    @Test
     fun theFourTilesAroundAPointHoldHalfATileAround() {
         val tile = Tiles.of(damSquare)
         val around = Tiles.around(damSquare)
@@ -146,6 +130,5 @@ class ExploreTest {
         // The tile list twice, the four tiles once.
         assertEquals(4, http.requests.count { it.endsWith(".pbf") })
         assertEquals("Centrum", first.area)
-        assertEquals("Dam Good Coffee", first.nearby.single { it.kind == PoiKind.CAFE }.name)
     }
 }

@@ -1009,12 +1009,12 @@ class NavigationSessionTest {
     }
 
     @Test
-    fun theWatchAsksHereAndGetsTheStreetAndWhatIsNear() = test { scope ->
-        val water = Poi("", PoiKind.WATER, at(40.0, 0.0))
+    fun theWatchAsksHereAndGetsTheStreetAndTheLandmarks() = test { scope ->
+        val museum = Poi("Museum", PoiKind.MUSEUM, at(40.0, 0.0))
         val asked = ArrayList<Triple<LatLon, Int?, Boolean>>()
         val explorer = Explorer { position, heading, walking ->
             asked.add(Triple(position, heading, walking))
-            Here("Overtoom", "De Baarsjes", listOf(water), emptyList())
+            Here("Overtoom", "De Baarsjes", listOf(museum))
         }
         // In any phase: a free ride may have started on the watch alone.
         val h = Harness(FakeRouter(), scope = scope, explorer = explorer)
@@ -1025,9 +1025,9 @@ class NavigationSessionTest {
         assertEquals("here", answer["t"])
         assertEquals("Overtoom", answer["st"])
         assertEquals("De Baarsjes", answer["ar"])
-        assertEquals(listOf(listOf(0, "", water.at.lat, water.at.lon)), answer["nb"])
+        assertEquals(listOf(listOf("Museum", museum.at.lat, museum.at.lon)), answer["lm"])
         // The log tells what was answered, never where.
-        assertTrue(h.logged.contains("here: answered, a street, an area, 1 nearby, 0 landmarks"))
+        assertTrue(h.logged.contains("here: answered, a street, an area, 1 landmarks"))
     }
 
     @Test
@@ -1037,7 +1037,7 @@ class NavigationSessionTest {
         val explorer = Explorer { _, heading, _ ->
             asked.add(heading)
             gate.await()
-            Here(null, null, emptyList(), emptyList())
+            Here(null, null, emptyList())
         }
         val h = Harness(FakeRouter(), scope = scope, explorer = explorer)
         h.session.onWatchMessage(WatchMessage.Here(start, 1, walking = true))

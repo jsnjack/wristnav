@@ -35,29 +35,22 @@ enum class PlaceKind(val tileClass: String) {
     }
 }
 
-/** A point of interest a free ride shows: unnamed ones (most water taps) have "". */
+/** A landmark a free walk names as it passes. */
 data class Poi(val name: String, val kind: PoiKind, val at: LatLon) {
     override fun toString() = "Poi($name, $kind)"
 }
 
 /**
- * The points of interest a free ride uses, by the tiles' poi class: the
- * nearest of each [nearby] kind for the Nearby page, and the [landmark]s a
- * walk passes (docs/navigation.md, "Free ride"). [code] is the watch's.
+ * The landmarks a free walk names, by the tiles' poi class
+ * (docs/navigation.md, "Free ride").
  */
-enum class PoiKind(val tileClass: String, val code: Int, val nearby: Boolean) {
-    WATER("drinking_water", 0, true),
-    TOILETS("toilets", 1, true),
-    BIKE_SHOP("bicycle", 2, true),
-    CAFE("cafe", 3, true),
-    MUSEUM("museum", -1, false),
-    ATTRACTION("attraction", -1, false),
-    CASTLE("castle", -1, false),
-    MONUMENT("monument", -1, false),
-    WORSHIP("place_of_worship", -1, false),
+enum class PoiKind(val tileClass: String) {
+    MUSEUM("museum"),
+    ATTRACTION("attraction"),
+    CASTLE("castle"),
+    MONUMENT("monument"),
+    WORSHIP("place_of_worship"),
     ;
-
-    val landmark get() = !nearby
 
     companion object {
         fun of(tileClass: String?): PoiKind? = entries.firstOrNull { it.tileClass == tileClass }

@@ -1,4 +1,5 @@
 import Toybox.Application;
+import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.Position;
@@ -742,6 +743,24 @@ function controllerRidesOnThePhonesPositions(logger as Logger) as Boolean {
     return Fixtures.near(c.recordedMetres() as Float, 333.6f, 0.5f);
 }
 
+//! The free ride's messages fit the bar in a readable size, and its widest
+//! numbers fit left of the time.
+(:test)
+function freeRideTextsFit(logger as Logger) as Boolean {
+    var bitmap = Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap;
+    var dc = bitmap.getDc();
+    var view = new MapView(new NavController());
+    var texts = ["Open phone app", "Restart watch", "Finding GPS…", "Phone GPS", "Walk paused", "No phone", "Sending to phone"];
+    for (var i = 0; i < texts.size(); i++) {
+        Test.assertMessage(view.barFont(dc, texts[i]) != Graphics.FONT_XTINY, texts[i]);
+    }
+    var speed = dc.getTextWidthInPixels("88.8", Graphics.FONT_NUMBER_MEDIUM);
+    var pace = dc.getTextWidthInPixels("58:58", Graphics.FONT_NUMBER_MILD);
+    var far = dc.getTextWidthInPixels("888.8", Graphics.FONT_NUMBER_MILD);
+    logger.debug("speed " + speed + ", pace " + pace + ", distance " + far);
+    return speed <= view.DATA_WIDTH && pace <= view.DATA_WIDTH && far <= view.DATA_WIDTH;
+}
+
 //! A position that waited too long on the link, or a broken one, is not used.
 (:test)
 function controllerIgnoresAnOldPhonePosition(logger as Logger) as Boolean {
@@ -1122,10 +1141,10 @@ function controllerCentresAFreeRidesGridOnItsFirstFix(logger as Logger) as Boole
     var north = grid.toDegrees(0.0f, 100.0f);
     c.updatePosition(north[0], north[1], null, 5.0f, 20);
     Test.assertEqual(c.track.xs.size(), 2);
-    // The map page's start, 100 m behind the rider.
+    // The start, 100 m behind the rider.
     var start = c.startPoint() as Array<Float>;
     Test.assert(start[0].abs() < 0.5f && start[1].abs() < 0.5f);
-    Test.assert(((c.wayBack() as Array<Float>)[0] - 100.0f).abs() < 0.5f);
+    Test.assert(((c.wayBack() as Float) - 100.0f).abs() < 0.5f);
     var message = c.summaryMessage(false);
     var sum = message["sum"] as Dictionary;
     Test.assertEqual(sum["lat0"] as Double, Fixtures.LAT0);
@@ -1185,29 +1204,43 @@ function controllerMovesAFreeRidesGridAfterThirtyKilometres(logger as Logger) as
     return true;
 }
 
-//! The Explore page's arrow points back to where the recording began,
-//! turned with the heading.
+//! The way back is the straight line to where the recording began.
 (:test)
-function controllerPointsTheWayBackToTheStart(logger as Logger) as Boolean {
+function controllerMeasuresTheWayBackToTheStart(logger as Logger) as Boolean {
     var c = new NavController();
     c.startFree(true);
     Test.assert(c.wayBack() == null);
     var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
     c.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 5.0f, 0);
-    var north = grid.toDegrees(0.0f, 1000.0f);
-    c.updatePosition(north[0], north[1], 0.0f, 5.0f, 200);
-    var back = c.wayBack() as Array<Float>;
-    Test.assert((back[0] - 1000.0f).abs() < 1.0f);
-    // Heading north, the start lies behind.
-    Test.assert((back[1].abs() - Math.PI).abs() < 0.01f);
-    // Heading east from (1000, 1000), the start at (0, 0) lies south-west.
-    var east = grid.toDegrees(1000.0f, 1000.0f);
-    for (var i = 0; i < 20; i++) {
-        c.updatePosition(east[0], east[1], (Math.PI / 2).toFloat(), 5.0f, 300 + i);
-    }
-    back = c.wayBack() as Array<Float>;
-    // South-west is 135° clockwise from east.
-    Test.assert((back[1] - 3 * Math.PI / 4).abs() < 0.05f);
+    var far = grid.toDegrees(300.0f, 400.0f);
+    c.updatePosition(far[0], far[1], 0.0f, 5.0f, 200);
+    Test.assert(((c.wayBack() as Float) - 500.0f).abs() < 1.0f);
+    Application.Storage.deleteValue("free.ride");
+    return true;
+}
+
+//! The bottom line names the street, else the way back to the start; a toast and a pause come before them.
+(:test)
+function controllerNamesThePlaceInTheBottomLine(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.startFree(true);
+    var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 5.0f, 0);
+    c.gpsOn = false;
+    // Too near the start to tell the way back.
+    Test.assertEqual(c.freeLine()[0], "Free ride");
+    var on = grid.toDegrees(0.0f, 100.0f);
+    c.updatePosition(on[0], on[1], 0.0f, 5.0f, 20);
+    Test.assertEqual(c.freeLine()[0], "100 m to start");
+    c.onMessage({"t" => "here", "st" => "Overtoom", "ar" => "De Baarsjes"});
+    Test.assertEqual(c.freeLine()[0], "Overtoom");
+    Test.assertEqual(c.freeLine()[1], FreeLine.PLACE);
+    c.pauseRecording();
+    Test.assertEqual(c.freeLine()[0], "Ride paused");
+    Test.assertEqual(c.freeLine()[1], FreeLine.WARNING);
+    c.showToast("Now in Oud-West");
+    Test.assertEqual(c.freeLine()[0], "Now in Oud-West");
+    Test.assertEqual(c.freeLine()[1], FreeLine.TOAST);
     Application.Storage.deleteValue("free.ride");
     return true;
 }
@@ -1244,35 +1277,22 @@ function controllerAsksThePhoneWhatIsAroundAsItGoes(logger as Logger) as Boolean
     return true;
 }
 
-//! The phone's answer names the street and the area, and lists what is
-//! nearby, nearest first; a new area shows as a toast.
+//! The phone's answer names the street and the area; a new area shows as a
+//! toast.
 (:test)
 function controllerShowsWhatThePhoneSaysIsAround(logger as Logger) as Boolean {
     var c = new NavController();
     c.startFree(true);
     var grid = new Geo.Projection(Fixtures.LAT0, Fixtures.LON0);
     c.updatePosition(Fixtures.LAT0, Fixtures.LON0, 0.0f, 5.0f, 0);
-    var tap = grid.toDegrees(0.0f, 300.0f);
-    var cafe = grid.toDegrees(100.0f, 0.0f);
-    c.onMessage({
-        "t" => "here", "st" => "Overtoom", "ar" => "De Baarsjes",
-        "nb" => [[0, "", tap[0], tap[1]], [3, "Mundi", cafe[0], cafe[1]], ["broken"]], "lm" => []
-    });
+    c.onMessage({"t" => "here", "st" => "Overtoom", "ar" => "De Baarsjes", "lm" => []});
     Test.assertEqual(c.freeStreet, "Overtoom");
     Test.assertEqual(c.freeArea, "De Baarsjes");
     // The first area is no news.
     Test.assert(c.toast == null);
-    var places = c.nearbyPlaces();
-    Test.assertEqual(places.size(), 2);
-    Test.assertEqual(places[0][0] as Number, 3);
-    Test.assert(((places[0][2] as Float) - 100.0f).abs() < 1.0f);
-    // East of a rider heading north: 90° clockwise.
-    Test.assert(((places[0][3] as Float) - Math.PI / 2).abs() < 0.01f);
-    Test.assertEqual(places[1][0] as Number, 0);
     c.onMessage({"t" => "here", "ar" => "Oud-West"});
     Test.assertEqual(c.toast as String, "Now in Oud-West");
     Test.assertEqual(c.freeStreet, "");
-    Test.assertEqual(c.nearbyPlaces().size(), 0);
     // The street no longer holds 150 m from where it was asked.
     c.onMessage({"t" => "here", "st" => "Overtoom"});
     var far = grid.toDegrees(0.0f, 160.0f);

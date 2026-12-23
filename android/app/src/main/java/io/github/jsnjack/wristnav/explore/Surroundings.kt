@@ -6,7 +6,6 @@ import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.geo.Point
 import io.github.jsnjack.wristnav.streets.PlaceKind
 import io.github.jsnjack.wristnav.streets.Poi
-import io.github.jsnjack.wristnav.streets.PoiKind
 import io.github.jsnjack.wristnav.streets.Tile
 import io.github.jsnjack.wristnav.streets.TileFacts
 import io.github.jsnjack.wristnav.streets.TileStreets
@@ -19,20 +18,18 @@ import kotlin.math.atan2
 
 /**
  * What the watch shows during a free ride (docs/navigation.md, "Free ride"):
- * the [street] the rider is on, the neighbourhood or town ([area]), the
- * nearest drinking water, toilets, bike shop and café ([nearby], one of
- * each kind at most), and on a walk the [landmarks] near enough to pass.
+ * the [street] the rider is on, the neighbourhood or town ([area]), and on
+ * a walk the [landmarks] near enough to pass.
  * It tells where the rider is, so [toString] gives only counts.
  */
 data class Here(
     val street: String?,
     val area: String?,
-    val nearby: List<Poi>,
     val landmarks: List<Poi>,
 ) {
     override fun toString() =
         "${if (street != null) "a street" else "no street"}, ${if (area != null) "an area" else "no area"}, " +
-            "${nearby.size} nearby, ${landmarks.size} landmarks"
+            "${landmarks.size} landmarks"
 }
 
 /** Answers the watch's "here" during a free ride. */
@@ -101,12 +98,8 @@ class Surroundings(private val tiles: TileStreets) : Explorer {
             val grid = Grid(at)
             val here = Point(0.0, 0.0)
             fun metres(p: LatLon) = Geometry.distance(here, grid.toPoint(p))
-            val pois = facts.flatMap { it.pois }
-            val nearby = PoiKind.entries.filter { it.nearby }.mapNotNull { kind ->
-                pois.filter { it.kind == kind }.minByOrNull { metres(it.at) }
-            }
-            val landmarks = if (!walking) emptyList() else pois.asSequence()
-                .filter { it.kind.landmark }
+            val landmarks = if (!walking) emptyList() else facts.asSequence()
+                .flatMap { it.pois }
                 .map { it to metres(it.at) }
                 .filter { it.second <= LANDMARK_METRES }
                 .sortedBy { it.second }
@@ -114,7 +107,7 @@ class Surroundings(private val tiles: TileStreets) : Explorer {
                 .distinctBy { it.name }
                 .take(MAX_LANDMARKS)
                 .toList()
-            return Here(street(facts, grid, heading), area(facts, ::metres), nearby, landmarks)
+            return Here(street(facts, grid, heading), area(facts, ::metres), landmarks)
         }
 
         private fun street(facts: List<TileFacts>, grid: Grid, heading: Int?): String? {

@@ -76,10 +76,10 @@ a tile, about 750 m in the Netherlands. It reads three layers:
 |-------|------|-----|
 | `transportation_name` | named lines of the kinds above | the street |
 | `place` | neighbourhood, hamlet, quarter, suburb, village, town, city (`PlaceKind`) | the area |
-| `poi` | drinking_water, toilets, bicycle (bike shops), cafe; named museum, attraction (with viewpoints), castle (with ruins), monument, place_of_worship (`PoiKind`) | Nearby, landmarks |
+| `poi` | named museum, attraction (with viewpoints), castle (with ruins), monument, place_of_worship (`PoiKind`) | landmarks |
 
 Every point of interest is in the zoom-14 tiles: the tile at Oud-West holds
-3,153, among them 56 drinking water taps, so the phone keeps only these
+3,153, so the phone keeps only these
 classes. Quarters and neighbourhoods appear only from zoom 13 or 14. A place
 is one point, where the map writes its name, so the nearest is a guess near
 a border; protocol.md says how the area is chosen. Amenity

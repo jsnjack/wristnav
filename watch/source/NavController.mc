@@ -9,13 +9,12 @@ import Toybox.Timer;
 import Toybox.Weather;
 import Toybox.WatchUi;
 
-//! A free ride's pages, in the order DOWN goes through them.
-module FreePage {
+//! What a free ride's bottom line shows, which decides its colours.
+module FreeLine {
     enum {
-        NUMBERS = 0,
-        MAP = 1,
-        EXPLORE = 2,
-        NEARBY = 3
+        PLACE = 0,
+        WARNING = 1,
+        TOAST = 2
     }
 }
 
@@ -118,8 +117,6 @@ class NavController {
     //! A walker sees about 100 m ahead; a rider about 150 m, which is 21 s at 25 km/h.
     const DEFAULT_ZOOM = 3;
     const DEFAULT_RIDE_ZOOM = 2;
-    //! How many pages a free ride has (FreePage).
-    const FREE_PAGES = 4;
     //! Junction view: from the first turn alert the map zooms in so the turn
     //! sits JUNCTION_PIXELS above the walker (60 % of the map ahead), up to
     //! the closest zoom, which holds until JUNCTION_AFTER_METRES past the
@@ -190,6 +187,8 @@ class NavController {
     const HERE_MIN_SECONDS = 5;
     //! The street from the phone is dropped this far from where it was asked.
     const STREET_STALE_METRES = 150.0f;
+    //! A free ride's bottom line gives the way back from this far.
+    const START_LINE_METRES = 50.0f;
     //! A walk announces a landmark this near, once.
     const LANDMARK_METRES = 40.0f;
     const MAX_ANNOUNCED = 30;
@@ -230,20 +229,10 @@ class NavController {
     public var y as Float = 0.0f;
     //! Direction of travel in radians clockwise from north.
     public var heading as Float = 0.0f;
-    //! The free ride's page (FreePage): UP and DOWN go through them, BACK
-    //! switches between the numbers and the map.
-    public var freePage as Number = FreePage.NUMBERS;
     //! From the phone's answer to "here" during a free ride ("" when
     //! unknown): the street, and the neighbourhood or town.
     public var freeStreet as String = "";
     public var freeArea as String = "";
-    //! The nearest drinking water, toilets, bike shop and café from the
-    //! phone (docs/protocol.md, "here"): kind codes, names ("" for none)
-    //! and positions in degrees.
-    public var nearbyKinds as Array<Number> = [] as Array<Number>;
-    public var nearbyNames as Array<String> = [] as Array<String>;
-    private var _nearbyLats as Array<Double> = [] as Array<Double>;
-    private var _nearbyLons as Array<Double> = [] as Array<Double>;
     //! The landmarks near a free walk, and those already announced.
     private var _landmarkNames as Array<String> = [] as Array<String>;
     private var _landmarkLats as Array<Double> = [] as Array<Double>;
@@ -937,7 +926,7 @@ class NavController {
         if (back == null || info == null || metres == null || info.timerTime == null) {
             return null;
         }
-        return Format.minutesBack(back[0], metres, info.timerTime as Number);
+        return Format.minutesBack(back, metres, info.timerTime as Number);
     }
 
     //! Buzzes once in a free ride or walk when the way back to the start,
@@ -1010,7 +999,6 @@ class NavController {
         _endedGrid = null;
         hasFix = false;
         showData = false;
-        freePage = FreePage.NUMBERS;
         forgetSurroundings();
         beginWalk();
         recorder.start(ride);
@@ -1019,27 +1007,10 @@ class NavController {
         WatchUi.requestUpdate();
     }
 
-    //! Goes step pages on (-1: back) through the free ride's pages: the
-    //! numbers, the map, Explore and Nearby.
-    function turnFreePage(step as Number) as Void {
-        freePage = (freePage + step + FREE_PAGES) % FREE_PAGES;
-    }
-
-    //! BACK during a free ride: from the numbers to the map, and from any
-    //! other page to the numbers, as BACK switches between the map and the
-    //! data page on a walk with a route.
-    function switchFreeMap() as Void {
-        freePage = freePage == FreePage.NUMBERS ? FreePage.MAP : FreePage.NUMBERS;
-    }
-
     //! Forgets what the phone said about a free ride's surroundings.
     private function forgetSurroundings() as Void {
         freeStreet = "";
         freeArea = "";
-        nearbyKinds = [] as Array<Number>;
-        nearbyNames = [] as Array<String>;
-        _nearbyLats = [] as Array<Double>;
-        _nearbyLons = [] as Array<Double>;
         _landmarkNames = [] as Array<String>;
         _landmarkLats = [] as Array<Double>;
         _landmarkLons = [] as Array<Double>;
@@ -1090,8 +1061,8 @@ class NavController {
         return message;
     }
 
-    //! Takes the phone's answer to "here": the street and area, what is
-    //! nearby and the landmarks. A new area shows as a toast.
+    //! Takes the phone's answer to "here": the street, the area and
+    //! the landmarks. A new area shows as a toast.
     function applyHere(message as Dictionary) as Void {
         if (!isFree()) {
             return;
@@ -1106,23 +1077,6 @@ class NavController {
                 showToast("Now in " + area);
             }
             freeArea = area;
-        }
-        nearbyKinds = [] as Array<Number>;
-        nearbyNames = [] as Array<String>;
-        _nearbyLats = [] as Array<Double>;
-        _nearbyLons = [] as Array<Double>;
-        var nearby = message["nb"];
-        if (nearby instanceof Array) {
-            for (var i = 0; i < nearby.size() && i < 4; i++) {
-                var entry = nearby[i];
-                if (entry instanceof Array && entry.size() == 4 && entry[0] instanceof Number && entry[1] instanceof String
-                    && (entry[2] instanceof Double || entry[2] instanceof Float) && (entry[3] instanceof Double || entry[3] instanceof Float)) {
-                    nearbyKinds.add(entry[0] as Number);
-                    nearbyNames.add(entry[1] as String);
-                    _nearbyLats.add((entry[2] as Numeric).toDouble());
-                    _nearbyLons.add((entry[3] as Numeric).toDouble());
-                }
-            }
         }
         _landmarkNames = [] as Array<String>;
         _landmarkLats = [] as Array<Double>;
@@ -1181,31 +1135,6 @@ class NavController {
         }
     }
 
-    //! Each nearby place: [kind code, name, metres, direction in radians
-    //! clockwise from the heading], nearest first; empty before a fix.
-    function nearbyPlaces() as Array<Array> {
-        var out = [] as Array<Array>;
-        var grid = projection;
-        if (grid == null || !hasFix) {
-            return out;
-        }
-        for (var i = 0; i < nearbyKinds.size(); i++) {
-            var p = grid.toLocal(_nearbyLats[i], _nearbyLons[i]);
-            var dx = p[0] - x;
-            var dy = p[1] - y;
-            out.add([nearbyKinds[i], nearbyNames[i], Math.sqrt(dx * dx + dy * dy).toFloat(), angleBetween(heading, Math.atan2(dx, dy).toFloat())]);
-        }
-        // Four at most: an insertion sort, nearest first.
-        for (var i = 1; i < out.size(); i++) {
-            for (var j = i; j > 0 && (out[j - 1][2] as Float) > (out[j][2] as Float); j--) {
-                var swap = out[j];
-                out[j] = out[j - 1];
-                out[j - 1] = swap;
-            }
-        }
-        return out;
-    }
-
     //! Where the recording began, in grid metres [x, y], or null before
     //! its first fix.
     function startPoint() as Array<Float>? {
@@ -1216,31 +1145,47 @@ class NavController {
         return grid.toLocal(_startLat, _startLon);
     }
 
-    //! The way back to where the recording began: [metres, direction in
-    //! radians clockwise from the heading], or null before a fix.
-    function wayBack() as Array<Float>? {
+    //! Metres in a straight line back to where the recording began, or null
+    //! before a fix.
+    function wayBack() as Float? {
         var start = startPoint();
         if (start == null || !hasFix) {
             return null;
         }
         var dx = start[0] - x;
         var dy = start[1] - y;
-        return [Math.sqrt(dx * dx + dy * dy).toFloat(), angleBetween(heading, Math.atan2(dx, dy).toFloat())] as Array<Float>;
+        return Math.sqrt(dx * dx + dy * dy).toFloat();
     }
 
-    //! The wind from the watch's weather: [metres per second, the direction
-    //! it comes from in radians clockwise from the heading], or null when
-    //! the watch has no weather.
-    function wind() as Array<Float>? {
-        if (!(Toybox has :Weather) || !(Weather has :getCurrentConditions)) {
-            return null;
+    //! A free ride's bottom line, [text, FreeLine]: a toast, what to do about
+    //! a missing GPS, that the recording is paused or that GPS searches, else
+    //! where the rider is: the street the phone named, that the phone's GPS
+    //! stands in, the way back, or what this is.
+    function freeLine() as [String, Number] {
+        var text = currentToast();
+        if (text != null) {
+            return [text, FreeLine.TOAST];
         }
-        var conditions = Weather.getCurrentConditions();
-        if (conditions == null || conditions.windSpeed == null || conditions.windBearing == null) {
-            return null;
+        if (gpsHint() != null) {
+            return [phoneGpsNeedsApp() ? "Open phone app" : "Restart watch", FreeLine.WARNING];
         }
-        var from = Math.toRadians((conditions.windBearing as Number).toFloat()).toFloat();
-        return [conditions.windSpeed as Float, angleBetween(heading, from)] as Array<Float>;
+        if (!recorder.isRecording()) {
+            return [Format.capital(activityWord()) + " paused", FreeLine.WARNING];
+        }
+        if (gpsSearching()) {
+            return ["Finding GPS…", FreeLine.PLACE];
+        }
+        if (!freeStreet.equals("")) {
+            return [freeStreet, FreeLine.PLACE];
+        }
+        if (fromPhone) {
+            return ["Phone GPS", FreeLine.PLACE];
+        }
+        var back = wayBack();
+        if (back != null && back >= START_LINE_METRES) {
+            return [Format.distance(back) + " to start", FreeLine.PLACE];
+        }
+        return [Format.capital("free " + activityWord()), FreeLine.PLACE];
     }
 
     //! "walk" or "ride", as recordsRide.

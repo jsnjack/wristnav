@@ -307,16 +307,3 @@ function formatsTheTimeBack(logger as Logger) as Boolean {
     Test.assert(!Format.backAfterSunset(sunset + 60, 28, sunset));
     return true;
 }
-
-//! A wind within 45° of ahead is a headwind, within 45° of behind a
-//! tailwind, and a crosswind between.
-(:test)
-function formatsTheSideOfTheWind(logger as Logger) as Boolean {
-    Test.assertEqual(Format.windSide(0.0f), "HEADWIND");
-    Test.assertEqual(Format.windSide(-0.7f), "HEADWIND");
-    Test.assertEqual(Format.windSide(1.0f), "CROSSWIND");
-    Test.assertEqual(Format.windSide(-2.0f), "CROSSWIND");
-    Test.assertEqual(Format.windSide(2.5f), "TAILWIND");
-    Test.assertEqual(Format.windSide(-3.1f), "TAILWIND");
-    return true;
-}
