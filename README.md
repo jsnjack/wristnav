@@ -53,6 +53,9 @@ both from the same release.
    **Stop** and **Reroute now** buttons.
 4. On Samsung phones, set Settings → Apps → Wristnav → Battery →
    **Unrestricted**, so the phone does not stop Wristnav during a long walk.
+5. In Wristnav's Settings, tap **Set up** next to **Phone GPS** and follow
+   Android's questions. Your phone's position then stands in by itself when
+   the watch has no GPS, also on a ride you start on the watch.
 
 The panel at the bottom of the app says when it cannot reach the watch. If it
 does, open Garmin Connect and check that the watch is paired and connected.
@@ -120,7 +123,7 @@ What the watch does along the way:
 | You leave the route | OFF ROUTE after 30 m for 10 s | after 30 m for 5 s |
 | The phone sends a new route | "New route +40 m": how much farther you go | the same |
 | You arrive | 1 long buzz, 20 m before the end | 30 m before |
-| The watch finds no GPS for 15 s | "Phone GPS": your phone's position stands in until the watch has its own. If it says "Open the phone app", open Wristnav once; the phone can then go back in your pocket | the same |
+| The watch finds no GPS for 15 s | "Phone GPS": your phone's position stands in until the watch has its own. If it says to open the phone app, set up **Phone GPS** in Settings, or open Wristnav once; the phone can then go back in your pocket | the same |
 | GPS sends nothing for 8 minutes, and the phone cannot help | "Restart the watch" and 1 long buzz (hold LIGHT, then Power Off) | the same |
 
 Rerouting needs the phone nearby and online. If you lose it, the watch keeps
@@ -245,6 +248,9 @@ What leaves the phone:
 - Favourites, recent destinations, saved routes and History stay on the phone
   and in its Google backup. A walk's GPX file leaves the phone only when you
   share it. Neither app logs your position.
+- With **Phone GPS** set up, Android starts Wristnav when the watch connects.
+  In the background it reads your location only while the watch has no GPS,
+  with a notification, and sends it to the watch.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 under the Open Database Licence. Public transport data:

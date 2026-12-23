@@ -81,6 +81,20 @@ class PhoneGpsTest {
     }
 
     @Test
+    fun asksForTheAppWhenAndroidRefusesTheServiceAndStartsOnceItShows() {
+        gps.asked(true)
+        assertTrue(gps.running.value)
+        gps.refused()
+        assertFalse(gps.running.value)
+        assertEquals(Protocol.noPosition(needsApp = true), sent.last())
+        gps.appShown()
+        assertTrue(gps.running.value)
+        gps.asked(false)
+        gps.refused()
+        assertEquals("nothing to refuse once the watch needs it no more", 2, sent.count { it["st"] != null })
+    }
+
+    @Test
     fun startsNothingWhenTheAppShowsWithoutARequest() {
         gps.appShown()
         assertFalse(gps.running.value)

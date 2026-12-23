@@ -16,13 +16,14 @@ import kotlinx.coroutines.launch
  * request, so without one for [LEASE_MS] the phone stops by itself.
  *
  * Android gives an app its position in the background only through a service
- * that began while the app was on the screen. When it did not, the watch
- * hears that the app must be opened, and [appShown] then starts.
+ * that began while the app was on the screen, or that the walker's settings
+ * let begin at any time (WatchCompanion and "Allow all the time"). Otherwise
+ * the watch hears that the app must be opened, and [appShown] then starts.
  */
 class PhoneGps(
     private val watch: WatchChannel,
     private val scope: CoroutineScope,
-    /** Whether Android gives this app a position now: it is on the screen, or its location service runs. */
+    /** Whether Android gives this app a position now: on the screen, by its location service, or by the walker's settings. */
     private val allowed: () -> Boolean,
     /** The phone's positions while collected. */
     private val fixes: () -> Flow<PhoneFix>,
@@ -66,6 +67,14 @@ class PhoneGps(
         if (wanted && !running.value) start()
     }
 
+    /** Android refused the service after all: tells the watch, and [appShown] starts again. */
+    fun refused() {
+        if (!running.value) return
+        log("phone gps: off, Android refused the service")
+        halt()
+        watch.send(Protocol.noPosition(needsApp = true))
+    }
+
     private fun start() {
         if (running.value) return
         if (!allowed()) {
@@ -79,10 +88,13 @@ class PhoneGps(
 
     private fun stop(why: String) {
         wanted = false
+        if (running.value) log("phone gps: off, $why")
+        halt()
+    }
+
+    private fun halt() {
         sentAny = false
         underWay = false
-        if (!running.value) return
-        log("phone gps: off, $why")
         fixJob?.cancel()
         mutableRunning.value = false
     }

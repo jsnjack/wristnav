@@ -209,10 +209,23 @@ class Navigator(private val context: Context) {
     /** [NavigationService] runs with Android's location type, so the phone's GPS works with the screen off. */
     var serviceHasLocation = false
 
+    /** The watch as this app's companion device. */
+    val companion = WatchCompanion(context)
+
+    /** The linked watch is connected, so Android keeps the app running ([watchNear]). */
+    private var watchIsNear = false
+    private val mutableTakesOver = MutableStateFlow(false)
+
+    /**
+     * The phone's GPS takes over from the watch's without the app being
+     * opened: the watch is linked and location is allowed all the time.
+     */
+    val phoneGpsTakesOver: StateFlow<Boolean> = mutableTakesOver
+
     private val phoneGps = PhoneGps(
         watch = watch,
         scope = scope,
-        allowed = { location.hasExactPermission() && (onScreen || serviceHasLocation) },
+        allowed = { location.hasExactPermission() && (onScreen || serviceHasLocation || (takesOver() && !serviceRefused)) },
         fixes = location::fixes,
         clock = SystemClock::elapsedRealtime,
         log = { Log.i(WatchLink.TAG, it) },
@@ -283,15 +296,16 @@ class Navigator(private val context: Context) {
         // A ride started on the watch has no service yet.
         scope.launch {
             phoneGpsRunning.collect {
-                watch.keepConnected = needsService
+                watch.keepConnected = needsService || watchIsNear
                 if (it) keepRunning()
             }
         }
+        refreshTakesOver()
         watch.start()
         scope.launch {
             state.collect { now ->
                 // During a walk the link to the watch mends itself (WatchLink.keepConnected).
-                watch.keepConnected = needsService
+                watch.keepConnected = needsService || watchIsNear
                 // A plan that left the screen has nothing to send.
                 if (now.phase != Phase.PREVIEW && mutableSending.value != null) {
                     sendJob?.cancel()
@@ -824,9 +838,31 @@ class Navigator(private val context: Context) {
             context.startForegroundService(Intent(context, NavigationService::class.java))
             serviceRefused = false
         } catch (e: IllegalStateException) {
-            serviceRefused = true
             Log.w(WatchLink.TAG, "service: not started, the app is not on the screen")
+            serviceRefused()
         }
+    }
+
+    /** Android refused the service, or its location, while the app is not on the screen; [resumed] tries again. */
+    fun serviceRefused() {
+        serviceRefused = true
+        if (!onScreen) phoneGps.refused()
+    }
+
+    private fun takesOver() = location.hasExactPermission() && location.hasBackgroundPermission() && companion.linked
+
+    /** Reads again what the walker allowed in Settings, which can change outside the app. */
+    fun refreshTakesOver() {
+        mutableTakesOver.value = takesOver()
+    }
+
+    /** The linked watch connected, which may have started the app, or is gone ([WatchCompanionService]). */
+    fun watchNear(near: Boolean) {
+        watchIsNear = near
+        watch.keepConnected = needsService || near
+        if (!near) return
+        serviceRefused = false
+        watch.refresh()
     }
 
     /** Something runs that the service must keep alive: a walk, or the phone's GPS for the watch. */
@@ -838,6 +874,8 @@ class Navigator(private val context: Context) {
         // A service that began without the location type gets it now.
         if (serviceRefused || (!serviceHasLocation && location.hasExactPermission())) keepRunning()
         phoneGps.appShown()
+        refreshTakesOver()
+        if (companion.linked) companion.observe()
     }
 
     fun shown() {

@@ -17,7 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,9 +31,14 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -51,6 +58,11 @@ fun SettingsScreen(
     version: String,
     /** The watch app as its last hello described it; null before one arrived. */
     watchApp: WatchLink.WatchApp? = null,
+    /** The phone's GPS takes over from the watch's by itself; until then [onPhoneGps] sets that up. */
+    phoneGpsReady: Boolean = false,
+    /** What Android calls "Allow all the time" in the phone's language. */
+    allTheTime: String = "",
+    onPhoneGps: () -> Unit = {},
     onChange: ((SettingsValues) -> SettingsValues) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -97,6 +109,8 @@ fun SettingsScreen(
                     Spacer(Modifier.padding(start = 12.dp))
                     Switch(checked = values.gpsOnly, onCheckedChange = { on -> onChange { it.copy(gpsOnly = on) } })
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.divider)
+                PhoneGpsRow(phoneGpsReady, allTheTime, onPhoneGps)
                 HorizontalDivider(color = MaterialTheme.colorScheme.divider)
                 Segments(
                     stringResource(R.string.watch_colours),
@@ -184,6 +198,42 @@ fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+/** Whether the phone's GPS takes over by itself, with a button that says what Android will ask before it does. */
+@Composable
+private fun PhoneGpsRow(ready: Boolean, allTheTime: String, onSetUp: () -> Unit) {
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.phone_gps), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(if (ready) R.string.phone_gps_ready else R.string.phone_gps_missing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!ready) {
+            Spacer(Modifier.padding(start = 12.dp))
+            FilledTonalButton(onClick = { explaining = true }) { Text(stringResource(R.string.phone_gps_set_up)) }
+        }
+    }
+    if (explaining) PhoneGpsDialog(allTheTime, onDismiss = { explaining = false }) {
+        explaining = false
+        onSetUp()
+    }
+}
+
+/** What Android asks for the phone's GPS, and what for. */
+@Composable
+fun PhoneGpsDialog(allTheTime: String, onDismiss: () -> Unit, onSetUp: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.phone_gps)) },
+        text = { Text(stringResource(R.string.phone_gps_explained, allTheTime)) },
+        confirmButton = { TextButton(onClick = onSetUp) { Text(stringResource(R.string.phone_gps_set_up)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

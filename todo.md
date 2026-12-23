@@ -27,11 +27,16 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
   size and whether a compact street encoding is worth a protocol change.
 - [ ] **GPS starts** since 0.40 (docs/navigation.md, "GPS"): on each walk or
   ride, the seconds from `gps: on` to `gps: ready` in the watch's log, and
-  whether any start stays silent. If all are quick for a few weeks, try all
-  systems on both bands again to learn whether that was the cause.
-- [ ] **The phone's GPS** (docs/navigation.md, "The phone's GPS"): not yet
-  tried on the real watch and phone. Check how late its positions are, and
-  that they keep coming with the phone's screen off.
+  whether any start stays silent. Also whether GPS holds to the end of a ride
+  now that the app asks for all systems on both bands again: about 60 events
+  in each `alive` line.
+- [ ] **The phone's GPS** (docs/navigation.md, "The phone's GPS"): it took
+  over within 19 s on the ride with a route of 23 December 2026. Check how late
+  its positions are, and that they keep coming with the phone's screen off.
+- [ ] **Phone GPS set-up:** not yet tried on the real phone. Check that Android
+  links the FR255, that `companion: the watch is connected` shows in the log
+  after the app was swiped away, and that a free ride started on the watch then
+  gets the phone's position without opening the app.
 - [ ] **Delays:** the time from sharing a place to guidance (`find:`,
   `plan:`, `watch: route … delivered`), and the reroute delay with the phone
   screen off (`reroute:` lines on both sides). This shows whether reroutes

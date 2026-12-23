@@ -59,6 +59,10 @@ class PhoneLocation(private val context: Context) {
     fun hasExactPermission(): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    /** "Allow all the time": the position may be used with the app not on the screen. */
+    fun hasBackgroundPermission(): Boolean =
+        context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     /** Positions about once a second while collected, leaving out rough ones; for a watch without GPS (nav.PhoneGps). */
     @SuppressLint("MissingPermission")
     fun fixes(): Flow<PhoneFix> = callbackFlow {

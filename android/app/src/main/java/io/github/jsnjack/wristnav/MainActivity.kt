@@ -1,11 +1,15 @@
 package io.github.jsnjack.wristnav
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -65,6 +69,57 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         navigator.sendToWatch()
+    }
+
+    // Settings, "Phone GPS": each step that succeeds asks for the next one missing.
+    private val phoneGpsPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        navigator.refreshTakesOver()
+        when {
+            granted[Manifest.permission.ACCESS_FINE_LOCATION] != false && granted.values.any { it } -> setUpPhoneGps()
+            // Android no longer asks after two refusals; its settings page still can.
+            granted.isNotEmpty() && granted.keys.none(::shouldShowRequestPermissionRationale) ->
+                startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
+    }
+
+    /** Android's own dialog about the watch; its answer comes through WatchCompanion.link. */
+    private val linkWatch = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
+
+    /** Asks for the first thing still missing for the phone's GPS to take over by itself. */
+    private fun setUpPhoneGps() {
+        val companion = navigator.companion
+        val location = Manifest.permission.ACCESS_FINE_LOCATION
+        when {
+            !companion.linked && !companion.canSeePaired() -> phoneGpsPermission.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+            !companion.linked -> chooseWatch()
+            checkSelfPermission(location) != PackageManager.PERMISSION_GRANTED ->
+                phoneGpsPermission.launch(arrayOf(location, Manifest.permission.ACCESS_COARSE_LOCATION))
+            !navigator.phoneGpsTakesOver.value -> phoneGpsPermission.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+        }
+    }
+
+    private fun chooseWatch() {
+        val paired = navigator.companion.paired()
+        val watch = WatchCompanion.watchAmong(paired, navigator.watch.state.value.deviceName)
+        when {
+            watch != null -> link(watch)
+            paired.isEmpty() -> Toast.makeText(this, R.string.phone_gps_no_watch, Toast.LENGTH_LONG).show()
+            else -> AlertDialog.Builder(this)
+                .setTitle(R.string.phone_gps_choose)
+                .setItems(paired.map { it.name }.toTypedArray()) { _, i -> link(paired[i]) }
+                .show()
+        }
+    }
+
+    private fun link(watch: WatchCompanion.Paired) {
+        navigator.companion.link(
+            watch.address,
+            onAsk = { linkWatch.launch(IntentSenderRequest.Builder(it).build()) },
+            onDone = { linked ->
+                navigator.refreshTakesOver()
+                if (linked) setUpPhoneGps() else Toast.makeText(this, R.string.phone_gps_not_linked, Toast.LENGTH_LONG).show()
+            },
+        )
     }
 
     private val actions = object : MainActions {
@@ -242,7 +297,14 @@ class MainActivity : ComponentActivity() {
                     val values by navigator.settings.values.collectAsStateWithLifecycle()
                     val watch by navigator.watch.state.collectAsStateWithLifecycle()
                     BackHandler { settingsOpen = false }
-                    SettingsScreen(values, BuildConfig.VERSION_NAME, watch.app, navigator.settings::update) { settingsOpen = false }
+                    val takesOver by navigator.phoneGpsTakesOver.collectAsStateWithLifecycle()
+                    SettingsScreen(
+                        values, BuildConfig.VERSION_NAME, watch.app,
+                        phoneGpsReady = takesOver,
+                        allTheTime = packageManager.backgroundPermissionOptionLabel.toString(),
+                        onPhoneGps = ::setUpPhoneGps,
+                        onChange = navigator.settings::update,
+                    ) { settingsOpen = false }
                 } else if (routesOpen) {
                     val saved by navigator.saved.collectAsStateWithLifecycle()
                     BackHandler { routesActions.back() }

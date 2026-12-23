@@ -52,8 +52,9 @@ class NavigationService : Service() {
 
     /**
      * With the location type, so the phone's GPS can stand in for the
-     * watch's with the screen off. Android grants that only while the app is
-     * on the screen and has the permission; otherwise the service runs as before.
+     * watch's with the screen off. Android grants that while the app is on
+     * the screen, or at any time once the walker set up phone GPS in Settings;
+     * otherwise the service runs without it.
      */
     private fun enterForeground() {
         val notification = notification(navigator.state.value)
@@ -65,6 +66,9 @@ class NavigationService : Service() {
                 return
             } catch (e: SecurityException) {
                 Log.w(WatchLink.TAG, "service: without the phone's GPS, the app is not on the screen")
+                startForeground(NOTIFICATION_ID, notification, connected)
+                navigator.serviceRefused()
+                return
             }
         }
         startForeground(NOTIFICATION_ID, notification, connected)

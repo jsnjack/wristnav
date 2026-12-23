@@ -41,6 +41,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.jsnjack.wristnav.SearchState
 import io.github.jsnjack.wristnav.Sending
 import io.github.jsnjack.wristnav.SettingsValues
@@ -97,6 +98,7 @@ import io.github.jsnjack.wristnav.ui.routeColor
 import io.github.jsnjack.wristnav.ui.WalkedColor
 import io.github.jsnjack.wristnav.watch.RideTaken
 import io.github.jsnjack.wristnav.watch.WatchSummary
+import io.github.jsnjack.wristnav.ui.PhoneGpsDialog
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
 import java.io.IOException
@@ -633,6 +635,18 @@ class ScreenshotTest {
     @Test
     fun settings() = capture("7-settings") {
         SettingsScreen(SettingsValues(), "0.2.0", WatchLink.WatchApp("0.2.0"), onChange = {}, onBack = {})
+    }
+
+    @Test
+    fun settingsPhoneGps() = capture("7-settings-phone-gps") {
+        SettingsScreen(SettingsValues(), "0.2.0", WatchLink.WatchApp("0.2.0"), phoneGpsReady = true, onChange = {}, onBack = {})
+    }
+
+    @Test
+    fun settingsPhoneGpsSetUp() {
+        compose.setContent { Screen { PhoneGpsDialog("Allow all the time", onDismiss = {}, onSetUp = {}) } }
+        compose.waitForIdle()
+        captureScreenRoboImage(file("7-settings-phone-gps-set-up"))
     }
 
     @Test

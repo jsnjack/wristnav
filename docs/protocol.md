@@ -185,7 +185,8 @@ little. The phone answers with:
   phone sends none less accurate than 50 m, and one at a time with 2 s
   between, so street chunks get their turn; a newer one replaces one waiting.
 - or `st`: 1 while it searches, 2 when Android gives it no position until the
-  app is opened. The watch then says "Open the phone app".
+  app is opened. The watch then says "Open the phone app",
+  or "No GPS: open phone app" on a free ride's pages.
 
 An older phone app does not answer, which reads the same.
 

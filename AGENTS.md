@@ -68,6 +68,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     Navigator.kt           wires session, watch link, location, search; one per process
     WatchLink.kt           Connect IQ SDK: device status, send queue with retries
     NavigationService.kt   connectedDevice and location foreground service and its notification
+    WatchCompanion.kt      the watch as Android's companion device; WatchCompanionService starts the app when it connects
   app/src/main/resources/brouter/  the BRouter ride profile the phone uploads
 scripts/                   headless-gui.sh (from standards), install-watch.sh, sim/ (simulator container)
 docs/                      protocol, navigation, routing, streets, sharing, simulator, prototypes.html

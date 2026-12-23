@@ -115,6 +115,14 @@
     <string name="auto_reroute_help">When you leave the route</string>
     <string name="gps_only">GPS only</string>
     <string name="gps_only_help">Less battery, less accuracy</string>
+    <string name="phone_gps">Phone GPS</string>
+    <string name="phone_gps_ready">Takes over when the watch has no GPS</string>
+    <string name="phone_gps_missing">Takes over when the watch has no GPS, but only after you open this app</string>
+    <string name="phone_gps_set_up">Set up</string>
+    <string name="phone_gps_explained">Android asks for three things:\n\n1. Nearby devices: allow, to find your watch.\n2. Your watch: allow, so this app starts when the watch connects.\n3. Location: choose “%1$s”.\n\nIn the background, this app reads your location only while the watch has no GPS.</string>
+    <string name="phone_gps_choose">Which one is your watch?</string>
+    <string name="phone_gps_no_watch">No paired watch found. Turn on Bluetooth and pair the watch in Garmin Connect.</string>
+    <string name="phone_gps_not_linked">The watch was not linked.</string>
     <string name="off_route_distance">Off route beyond</string>
     <string name="off_route_time">Off route after</string>
     <string name="turn_alert">First turn alert</string>

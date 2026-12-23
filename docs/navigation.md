@@ -446,12 +446,25 @@ paused, nor from a ride's stop until the walker is off, which go by the timetabl
   and adds what the activity missed (`NavController.recordedMetres`) on its
   pages and in the summary for History. The activity in Garmin Connect
   keeps the gap.
-- **The phone app must run.** Android gives an app its position with the
-  screen off only through a service that began while the app was on the
-  screen. A walk or ride started on the phone has one (`NavigationService`,
-  type location). For one started on the watch, the watch buzzes and says
-  "Open the phone app"; opening it once starts the service, and the phone
-  can go back in the pocket. This needs no "Allow all the time".
+- **The phone app must run, and Android must allow the position.** Android
+  gives an app its position with the screen off only through a service
+  (`NavigationService`, type location). A walk or ride started on the phone
+  has one. For one started on the watch there are two cases:
+  - **Phone GPS is set up** (Settings, "Phone GPS"): the phone takes over by
+    itself. The watch is the app's companion device (`WatchCompanion`), so
+    Android binds `WatchCompanionService` while the watch is connected. That
+    starts the app, which only then listens to the watch, and lets it start
+    the service from the background. The service gets the position because
+    location is allowed "all the time".
+  - **It is not, or Android refuses the service** (`Navigator.serviceRefused`):
+    the watch buzzes and says "Open the phone app". Opening it once starts the
+    service, and the phone can go back in the pocket.
+
+  On 23 December 2026 the phone answered a free ride's request only after 2
+  minutes, and then had to say that its app must be opened. Set-up asks for
+  "Nearby devices" to find the watch by its address among the paired ones,
+  since a connected watch does not advertise and a scan would miss it. The
+  set-up has not been tried on the real phone yet (todo.md).
 - **Battery:** the phone's GPS runs only while the watch asks. It stops when
   the watch says so, or 60 s after its last request (`nav.PhoneGps`).
 
@@ -590,8 +603,8 @@ notification says "Recording on your watch · naming streets and places",
 with Stop only). It keeps Android from stopping
 the app with the screen off, and its notification shows "Rerouted N× · new
 route X" with Stop and Reroute now. X is the length of the latest route as
-planned, not what is left: the phone does not follow the walk. It needs no background location: positions come
-from the watch. If Android still kills the app, the watch keeps guiding on its
+planned, not what is left: the phone does not follow the walk. Positions come
+from the watch, except in "The phone's GPS". If Android still kills the app, the watch keeps guiding on its
 last route and reroute requests go unanswered until the app is opened again.
 
 ## The phone screen (`ui/MainScreen.kt`)
