@@ -34,14 +34,20 @@ class NavController {
     //! The log notes GPS that has sent no event for this long, and says it
     //! is alive every HEARTBEAT_CHECKS phone checks (a minute), so it shows
     //! when the app stopped even when the system closes it without onStop.
-    const GPS_GAP_MS = 60000;
+    const GPS_GAP_MS = 30000;
     //! Without a fix for this long, the screen says GPS is lost.
     const GPS_LOST_MS = 10000;
-    //! A GPS that sends nothing for GPS_GAP_MS restarts, at most this often.
-    //! A restart ends the search for satellites, which begins again: with one
+    //! Before its first fix, a silent GPS restarts at most this often. A
+    //! restart ends the search for satellites, which begins again: with one
     //! every 2 minutes the first fix of 22 December 2026 took 7 minutes, and
     //! came 3 s before the next (docs/navigation.md, "GPS").
     const GPS_RESTART_MS = 600000;
+    //! After a fix, a GPS that went silent for GPS_GAP_MS restarts at most
+    //! this often. The two recoveries in the logs of 21 and 22 December 2026
+    //! came nearly 2 minutes after a restart, so a shorter wait may cut one
+    //! off; waiting GPS_RESTART_MS left a ride of 23 December without GPS
+    //! to its end.
+    const GPS_REGAIN_MS = 180000;
     //! Before its first fix, a GPS restarts only after this long without events.
     const GPS_SILENT_MS = 60000;
     //! GPS switches on or off at most once in this time, and not in the
@@ -384,6 +390,8 @@ class NavController {
     private var _gpsChangedMs as Number = -GPS_SETTLE_MS;
     private var _gpsRestart as Boolean = false;
     private var _gpsHeard as Boolean = false;
+    // The restarts of a GPS that had sent nothing since it started (gpsDefault).
+    private var _silentRestarts as Number = 0;
     // When the app first switched GPS on (-1: not yet), and whether any event
     // came since, for gpsStuck.
     private var _gpsFirstOnMs as Number = -1;
@@ -529,22 +537,38 @@ class NavController {
         }
     }
 
-    //! Starts GPS exactly as Garmin's RecordSample does, so the watch picks
-    //! the satellites, or GPS alone when the phone's setting says so. From
-    //! 0.10 to 0.39 the app asked for all systems on both bands; the FR255's
-    //! GPS first stopped working days later, so that is a suspect
-    //! (docs/navigation.md, "GPS").
+    //! True when the next start of GPS asks for the system default (GPS
+    //! alone): every other restart of a GPS that sent nothing at all, from
+    //! the first on. The logs have losses and recoveries with both choices,
+    //! so a silent GPS gets each in turn (docs/navigation.md, "GPS").
+    function gpsDefault() as Boolean {
+        return _silentRestarts % 2 == 1;
+    }
+
+    //! Starts GPS with all satellite systems, on both bands where the watch
+    //! has them, or with GPS alone when the phone's setting or gpsDefault
+    //! says so. Without a configuration Connect IQ uses GPS alone.
     private function enableGps() as Void {
-        if (gpsOnly && (Position has :hasConfigurationSupport)) {
-            Position.enableLocationEvents({
-                :acquisitionType => Position.LOCATION_CONTINUOUS,
-                :configuration => Position.CONFIGURATION_GPS
-            }, method(:onPosition));
-            Log.line("gps: on, GPS only");
-        } else {
+        if (!(Position has :hasConfigurationSupport) || gpsDefault()) {
             Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
             Log.line("gps: on, system default");
+            return;
         }
+        var configuration = Position.CONFIGURATION_GPS;
+        var name = "GPS only";
+        if (!gpsOnly && (Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)
+                && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
+            configuration = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
+            name = "all systems L1+L5";
+        } else if (!gpsOnly && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
+            configuration = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
+            name = "all systems L1";
+        }
+        Position.enableLocationEvents({
+            :acquisitionType => Position.LOCATION_CONTINUOUS,
+            :configuration => configuration
+        }, method(:onPosition));
+        Log.line("gps: on, " + name);
     }
 
     //! True while GPS is on but has no fix: before the first one, or when
@@ -559,15 +583,20 @@ class NavController {
         return gpsOn && gpsReady && millis() - _lastGoodFixMs > (fromPhone ? PHONE_GPS_LOST_MS : GPS_LOST_MS);
     }
 
-    //! Restarts GPS that sends nothing, at most every GPS_RESTART_MS: after
-    //! a fix for GPS_GAP_MS, as when the watch's own GPS stalled, and before
-    //! the first for GPS_SILENT_MS, since a watch still searching may send
-    //! nothing either. On 13 December 2026 the FR255 sent no event at all
+    //! Restarts GPS that sends nothing: after a fix for GPS_GAP_MS, as when
+    //! the watch's own GPS stalled, at most every GPS_REGAIN_MS; and before
+    //! the first for GPS_SILENT_MS, at most every GPS_RESTART_MS, since a
+    //! watch still searching may send nothing either. On 13 December 2026 the FR255 sent no event at all
     //! after a start (docs/navigation.md, "GPS").
     private function restartGpsIfQuiet(time as Number) as Void {
-        if (!gpsRunning || !gpsOn || _gpsRestart || time - _lastRestartMs < GPS_RESTART_MS
-                || time - _lastGpsEventMs < (_ownFixMs >= 0 ? GPS_GAP_MS : GPS_SILENT_MS)) {
+        var hadFix = _ownFixMs >= 0;
+        if (!gpsRunning || !gpsOn || _gpsRestart
+                || time - _lastRestartMs < (hadFix ? GPS_REGAIN_MS : GPS_RESTART_MS)
+                || time - _lastGpsEventMs < (hadFix ? GPS_GAP_MS : GPS_SILENT_MS)) {
             return;
+        }
+        if (!_gpsHeard) {
+            _silentRestarts++;
         }
         Log.line("gps: restarting after " + (time - _lastGpsEventMs) / 1000 + " s without events"
             + (_gpsHeard ? "" : ", none since it started"));

@@ -28,8 +28,8 @@ data class WatchConfig(
     /** The fifth value, 0 on foot and 1 by bike; a watch app before 0.5 reads only the first four. */
     val mode: TravelMode = TravelMode.WALK,
     /**
-     * The sixth value, 1 to use GPS alone and save battery; 0 lets the watch
-     * choose the satellites.
+     * The sixth value, 1 to use GPS alone and save battery; 0 for all
+     * satellite systems.
      * A watch app before 0.10 reads only the first five.
      */
     val gpsOnly: Boolean = false,

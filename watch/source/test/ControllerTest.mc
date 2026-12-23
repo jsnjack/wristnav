@@ -662,6 +662,31 @@ function controllerLetsASilentGpsSearchAfterOneRestart(logger as Logger) as Bool
     return !c.gpsRunning;
 }
 
+//! GPS that goes silent during a ride restarts after GPS_GAP_MS and then
+//! every GPS_REGAIN_MS until it is back, first with the satellites it had,
+//! then with each choice in turn. On 23 December 2026 the watch tried once
+//! and then waited 10 minutes, to the end of the ride.
+(:test)
+function controllerKeepsTryingToRegainALostGps(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.applyGps(c.millis());
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 5.0f, 0);
+    // An event, as every fix on the watch comes with one.
+    c.onPosition(Position.getInfo());
+    var t = c.millis() + c.GPS_GAP_MS;
+    for (var i = 0; i < 4; i++) {
+        c.checkGps(t);
+        Test.assert(!c.gpsRunning);
+        Test.assertEqual(c.gpsDefault(), i % 2 == 1);
+        c.checkGps(t + c.GPS_SETTLE_MS);
+        Test.assert(c.gpsRunning);
+        c.checkGps(t + c.GPS_REGAIN_MS - 1);
+        Test.assert(c.gpsRunning);
+        t += c.GPS_REGAIN_MS;
+    }
+    return true;
+}
+
 //! A free ride whose watch has no fix asks the phone after
 //! PHONE_GPS_AFTER_MS, not before, and ignores a position it did not ask for.
 (:test)

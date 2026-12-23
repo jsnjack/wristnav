@@ -386,17 +386,34 @@ event until 18:46:28, when a good fix came without a restart of the watch.
 The app had restarted its location events at 18:40:31, 18:42:31 and
 18:44:31, each time ending the search, and the fix came 3 s before the next
 restart. So the log cannot tell a dead GPS from a slow one: this watch sends
-no event while it searches. Since 0.40 the app removes every cause of its
-own that is known or suspected:
+no event while it searches.
 
-- **It lets the search run.** GPS that sends nothing for 60 s restarts once
-  (off, then on 2 s later), and then at most every 10 minutes
-  (`NavController.restartGpsIfQuiet`).
-- **It starts GPS as RecordSample does**, with the watch's own choice of
-  satellites (`NavController.enableGps`). From 9 December the app had asked
-  for all systems on both bands; the first failure came four days later, and
-  each failed start in the logs kept (19 and 22 December) began that way. Many
-  that worked did too, so this is a suspect, not a proven cause.
+Version 0.40 answered with two changes that made it worse. It started GPS
+without naming the satellites, believing that the watch then chooses them,
+but Connect IQ's default is GPS alone. It also restarted a silent GPS at most
+every 10 minutes. On 23 December 2026 both rides with it lost GPS for good:
+the first fixes came within 10 s, the events stopped after about 1.5 minutes
+and 50 s, and none came again in the 5 and 10 minutes until the rides ended.
+
+The satellites are a suspect, not a proven cause. For: the starts with GPS
+alone on 23 December both failed, while whole rides ran with all systems.
+Against: 0.38 lost GPS in mid-ride too, on 21 December at 20:51 and 21:18.
+It used GPS alone for every other silent restart, so by its code the recovery
+of 20:55 that day, which then ran for 22 minutes, and the first fix of
+18:46 on 22 December came with GPS alone. Those log lines were not kept.
+What stops the watch's GPS is still not known. So the app now does this:
+
+- **It starts with all satellite systems on both bands**
+  (`NavController.enableGps`), as in the versions before 0.40.
+- **It keeps trying after a lost fix.** GPS that had a fix and then sends
+  nothing for 30 s restarts (off, then on 2 s later), again every 3 minutes
+  until it is back (`NavController.restartGpsIfQuiet`). Both recoveries above
+  came nearly 2 minutes after a restart, so 2 minutes would be too tight.
+- **It tries both choices.** From the first restart of a GPS that sent
+  nothing since it started, every other start asks for GPS alone
+  (`NavController.gpsDefault`).
+- **It lets the first search run.** GPS that sends nothing for 60 s before
+  its first fix restarts once, and then at most every 10 minutes.
 - **It leaves GPS on until it closes**, the trial above.
 - **It counts time from its own start** (`NavController.millis`). The
   watch's timer becomes negative about 25 days after a restart; against
@@ -440,10 +457,9 @@ paused, nor from a ride's stop until the walker is off, which go by the timetabl
 
 ## Battery
 
-GPS uses most of the watch's power during a walk or ride. The watch
-chooses the satellites (`NavController.enableGps`); until 0.40 the app asked
-for all systems on both bands, L1 and L5 (see "GPS"), which may read the sky
-better between tall buildings. The phone's "GPS only" setting (the sixth
+GPS uses most of the watch's power during a walk or ride. The app asks for
+all satellite systems on both bands, L1 and L5 (`NavController.enableGps`;
+see "GPS"), or on L1 where the watch has one band. The phone's "GPS only" setting (the sixth
 `cfg` value) asks for GPS alone. A changed setting restarts a running GPS.
 
 Besides GPS, drawing the map is the app's main work, so it draws as little

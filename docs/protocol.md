@@ -91,7 +91,7 @@ carries the track on into it.
   the off-route seconds and first alert of the route's mode. Mode is 0 on foot
   and 1 by bike; it came in 0.5, and a watch app reads a four-value `cfg` from
   an older phone as a walk. GPS only came in 0.10; without it the watch
-  chooses the satellites (docs/navigation.md, "Battery"). Colours are 0 Auto
+  uses all satellite systems (docs/navigation.md, "Battery"). Colours are 0 Auto
   (light by day, dark at night), 1 Dark and 2 Light; they came in 0.13, and
   without them, or with another number, the watch uses Auto. Speed is the
   speed the phone timed the route at, in centimetres per second (515 for

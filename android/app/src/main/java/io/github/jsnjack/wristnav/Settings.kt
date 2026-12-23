@@ -35,7 +35,7 @@ data class SettingsValues(
     val routeOrder: List<Provider> = Provider.DEFAULT_ORDER,
     /** Walk or cycle, chosen on the main screen, for the next route. */
     val travelMode: TravelMode = TravelMode.WALK,
-    /** GPS alone on the watch, to save battery; otherwise the watch chooses the satellites. */
+    /** GPS alone on the watch, to save battery; otherwise it uses all satellite systems. */
     val gpsOnly: Boolean = false,
     val watchColours: WatchColours = WatchColours.AUTO,
     /** Public transport: what to ride, which trips first, and step-free trips; the time is chosen per search. */
