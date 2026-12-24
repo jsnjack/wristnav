@@ -472,6 +472,14 @@ paused, nor from a ride's stop until the walker is off, which go by the timetabl
   "Nearby devices" to find the watch by its address among the paired ones,
   since a connected watch does not advertise and a scan would miss it. The
   set-up has not been tried on the real phone yet (todo.md).
+- **Power saving stops it.** With power saving on, Android keeps the GPS off
+  while the screen is off, also for a foreground service, and no app can
+  change that. Only rough positions from Wi-Fi and the mobile network come,
+  about every 9 s, and those less accurate than 50 m are left out. On 24
+  December 2026 a Samsung routine switched it on at midnight, during a ride,
+  and the map stood still for 36 s. `PowerSaving` watches for it: the phone
+  shows a card before and during a walk and says so in the notification, and
+  the watch buzzes once and says "Phone saves power" while no position comes.
 - **Battery:** the phone's GPS runs only while the watch asks. It stops when
   the watch says so, or 60 s after its last request (`nav.PhoneGps`).
 

@@ -39,7 +39,7 @@ class NavigationService : Service() {
         )
         enterForeground()
         scope.launch {
-            combine(navigator.state, navigator.phoneGpsRunning) { state, _ -> state }.collect { state ->
+            combine(navigator.state, navigator.phoneGpsRunning, navigator.powerSavingStopsGps) { state, _, _ -> state }.collect { state ->
                 if (!navigator.needsService) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -92,6 +92,9 @@ class NavigationService : Service() {
     }
 
     private fun notification(state: NavState): Notification {
+        // Whatever the walk, first what the walker can change: the watch waits for this phone's GPS.
+        val saving = getString(R.string.notification_power_saving)
+            .takeIf { navigator.phoneGpsRunning.value && navigator.powerSavingStopsGps.value }
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -100,7 +103,7 @@ class NavigationService : Service() {
             return Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(getString(R.string.notification_phone_gps_title))
-                .setContentText(getString(R.string.notification_phone_gps))
+                .setContentText(saving ?: getString(R.string.notification_phone_gps))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -112,7 +115,7 @@ class NavigationService : Service() {
             return Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(getString(if (state.mode == TravelMode.CYCLE) R.string.free_ride else R.string.free_walk))
-                .setContentText(getString(R.string.notification_free))
+                .setContentText(saving ?: getString(R.string.notification_free))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -125,6 +128,7 @@ class NavigationService : Service() {
         // walk, so it cannot count down what is left.
         val length = state.route?.let { Units.distance(it.distanceMetres) }.orEmpty()
         val text = when {
+            saving != null -> saving
             state.problem != null -> getString(R.string.notification_problem)
             state.reroutes > 0 -> resources.getQuantityString(R.plurals.notification_rerouted, state.reroutes, state.reroutes, length)
             else -> getString(R.string.notification_on_watch, length)

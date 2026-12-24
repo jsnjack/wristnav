@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
                     val journeys by navigator.journeys.collectAsStateWithLifecycle()
                     val sending by navigator.sending.collectAsStateWithLifecycle()
                     val times by navigator.times.collectAsStateWithLifecycle()
+                    val powerSaving by navigator.powerSavingStopsGps.collectAsStateWithLifecycle()
                     val ui = MainUi(
                         nav, search, watch, here, values.travelMode,
                         shareDuringWalk = heldShare != null,
@@ -329,6 +330,7 @@ class MainActivity : ComponentActivity() {
                         lastJourney = journeys.firstOrNull(),
                         sending = sending,
                         times = times,
+                        powerSaving = powerSaving,
                     )
                     MainScreen(ui, actions) { model, padding, onPick ->
                         RouteMap(model, padding, onPick, Modifier.fillMaxSize())

@@ -183,8 +183,12 @@ little. The phone answers with:
   phone sends none less accurate than 50 m, and one at a time with 2 s
   between, so street chunks get their turn; a newer one replaces one waiting.
 - or `st`: 1 while it searches, 2 when Android gives it no position until the
-  app is opened. The watch then says "Open the phone app",
-  or "No GPS: open phone app" on a free ride's pages.
+  app is opened, 3 when the phone's power saving keeps its GPS off while the
+  screen is off (since 0.44; an older watch app takes it as 1). For 2 the
+  watch says "Open the phone app", or "Open phone app" on a free ride's
+  pages; for 3 "Phone saves power", or "Phone power save" there. After 3
+  rough positions may still come. The phone sends 3, and 1 once it is over,
+  as soon as it changes.
 
 An older phone app does not answer, which reads the same.
 

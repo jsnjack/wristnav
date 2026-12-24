@@ -166,6 +166,8 @@
     </plurals>
     <string name="notification_phone_gps_title">Phone GPS for your watch</string>
     <string name="notification_phone_gps">Until the watch finds its own GPS</string>
+    <string name="notification_power_saving">Turn off power saving: it stops this phone’s GPS</string>
+    <string name="power_saving_stops_gps">Power saving is on. If the watch loses GPS, this phone can’t help while its screen is off.</string>
     <string name="notification_problem">Reroute failed; the watch will ask again.</string>
 
     <!-- Public transport (TravelMode.TRANSIT), as in Google Maps. -->

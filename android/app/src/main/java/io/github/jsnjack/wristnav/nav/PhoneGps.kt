@@ -1,5 +1,6 @@
 package io.github.jsnjack.wristnav.nav
 
+import io.github.jsnjack.wristnav.watch.NoPosition
 import io.github.jsnjack.wristnav.watch.PhoneFix
 import io.github.jsnjack.wristnav.watch.Protocol
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,10 @@ import kotlinx.coroutines.launch
  * that began while the app was on the screen, or that the walker's settings
  * let begin at any time (WatchCompanion and "Allow all the time"). Otherwise
  * the watch hears that the app must be opened, and [appShown] then starts.
+ *
+ * Power saving is the other obstacle: Android then keeps the GPS off while
+ * the screen is off, service or not, and only rough positions come. No app
+ * can change that, so the watch hears of it and tells the walker.
  */
 class PhoneGps(
     private val watch: WatchChannel,
@@ -28,6 +33,8 @@ class PhoneGps(
     /** The phone's positions while collected. */
     private val fixes: () -> Flow<PhoneFix>,
     private val lease: suspend () -> Unit = { delay(LEASE_MS) },
+    /** Whether power saving keeps the phone's GPS off while the screen is off. */
+    private val powerSaving: () -> Boolean = { false },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val log: (String) -> Unit = {},
 ) {
@@ -45,6 +52,9 @@ class PhoneGps(
     private var sentAt = 0L
     private var sentAny = false
 
+    /** The watch was told that power saving stops the GPS. */
+    private var toldSaving = false
+
     /** The watch asks for positions, again or for the first time, or no longer. */
     fun asked(wants: Boolean) {
         leaseJob?.cancel()
@@ -59,7 +69,25 @@ class PhoneGps(
         }
         start()
         // An answer each time, so the watch knows this app runs also while no position comes.
-        if (!sentAny || clock() - sentAt > STUCK_MS) watch.send(Protocol.noPosition(needsApp = !running.value))
+        if (!sentAny || clock() - sentAt > STUCK_MS || (running.value && powerSaving() != toldSaving)) sendStatus()
+    }
+
+    /** Power saving was switched on or off, at once told to a watch that needs positions. */
+    fun powerSavingChanged() {
+        if (running.value && powerSaving() != toldSaving) sendStatus()
+    }
+
+    private fun sendStatus() {
+        val why = when {
+            !running.value -> NoPosition.NEEDS_APP
+            powerSaving() -> NoPosition.POWER_SAVING
+            else -> NoPosition.SEARCHING
+        }
+        if ((why == NoPosition.POWER_SAVING) != toldSaving) {
+            toldSaving = !toldSaving
+            log(if (toldSaving) "phone gps: power saving stops it while the screen is off" else "phone gps: power saving stops it no more")
+        }
+        watch.send(Protocol.noPosition(why))
     }
 
     /** The app is on the screen: positions the watch waits for can start. */
@@ -72,7 +100,7 @@ class PhoneGps(
         if (!running.value) return
         log("phone gps: off, Android refused the service")
         halt()
-        watch.send(Protocol.noPosition(needsApp = true))
+        sendStatus()
     }
 
     private fun start() {
@@ -95,6 +123,7 @@ class PhoneGps(
     private fun halt() {
         sentAny = false
         underWay = false
+        toldSaving = false
         fixJob?.cancel()
         mutableRunning.value = false
     }

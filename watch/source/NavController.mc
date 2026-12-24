@@ -395,6 +395,8 @@ class NavController {
     private var _phoneGpsHeardMs as Number = -1;
     private var _phoneGpsBlocked as Boolean = false;
     private var _phoneGpsTold as Boolean = false;
+    // The phone said that its power saving stops its GPS while its screen is off.
+    private var _phoneSavesPower as Boolean = false;
     // What GPS did during this recording, for the phone's gps.log, and
     // whether the watch's own GPS has no fix there (noteOwnFix, checkOwnFix).
     private var _timeline as GpsTimeline = new GpsTimeline();
@@ -640,6 +642,7 @@ class NavController {
             if (_phoneGpsSince >= 0) {
                 _phoneGpsSince = -1;
                 _phoneGpsBlocked = false;
+                _phoneSavesPower = false;
                 _phoneGpsTold = false;
                 if (fromPhone) {
                     // Paused or ended: the phone's position is not a fix to start the next walk on.
@@ -695,17 +698,28 @@ class NavController {
             || (_phoneGpsHeardMs < 0 && time - _phoneGpsSince >= PHONE_GPS_RETRY_MS);
     }
 
+    //! True when no position comes because the phone saves power: Android
+    //! then keeps its GPS off while the screen is off, and only the walker
+    //! can change that.
+    function phoneSavesPower() as Boolean {
+        return _phoneSavesPower && isPhoneConnected() && gpsSearching();
+    }
+
     //! What to do about a missing GPS, for the screens, or null.
     function gpsHint() as String? {
+        if (phoneSavesPower()) {
+            return "Phone saves power";
+        }
         if (phoneGpsNeedsApp()) {
             return "Open the phone app";
         }
         return gpsStuck && !fromPhone ? "Restart the watch" : null;
     }
 
-    //! Takes the phone's position, or its word that it has none yet ("st" 1)
-    //! or that its app must be opened first ("st" 2). Ignored once the
-    //! watch's own GPS works again.
+    //! Takes the phone's position, or its word that it has none yet ("st" 1),
+    //! that its app must be opened first ("st" 2) or that its power saving
+    //! stops its GPS while the screen is off ("st" 3; rough positions may
+    //! still come). Ignored once the watch's own GPS works again.
     function applyPhonePosition(message as Dictionary) as Void {
         var time = millis();
         if (_phoneGpsSince < 0 || !needsPhoneGps(time)) {
@@ -719,6 +733,17 @@ class NavController {
                 _phoneGpsBlocked = blocked;
                 Log.line(blocked ? "phone gps: its app must be opened" : "phone gps: searching");
                 noteGps(blocked ? "phone needs its app" : "phone searching");
+                WatchUi.requestUpdate();
+            }
+            var saves = status == 3;
+            if (saves != _phoneSavesPower) {
+                _phoneSavesPower = saves;
+                Log.line(saves ? "phone gps: off, the phone saves power" : "phone gps: the phone saves no power now");
+                noteGps(saves ? "phone saves power" : "phone saves no power");
+                if (saves) {
+                    Buzz.long();
+                    Buzz.light();
+                }
                 WatchUi.requestUpdate();
             }
             return;
@@ -1199,7 +1224,7 @@ class NavController {
             return [text, FreeLine.TOAST];
         }
         if (gpsHint() != null) {
-            return [phoneGpsNeedsApp() ? "Open phone app" : "Restart watch", FreeLine.WARNING];
+            return [phoneSavesPower() ? "Phone power save" : phoneGpsNeedsApp() ? "Open phone app" : "Restart watch", FreeLine.WARNING];
         }
         if (!recorder.isRecording()) {
             return [Format.capital(activityWord()) + " paused", FreeLine.WARNING];

@@ -255,6 +255,12 @@ class ScreenshotTest {
         Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.NAVIGATING, reroutes = 1, delivery = Delivery(true, 7, 11))) })
     }
 
+    /** Power saving keeps the phone from helping a watch without GPS. */
+    @Test
+    fun navigatingPowerSaving() = capture("4-navigating-power-saving") {
+        Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.NAVIGATING, delivery = Delivery(true, 11, 11)), powerSaving = true) })
+    }
+
     @Test
     fun shareDuringWalk() = capture("4-share-during-walk") {
         Main(previewUi().let { it.copy(nav = it.nav.copy(phase = Phase.NAVIGATING), shareDuringWalk = true) })

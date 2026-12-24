@@ -67,6 +67,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi, Sketches (drawn and kept), SavedRoutesUi
     Navigator.kt           wires session, watch link, location, search; one per process
+    PowerSaving.kt         whether power saving stops the phone's GPS with the screen off
     WatchLink.kt           Connect IQ SDK: device status, send queue with retries
     NavigationService.kt   connectedDevice and location foreground service and its notification
     WatchCompanion.kt      the watch as Android's companion device; WatchCompanionService starts the app when it connects

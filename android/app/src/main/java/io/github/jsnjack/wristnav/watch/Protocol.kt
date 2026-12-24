@@ -186,6 +186,18 @@ data class RideTaken(
     val seconds: Long get() = Duration.between(boarded, left).seconds
 }
 
+/** Why the phone sends the watch no position ("st" of "pos", docs/protocol.md). */
+enum class NoPosition(val code: Int) {
+    /** It searches. */
+    SEARCHING(1),
+
+    /** Android gives this app a position only once it is opened. */
+    NEEDS_APP(2),
+
+    /** The phone's power saving keeps its GPS off while the screen is off; rough positions may still come. A watch app before 0.44 reads it as [SEARCHING]. */
+    POWER_SAVING(3),
+}
+
 /** The route reaches farther from its start than the watch's int16 grid holds (about 32 km). */
 class TooFarException : Exception("route leaves the watch grid")
 
@@ -402,8 +414,8 @@ object Protocol {
         put("at", fix.at.epochSecond.toInt())
     }
 
-    /** No position for the watch yet: the phone searches, or ([needsApp]) this app must be opened first. */
-    fun noPosition(needsApp: Boolean): Map<String, Any> = mapOf("t" to "pos", "st" to if (needsApp) 2 else 1)
+    /** No position for the watch, and why. */
+    fun noPosition(why: NoPosition): Map<String, Any> = mapOf("t" to "pos", "st" to why.code)
 
     /** Asks the watch to send a reroute request from where it is now. */
     fun locate(): Map<String, Any> = mapOf("t" to "locate")

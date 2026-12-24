@@ -225,12 +225,17 @@ class Navigator(private val context: Context) {
 
     /** What GPS did on the last walks and rides, for `make gps-log`. */
     private val gpsLog = GpsLog({ context.getExternalFilesDir(null)?.let { File(it, GpsLog.NAME) } }, scope)
+    private val powerSaving = PowerSaving(context)
+
+    /** The phone's power saving keeps its GPS off while the screen is off, so it cannot help the watch. */
+    val powerSavingStopsGps: StateFlow<Boolean> = powerSaving.stopsGps
 
     private val phoneGps = PhoneGps(
         watch = watch,
         scope = scope,
         allowed = { location.hasExactPermission() && (onScreen || serviceHasLocation || (takesOver() && !serviceRefused)) },
         fixes = location::fixes,
+        powerSaving = { powerSaving.stopsGps.value },
         clock = SystemClock::elapsedRealtime,
         log = {
             Log.i(WatchLink.TAG, it)
@@ -300,6 +305,7 @@ class Navigator(private val context: Context) {
                 else -> Unit
             }
             if (message is WatchMessage.PhoneGps) {
+                powerSaving.refresh()
                 phoneGps.asked(message.wanted)
             } else {
                 scope.launch { session.onWatchMessage(message) }
@@ -312,6 +318,7 @@ class Navigator(private val context: Context) {
                 if (it) keepRunning()
             }
         }
+        scope.launch { powerSaving.stopsGps.collect { phoneGps.powerSavingChanged() } }
         refreshTakesOver()
         watch.start()
         scope.launch {
@@ -885,6 +892,7 @@ class Navigator(private val context: Context) {
     fun resumed() {
         // A service that began without the location type gets it now.
         if (serviceRefused || (!serviceHasLocation && location.hasExactPermission())) keepRunning()
+        powerSaving.refresh()
         phoneGps.appShown()
         refreshTakesOver()
         if (companion.linked) companion.observe()

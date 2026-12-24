@@ -1,8 +1,10 @@
 package io.github.jsnjack.wristnav
 
+import android.os.PowerManager
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.PhoneGps
 import io.github.jsnjack.wristnav.nav.WatchChannel
+import io.github.jsnjack.wristnav.watch.NoPosition
 import io.github.jsnjack.wristnav.watch.PhoneFix
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.WatchMessage
@@ -29,11 +31,12 @@ class PhoneGpsTest {
     }
     private val fixes = MutableSharedFlow<PhoneFix>(extraBufferCapacity = 8)
     private var allowed = true
+    private var saving = false
     private var now = 100_000L
     private var lease = CompletableDeferred<Unit>()
     private val gps = PhoneGps(
         watch, CoroutineScope(Dispatchers.Unconfined), { allowed }, { fixes },
-        lease = { CompletableDeferred<Unit>().also { lease = it }.await() }, clock = { now },
+        lease = { CompletableDeferred<Unit>().also { lease = it }.await() }, powerSaving = { saving }, clock = { now },
     )
     private val fix = PhoneFix(LatLon(52.0, 4.0), 5.5, 90, Instant.ofEpochSecond(1_797_000_000))
 
@@ -41,7 +44,7 @@ class PhoneGpsTest {
     fun sendsOnePositionAtATimeWhileTheWatchAsks() {
         gps.asked(true)
         assertTrue(gps.running.value)
-        assertEquals(listOf(Protocol.noPosition(needsApp = false)), sent)
+        assertEquals(listOf(Protocol.noPosition(NoPosition.SEARCHING)), sent)
         fixes.tryEmit(fix)
         now += 5_000
         fixes.tryEmit(fix)
@@ -74,7 +77,7 @@ class PhoneGpsTest {
         allowed = false
         gps.asked(true)
         assertFalse(gps.running.value)
-        assertEquals(listOf(Protocol.noPosition(needsApp = true)), sent)
+        assertEquals(listOf(Protocol.noPosition(NoPosition.NEEDS_APP)), sent)
         allowed = true
         gps.appShown()
         assertTrue(gps.running.value)
@@ -86,12 +89,56 @@ class PhoneGpsTest {
         assertTrue(gps.running.value)
         gps.refused()
         assertFalse(gps.running.value)
-        assertEquals(Protocol.noPosition(needsApp = true), sent.last())
+        assertEquals(Protocol.noPosition(NoPosition.NEEDS_APP), sent.last())
         gps.appShown()
         assertTrue(gps.running.value)
         gps.asked(false)
         gps.refused()
         assertEquals("nothing to refuse once the watch needs it no more", 2, sent.count { it["st"] != null })
+    }
+
+    /** Midnight of 24 December 2026: a routine switched power saving on during a ride, and only rough positions came. */
+    @Test
+    fun tellsTheWatchAtOnceThatPowerSavingStopsTheGps() {
+        gps.asked(true)
+        fixes.tryEmit(fix)
+        delivered()
+        saving = true
+        gps.powerSavingChanged()
+        assertEquals(Protocol.noPosition(NoPosition.POWER_SAVING), sent.last())
+        gps.powerSavingChanged()
+        assertEquals("told once", 3, sent.size)
+        now += 5_000
+        fixes.tryEmit(fix)
+        assertEquals("a rough position is still sent", Protocol.position(fix), sent.last())
+        delivered()
+        now += 20_000
+        gps.asked(true)
+        assertEquals("again while none comes, in case the first got lost", Protocol.noPosition(NoPosition.POWER_SAVING), sent.last())
+        saving = false
+        gps.powerSavingChanged()
+        assertEquals(Protocol.noPosition(NoPosition.SEARCHING), sent.last())
+    }
+
+    @Test
+    fun saysThatPowerSavingStopsTheGpsWhenTheWatchFirstAsks() {
+        saving = true
+        gps.powerSavingChanged()
+        assertTrue("nobody asked", sent.isEmpty())
+        gps.asked(true)
+        assertEquals(listOf(Protocol.noPosition(NoPosition.POWER_SAVING)), sent)
+        gps.asked(false)
+        gps.asked(true)
+        assertEquals("a later loss hears it too", 2, sent.size)
+        assertEquals(Protocol.noPosition(NoPosition.POWER_SAVING), sent.last())
+    }
+
+    @Test
+    fun knowsWhichPowerSavingStopsTheGps() {
+        assertTrue(PowerSaving.stopsGps(PowerManager.LOCATION_MODE_GPS_DISABLED_WHEN_SCREEN_OFF))
+        assertTrue(PowerSaving.stopsGps(PowerManager.LOCATION_MODE_ALL_DISABLED_WHEN_SCREEN_OFF))
+        assertFalse("off", PowerSaving.stopsGps(PowerManager.LOCATION_MODE_NO_CHANGE))
+        assertFalse("the service is in the foreground", PowerSaving.stopsGps(PowerManager.LOCATION_MODE_FOREGROUND_ONLY))
     }
 
     @Test

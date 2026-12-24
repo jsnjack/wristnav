@@ -142,6 +142,8 @@ data class MainUi(
     val sending: Sending? = null,
     /** How long the way to a place takes by each mode, for the switch. */
     val times: ModeTimes = ModeTimes(),
+    /** The phone's power saving keeps its GPS off while the screen is off, so it cannot help the watch. */
+    val powerSaving: Boolean = false,
 )
 
 /** The times for the place on the screen, by mode; none for a GPX track, which has its own way. */
@@ -764,6 +766,7 @@ private fun FreeRide(ui: MainUi, onStop: () -> Unit) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     WatchStatus(ui.watch)
+    PowerSavingCard(ui.powerSaving)
     Button(
         onClick = onStop,
         colors = ButtonDefaults.buttonColors(
@@ -931,6 +934,7 @@ private fun TripPreview(ui: MainUi, actions: MainActions, onCancel: () -> Unit) 
     StreetsProblem(ui.nav.streets)
     ui.nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
+    PowerSavingCard(ui.powerSaving)
     SendButton(TravelMode.TRANSIT, ui.sending == Sending.Busy, actions::send)
 }
 
@@ -951,6 +955,7 @@ private fun Preview(ui: MainUi, actions: MainActions, onStart: () -> Unit, onCan
     StreetsProblem(ui.nav.streets)
     ui.nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
+    PowerSavingCard(ui.powerSaving)
     SendButton(ui.nav.mode, ui.sending == Sending.Busy, actions::send)
 }
 
@@ -1022,6 +1027,7 @@ private fun Navigating(ui: MainUi, onReroute: () -> Unit, onSkipStart: () -> Uni
     DeliveryLine(nav.delivery)
     nav.problem?.let { ProblemCard(problemText(it)) }
     WatchStatus(ui.watch)
+    PowerSavingCard(ui.powerSaving)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = onReroute, modifier = Modifier.weight(1f).height(52.dp)) {
             Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
@@ -1290,6 +1296,12 @@ private fun Busy(text: String) {
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }
+}
+
+/** Before and during a walk, since the watch may need this phone's GPS at any time. */
+@Composable
+private fun PowerSavingCard(on: Boolean) {
+    if (on) ProblemCard(stringResource(R.string.power_saving_stops_gps))
 }
 
 @Composable

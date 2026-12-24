@@ -743,6 +743,26 @@ function controllerRidesOnThePhonesPositions(logger as Logger) as Boolean {
     return Fixtures.near(c.recordedMetres() as Float, 333.6f, 0.5f);
 }
 
+//! Power saving on the phone stops its GPS: the screens say so while no
+//! position comes, and no longer once the phone says it is over. A rough
+//! position that still comes moves the walker.
+(:test)
+function controllerSaysThatThePhoneSavesPower(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    c.onMessage({"t" => "pos", "st" => 3});
+    Test.assert(!c.phoneGpsNeedsApp());
+    Test.assertEqual(c.gpsHint() as String, "Phone saves power");
+    c.onMessage(Fixtures.phonePosition(0.0d, 5.0f));
+    Test.assert(c.fromPhone);
+    Test.assert(c.gpsHint() == null);
+    // Silence again, as for 36 s on 24 December 2026.
+    c.timerShift += c.PHONE_GPS_LOST_MS + 1000;
+    Test.assertEqual(c.gpsHint() as String, "Phone saves power");
+    Test.assertEqual(c.freeLine()[1], FreeLine.WARNING);
+    c.onMessage({"t" => "pos", "st" => 1});
+    return c.gpsHint() == null;
+}
+
 //! The summary tells the phone what GPS did, also in a later hello, and the
 //! next recording begins a timeline of its own.
 (:test)
@@ -794,7 +814,7 @@ function freeRideTextsFit(logger as Logger) as Boolean {
     var bitmap = Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap;
     var dc = bitmap.getDc();
     var view = new MapView(new NavController());
-    var texts = ["Open phone app", "Restart watch", "Finding GPS…", "Phone GPS", "Walk paused", "No phone", "Sending to phone"];
+    var texts = ["Open phone app", "Phone power save", "Restart watch", "Finding GPS…", "Phone GPS", "Walk paused", "No phone", "Sending to phone"];
     for (var i = 0; i < texts.size(); i++) {
         Test.assertMessage(view.barFont(dc, texts[i]) != Graphics.FONT_XTINY, texts[i]);
     }
