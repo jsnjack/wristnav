@@ -30,6 +30,9 @@ ROUTE_REPORT := $(CURDIR)/bin/route-check/report.md
 PHONE_MAPS := $(CURDIR)/bin/phone-maps
 WATCH_SRC = $(shell find watch -type f)
 WATCH_VERSION := bin/version/version.xml
+# Identify local rebuilds of the same version in GPS diagnostics.
+WATCH_ID = $(shell find watch -type f ! -path '*/test/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-10)
+PHONE_ID = $(shell find android/app/src/main android/app/build.gradle.kts -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-10)
 # The simulator runs in rootless Podman, which needs the desktop's runtime directory.
 HEADLESS := HEADLESS_SHARE_RUNTIME=1 scripts/headless-gui.sh
 
@@ -71,10 +74,10 @@ demo: $(DEMO_PRG)
 # The watch app's version, monova's like the APK's, as a string resource the
 # jungles read from bin/version: the watch shows it and sends it in its hello,
 # and the phone warns when it differs from its own (docs/protocol.md). The
-# file is rewritten only when the version changes, so the PRGs rebuild only then.
+# file changes with the release version or watch sources.
 $(WATCH_VERSION): version
 	@mkdir -p $(@D)
-	@printf '<resources>\n    <strings>\n        <string id="AppVersion">%s</string>\n    </strings>\n</resources>\n' '$(VERSION)' > $@.tmp
+	@printf '<resources>\n    <strings>\n        <string id="AppVersion">%s</string>\n        <string id="BuildId">%s</string>\n    </strings>\n</resources>\n' '$(VERSION)' '$(WATCH_ID)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 $(PRG): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key
@@ -100,7 +103,7 @@ ANDROID_GRADLE = set -e; \
 	if [ ! -f "$$SDK/licenses/android-sdk-license" ]; then \
 	  echo 'Set up the Android SDK with: android --sdk="$$HOME/Android/Sdk" sdk install platform-tools (see README.md)'; exit 1; \
 	fi; \
-	cd android && ./gradlew --quiet -PappVersion=$(VERSION)
+	cd android && ./gradlew --quiet -PappVersion=$(VERSION) -PsourceId=$(PHONE_ID)
 
 apk: version
 	@$(ANDROID_GRADLE) :app:assembleDebug

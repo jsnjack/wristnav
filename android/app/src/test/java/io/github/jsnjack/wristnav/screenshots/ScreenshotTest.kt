@@ -97,6 +97,7 @@ import io.github.jsnjack.wristnav.ui.TileSketches
 import io.github.jsnjack.wristnav.ui.routeColor
 import io.github.jsnjack.wristnav.ui.WalkedColor
 import io.github.jsnjack.wristnav.watch.RideTaken
+import io.github.jsnjack.wristnav.watch.RideTotals
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import io.github.jsnjack.wristnav.ui.PhoneGpsDialog
 import io.github.jsnjack.wristnav.ui.SettingsScreen
@@ -376,6 +377,24 @@ class ScreenshotTest {
     @Test
     fun journey() = capture("9-journey") {
         JourneyScreen(journeys().first(), amsterdam, object : HistoryActions {}) { model, padding -> TestMap(model, padding) }
+    }
+
+    @Test
+    fun journeyDiagnostics() {
+        val ride = journeys()[3]
+        val recorded = ride.recorded!!
+        val totals = RideTotals.parse("1,2100000,940,920,0,0,2,170000,120000,1,150000,12000,0,0,0")!!
+        val measured = ride.copy(recorded = recorded.copy(diagnostics = mapOf(recorded.start to totals)))
+        val actions = object : HistoryActions {
+            override suspend fun diagnostics(start: Instant) = "Watch losses 2 · 170000 ms total, longest 120000 ms · 1 restart"
+        }
+        compose.setContent {
+            Screen { JourneyScreen(measured, amsterdam, actions) { model, padding -> TestMap(model, padding) } }
+        }
+        compose.onNodeWithText("Show recording diagnostics").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Watch losses 2", substring = true).performScrollTo()
+        compose.onRoot().captureRoboImage(file("9-journey-diagnostics"))
     }
 
     @Test

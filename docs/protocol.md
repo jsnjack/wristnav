@@ -144,7 +144,7 @@ and main streets on top whatever the order.
 | `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
 | `here` | `qid`, `fid`, `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
-| `pos` | `on` | The watch requests GPS backup with `on` 1 and stops it with 0 (since 0.40). |
+| `pos` | `on`, `rs`, `loss`, `why` | The watch requests GPS backup with `on` 1 and stops it with 0 (since 0.40). |
 | `stop` | `sum`, `trk`, `trkt`, `gps` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
 
 The phone accepts `arrived` and `reroute` for the active route only. It also
@@ -185,6 +185,12 @@ summary by an empty route list and a start no earlier than two seconds
 before the request. Without `qid`, the watch assumes the latest request.
 
 ### The phone's position
+
+The optional `rs` is the recording start in epoch seconds. Requests also
+carry the current watch loss count in `loss` and the reason in `why`.
+Values 0 through 4 mean acquiring, silent, poor, empty or cached callbacks,
+and recovery in progress. The phone logs these even if no summary arrives.
+These fields do not affect the backup decision or add any messages.
 
 The watch sends `pos` with `on` 1 when it needs the phone's position
 (docs/navigation.md, "The phone's GPS"), again every 10 s until the phone
@@ -230,6 +236,8 @@ History (docs/navigation.md, "History"). Times are seconds since 1970.
 | `arr` | When the walker reached the destination; −1 when they did not. |
 | `ride` | 1 for a bike ride, else 0. |
 | `fid` | The phone request that started the free recording, when available. |
+| `build` | Optional ten hex digits identifying the watch source build. |
+| `diag` | Optional versioned recording measurements, described below. |
 | `rides` | The rides on public transport, in order (since 0.26): `[kind, line, headsign, colour, platform, from, to, boarded, left]`, with `kind`, `colour` and `platform` as in `legs`, the names of the two stops, and when the walker got on and off. |
 | `garmin` | 1 when Save to Garmin kept the Garmin activity; 0 for End walk. |
 | `lat0`, `lon0` | The grid `trk` lies on: the latest route's, or for a free ride, which has no route, one centred on its first fix (since 0.30); missing when the recording never had a grid. |
@@ -243,6 +251,34 @@ even while the phone guides. They include the gap, event count and receiver
 quality. `lost phone` marks expiry of the phone's position. The timeline
 keeps the first four entries and the latest within 1000 characters, with
 `…` for the entries it dropped. It never holds a position.
+
+`diag` uses comma-separated decimal integers with `|` between sections.
+Times are milliseconds on the watch's monotonic clock unless noted.
+A missing measurement is −1. An unknown version or damaged field leaves
+the rest of the recording readable. In version 1 the sections are as follows.
+
+1. History keeps the header per `start`. In order it contains version,
+   elapsed time, start and end battery in tenths of a percent, gauge flags
+   (1 charging, 2 rose, 4 missing, combined by bitwise OR), time to the
+   first usable watch fix (0 if ready at start), watch loss count, total
+   and longest loss duration, subscription restart count, time using fresh
+   phone fixes, time without a fresh position, manual pause, transit and
+   active time acquiring the first watch fix.
+2. Counts of usable, poor and empty or cached callbacks, longest callback
+   silence, longest gap between timer calls, count of rejected phone fixes,
+   oldest accepted and rejected phone fix ages in **seconds**.
+3. For each of map, data, free, arrival, timetable and waiting, four numbers
+   give visible time, frames drawn, total drawing time and slowest frame.
+4. Up to three distinct incidents follow as separate sections. Each has the
+   loss number, onset, cause (1–3 as in `why`), duration, backup request,
+   first accepted phone fix, its age in **seconds**, first receiver retry
+   and stable recovery. Event times are offsets from recording start. Keep
+   the first, longest and latest incidents, counting overlaps once. The
+   phone subtracts their count from the header's total to show omissions.
+
+If five queued summaries approach the storage limit the watch retries
+without the timeline text, keeping the release version, then with only
+the `diag` header. The track and `got` protocol stay the same.
 
 `trk` is the watch's track of the walk, at most 400 points thinned evenly,
 as base64 of big-endian int16 `x, y` pairs on that grid, like a route's

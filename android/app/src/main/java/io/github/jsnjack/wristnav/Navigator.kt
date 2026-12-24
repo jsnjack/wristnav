@@ -52,6 +52,7 @@ import io.github.jsnjack.wristnav.transit.Trip
 import io.github.jsnjack.wristnav.ui.Sketches
 import io.github.jsnjack.wristnav.ui.TileSketches
 import kotlinx.coroutines.CompletableDeferred
+import io.github.jsnjack.wristnav.watch.RideDiagnostics
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -72,6 +73,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.Locale
 
 /** Problems finding the destination or the start, before a route exists. */
@@ -141,6 +143,12 @@ class Navigator(private val context: Context) {
         Provider.OSRM to OsrmRouter(http),
     )
     private val mutableWhen = MutableStateFlow(TransitWhen())
+    /** Diagnostic events stay outside the backed-up History directory. */
+    private val gpsLog = GpsLog(
+        { context.getExternalFilesDir(null)?.let { File(it, GpsLog.NAME) } }, scope,
+        warning = { Log.w(WatchLink.TAG, it) },
+    )
+
     private val history = HistoryBook(FileJourneyStore(File(context.filesDir, "history")))
     /** The walker's own speeds from History, which time new walks and rides (Estimate.speeds). */
     private val speeds = MutableStateFlow(OwnSpeeds())
@@ -200,7 +208,7 @@ class Navigator(private val context: Context) {
         log = { Log.i(WatchLink.TAG, it) },
         clock = SystemClock::elapsedRealtime,
         transit = plans,
-        history = HistoryRecorder(history, scope, freeNames) { Log.i(WatchLink.TAG, it) },
+        history = HistoryRecorder(history, scope, freeNames, gpsLog::walk) { Log.i(WatchLink.TAG, it) },
         explorer = explorer,
     )
 
@@ -223,8 +231,9 @@ class Navigator(private val context: Context) {
      */
     val phoneGpsTakesOver: StateFlow<Boolean> = mutableTakesOver
 
-    /** What GPS did on the last walks and rides, for `make gps-log`. */
-    private val gpsLog = GpsLog({ context.getExternalFilesDir(null)?.let { File(it, GpsLog.NAME) } }, scope)
+    /** Local diagnostic detail for a single watch recording. */
+    suspend fun rideDiagnostics(start: Instant): String = gpsLog.detail(start)
+
     private val powerSaving = PowerSaving(context)
 
     /** The phone's power saving keeps its GPS off while the screen is off, so it cannot help the watch. */
@@ -298,14 +307,19 @@ class Navigator(private val context: Context) {
                 Log.i(WatchLink.TAG, Estimate.line(it))
             }
         }
+        watch.diagnostic = { gpsLog.line(it) }
+        scope.launch {
+            watch.state.map { it.status }.distinctUntilChanged().collect { gpsLog.line("link: $it") }
+        }
         watch.onMessage = { message ->
-            when (message) {
-                is WatchMessage.Stop -> message.summary?.let(gpsLog::walk)
-                is WatchMessage.Hello -> message.summary?.let(gpsLog::walk)
-                else -> Unit
-            }
             if (message is WatchMessage.PhoneGps) {
                 powerSaving.refresh()
+                watch.reportBackup()
+                val reason = RideDiagnostics.cause(message.cause)
+                val event = if (message.wanted) "asked, losses ${message.losses ?: "?"}, $reason" else "stop"
+                gpsLog.line("backup: $event, recording ${message.recording ?: "?"}, phone ${GpsLog.PHONE_BUILD}, " +
+                    "power restriction ${powerSaving.stopsGps.value}, precise ${location.hasExactPermission()}, " +
+                    "provider ${location.providerEnabled()}, service $serviceHasLocation, visible $onScreen", message.recording)
                 phoneGps.asked(message.wanted)
             } else {
                 scope.launch { session.onWatchMessage(message) }
@@ -314,6 +328,7 @@ class Navigator(private val context: Context) {
         // A ride started on the watch has no service yet.
         scope.launch {
             phoneGpsRunning.collect {
+                if (!it) watch.reportBackup()
                 watch.keepConnected = needsService || watchIsNear
                 if (it) keepRunning()
             }

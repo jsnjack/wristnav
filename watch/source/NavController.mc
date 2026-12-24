@@ -33,7 +33,7 @@ class NavController {
     //! Retry after this long without a new position during a ride.
     const GPS_GAP_MS = 30000;
     //! Without a fix for this long, the screen says GPS is lost.
-    const GPS_LOST_MS = 10000;
+    static const GPS_LOST_MS = 10000;
     //! Before its first fix, a silent GPS restarts at most this often. A
     //! restart ends the search for satellites, which begins again: with one
     //! every 2 minutes the first fix of 22 December 2026 took 7 minutes, and
@@ -405,6 +405,7 @@ class NavController {
     private var _savingTold as Boolean = false;
     // What GPS did during this recording, for the phone's gps.log, and
     // whether the watch's own GPS has no fix there (noteOwnFix, checkOwnFix).
+    private var _diagnostics as RideDiagnostics?;
     private var _timeline as GpsTimeline = new GpsTimeline();
     private var _ownLost as Boolean = true;
     //! How many requests for the phone's position went out; tests read it.
@@ -474,6 +475,7 @@ class NavController {
         // hello carries its summary, since the app has no time to send it.
         if (recorder.hasSession()) {
             keepSummary(summaryMessage(false));
+            _diagnostics = null;
             recorder.discard();
             Log.line("recording: ended as the app stops, kept for the phone");
         }
@@ -489,6 +491,10 @@ class NavController {
     //! Runs every second from tick: restarts a quiet GPS, and makes a change
     //! that had to wait.
     function checkGps(time as Number) as Void {
+        var d = _diagnostics;
+        if (d != null) {
+            d.advance(time);
+        }
         useHeldFix(time);
         checkOwnFix(time);
         restartGpsIfQuiet(time);
@@ -624,6 +630,10 @@ class NavController {
         var reason = _lastGpsEventMs > _lastWatchPositionMs ? "no position" : "silent";
         Log.line("gps: restarting after " + gap + " s, " + reason);
         noteGps("retry " + gap + "s " + reason + ", quality " + Position.getInfo().accuracy);
+        var d = _diagnostics;
+        if (d != null) {
+            d.retry(time);
+        }
         _lastRestartMs = time;
         _gpsRestart = true;
         applyGps(time);
@@ -642,10 +652,21 @@ class NavController {
         return since >= 0 && time - since >= PHONE_GPS_AFTER_MS;
     }
 
+    private function diagnosticPhase() as Number {
+        if (manuallyPaused()) {
+            return RideDiagnostics.PAUSED;
+        }
+        return _ridePaused || !guidance.needsPosition() ? RideDiagnostics.TRANSIT : RideDiagnostics.ACTIVE;
+    }
+
     //! Runs every second from tick: asks the phone for its position while the
     //! watch needs it ("pos", docs/protocol.md), and tells it once to stop. A
     //! lost "stop" does no harm: the phone stops when no request comes.
     function checkPhoneGps(time as Number) as Void {
+        var d = _diagnostics;
+        if (d != null) {
+            d.phase(time, diagnosticPhase());
+        }
         if (_measuring && (!recorder.isRecording() || (_ownBackMs >= 0 && time - _ownBackMs >= PHONE_SETTLE_MS))) {
             settleDistance();
         }
@@ -664,6 +685,9 @@ class NavController {
                     fromPhone = false;
                     guidance.lagSeconds = 0.0f;
                     gpsReady = false;
+                    if (d != null) {
+                        d.source(time, -1, false);
+                    }
                 }
                 Log.line("phone gps: not needed");
                 noteGps("phone off");
@@ -683,6 +707,9 @@ class NavController {
         if (first || time - _phoneGpsAskedMs >= wait) {
             _phoneGpsAskedMs = time;
             phoneGpsAsks++;
+            if (d != null) {
+                d.asked(time);
+            }
             sendPhoneGps(true);
         }
         if (!_savingTold && phoneSavesPower()) {
@@ -703,7 +730,16 @@ class NavController {
     private function sendPhoneGps(on as Boolean) as Void {
         var link = _link;
         if (link != null && PhoneLink.isConnected()) {
-            link.send({"t" => "pos", "on" => on ? 1 : 0});
+            var request = {"t" => "pos", "on" => on ? 1 : 0} as Dictionary;
+            var d = _diagnostics;
+            if (d != null) {
+                request["rs"] = _walkStart;
+                if (on) {
+                    request["loss"] = d.losses;
+                    request["why"] = d.cause();
+                }
+            }
+            link.send(request);
         }
     }
 
@@ -787,8 +823,12 @@ class NavController {
         var measured = at.toNumber();
         var epoch = epochNow();
         var age = epoch - measured;
+        var d = _diagnostics;
         if (measured <= _lastPhoneAt || measured < _resumedAt || age < -PHONE_CLOCK_SKEW_SECONDS || age >= PHONE_GPS_LOST_MS / 1000
                 || (!fromPhone && _ownFixMs >= 0 && age * 1000 > time - _ownFixMs)) {
+            if (d != null) {
+                d.phoneFix(time, age, false);
+            }
             Log.line("phone gps: ignored an old or out-of-order position");
             return;
         }
@@ -802,7 +842,13 @@ class NavController {
         // Let the next phone sample catch up before taking more poor fixes.
         if (!fromPhone && gpsReady && time - age * 1000 < _lastGoodFixMs) {
             _catchingUp = true;
+            if (d != null) {
+                d.phoneFix(time, age, false);
+            }
             return;
+        }
+        if (d != null) {
+            d.phoneFix(time, age, true);
         }
         _catchingUp = false;
         var speed = message["spd"];
@@ -837,6 +883,10 @@ class NavController {
             if (_ownStreak == GPS_RECOVERY_FIXES) {
                 _lastRestartMs = -GPS_RESTART_MS;
             }
+        }
+        var d = _diagnostics;
+        if (d != null) {
+            d.event(time, RideDiagnostics.USABLE, _ownStreak >= GPS_RECOVERY_FIXES);
         }
         gpsStuck = false;
         if (_ownLost) {
@@ -1425,6 +1475,7 @@ class NavController {
     //! pressed, or SUMMARY_EXIT_MS after the phone has the summary (tick).
     function finishWalk(garmin as Boolean) as Void {
         var message = summaryMessage(garmin);
+        _diagnostics = null;
         if (garmin) {
             recorder.save();
         } else {
@@ -1505,6 +1556,13 @@ class NavController {
         if (_freeId >= 0) {
             sum["fid"] = _freeId;
         }
+        var d = _diagnostics;
+        if (d != null) {
+            var stats = System.getSystemStats();
+            d.gauge(stats.battery, stats.charging);
+            sum["diag"] = d.encode(millis());
+            sum["build"] = WatchUi.loadResource(Rez.Strings.BuildId) as String;
+        }
         // The version first: which build this ran on.
         var message = {"t" => "stop", "sum" => sum, "gps" => version() + ";" + _timeline.text()} as Dictionary;
         // The track lies on the grid of the walk it was walked on.
@@ -1554,11 +1612,50 @@ class NavController {
             Application.Storage.deleteValue(KEY_SUMMARIES);
             return;
         }
+        if (writeSummaries()) {
+            return;
+        }
+        // Long transit descriptions and five full tracks can approach the
+        // per-value limit. Keep the tracks and the measurements first.
+        for (var i = 0; i < _unsent.size(); i++) {
+            var entry = _unsent[i];
+            var gps = entry["gps"];
+            if (gps instanceof String) {
+                var end = gps.find(";");
+                if (end != null) {
+                    entry["gps"] = gps.substring(0, end) + ";…";
+                }
+            }
+        }
+        if (writeSummaries()) {
+            return;
+        }
+        for (var j = 0; j < _unsent.size(); j++) {
+            var sum = _unsent[j]["sum"];
+            if (!(sum instanceof Dictionary)) {
+                continue;
+            }
+            var diag = sum["diag"];
+            if (diag instanceof String) {
+                var split = diag.find("|");
+                if (split != null) {
+                    sum["diag"] = diag.substring(0, split);
+                }
+            }
+        }
+        if (!writeSummaries()) {
+            Log.line("summary: storage full");
+        }
+    }
+
+    private function writeSummaries() as Boolean {
         try {
             Application.Storage.setValue(KEY_SUMMARIES, _unsent as Array<Application.PropertyValueType>);
+            return true;
         } catch (e instanceof Lang.StorageFullException) {
-            // They last until the app closes.
-            Log.line("summary: storage full");
+            return false;
+        } catch (e instanceof Lang.InvalidValueException) {
+            return false;
         }
     }
 
@@ -1671,6 +1768,13 @@ class NavController {
         _resumedAt = -1;
         _heldAt = -1;
         _walkStart = epochNow();
+        var stats = System.getSystemStats();
+        var now = millis();
+        var d = new RideDiagnostics(now, _ownFixMs, stats.battery, stats.charging);
+        if (gpsReady) {
+            d.source(now, _lastGoodFixMs + (fromPhone ? PHONE_GPS_LOST_MS : GPS_LOST_MS), fromPhone);
+        }
+        _diagnostics = d;
         _walkIds = [] as Array<Number>;
         _walkDestination = "";
         _hasStart = false;
@@ -1775,6 +1879,10 @@ class NavController {
     function tick() as Void {
         ticks++;
         var time = millis();
+        var d = _diagnostics;
+        if (d != null) {
+            d.tick(time);
+        }
         checkGps(time);
         var lost = gpsLost();
         var redraw = lost != _wasLost;
@@ -2043,6 +2151,10 @@ class NavController {
     //! each frame took measure what GPS and drawing cost (docs/simulator.md).
     private function logHeartbeat() as Void {
         var stats = System.getSystemStats();
+        var d = _diagnostics;
+        if (d != null) {
+            d.gauge(stats.battery, stats.charging);
+        }
         // One short line: the watch keeps only the last 10 KB of the log, and
         // these were two fifths of it. A state shows only when it is unusual.
         Log.line("alive: " + _gpsEvents + " gps, accuracy " + _gpsAccuracy + "/" + Position.getInfo().accuracy
@@ -2062,6 +2174,20 @@ class NavController {
     //! The view has been covered by another page.
     function hidePage() as Void {
         _pendingSecond = -1;
+        var d = _diagnostics;
+        if (d != null) {
+            d.hide(millis());
+        }
+    }
+
+    //! Measure actual draws, even when the OS combines update requests.
+    function pageFrame(page as Number, began as Number) as Void {
+        var ms = millis() - began;
+        var d = _diagnostics;
+        if (d != null) {
+            d.frame(page, began, ms);
+        }
+        noteFrame(ms);
     }
 
     //! Counts a frame MapView drew in ms milliseconds, for the heartbeat.
@@ -2157,6 +2283,11 @@ class NavController {
         var location = info.position;
         if (location == null || info.accuracy < Position.QUALITY_USABLE) {
             _ownStreak = 0;
+            var d = _diagnostics;
+            if (d != null) {
+                var poor = location != null && info.accuracy == Position.QUALITY_POOR;
+                d.event(_lastGpsEventMs, poor ? RideDiagnostics.POOR : RideDiagnostics.EMPTY, false);
+            }
         }
         if (location == null || info.accuracy < Position.QUALITY_POOR) {
             return;
@@ -2249,6 +2380,10 @@ class NavController {
         var refresh = switched || regained || !gpsReady;
         _wasLost = false;
         _lastGoodFixMs = fixMs;
+        var d = _diagnostics;
+        if (d != null) {
+            d.source(millis(), fixMs + (fromPhone ? PHONE_GPS_LOST_MS : GPS_LOST_MS), fromPhone);
+        }
         if (regained) {
             Log.line(fromPhone ? "gps: back from phone" : "gps: back from watch");
         }
@@ -2348,6 +2483,9 @@ class NavController {
         var rideEvent = guidance.updateRide(epochNow(), true);
         handleRide(rideEvent);
         if (rideEvent != GuidanceEvent.NONE) {
+            if (d != null) {
+                d.phase(millis(), diagnosticPhase());
+            }
             event = rideEvent;
         }
         var asked = requestRerouteIfDue(time);

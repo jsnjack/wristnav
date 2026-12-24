@@ -23,6 +23,12 @@ import kotlin.math.roundToInt
 
 /** The phone's position, for the start of a walk, and for the watch only while its own GPS has no fix. */
 class PhoneLocation(private val context: Context) {
+    /** Whether any provider used for backup is enabled. Never asks for a position. */
+    fun providerEnabled(): Boolean {
+        val manager = context.getSystemService(LocationManager::class.java) ?: return false
+        return PROVIDERS.any { manager.isProviderEnabled(it) }
+    }
+
     fun hasPermission(): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED

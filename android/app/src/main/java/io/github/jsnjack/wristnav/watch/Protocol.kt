@@ -106,7 +106,7 @@ sealed interface WatchMessage {
      * The watch's own GPS has no fix, so it asks for the phone's position
      * while [wanted], again every 20 s; not [wanted] ends that (since 0.40).
      */
-    data class PhoneGps(val wanted: Boolean) : WatchMessage
+    data class PhoneGps(val wanted: Boolean, val recording: Long? = null, val losses: Int? = null, val cause: Int? = null) : WatchMessage
 
     /**
      * During a free ride the rider is at [position], heading [heading]
@@ -162,6 +162,7 @@ data class WatchSummary(
     val gps: String = "",
     /** The phone request that started a free recording, when available. */
     val freeId: Int? = null,
+    val diagnostics: RideDiagnostics? = null,
 ) {
     /** From the start to the end on the watch, stops and pauses included. */
     val totalSeconds: Long get() = Duration.between(start, end).seconds
@@ -452,7 +453,10 @@ object Protocol {
                 WatchMessage.Departures(int("id") ?: -1, int("ride") ?: return null, Instant.ofEpochSecond(from))
             }
             "stop" -> WatchMessage.Stop(summary(map))
-            "pos" -> WatchMessage.PhoneGps(int("on") == 1)
+            "pos" -> WatchMessage.PhoneGps(
+                int("on") == 1, (map["rs"] as? Number)?.toLong()?.takeIf { it > 0 },
+                int("loss")?.takeIf { it >= 0 }, int("why")?.takeIf { it in 0..4 },
+            )
             "here" -> {
                 val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
                 if (!position.isValid) return null
@@ -492,6 +496,7 @@ object Protocol {
             rides = (sum["rides"] as? List<*>).orEmpty().mapNotNull { rideTaken(it as? List<*>) },
             gps = map["gps"] as? String ?: "",
             freeId = int("fid"),
+            diagnostics = RideDiagnostics.parse(sum["diag"], sum["build"]),
         )
     }
 

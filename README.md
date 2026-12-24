@@ -191,11 +191,19 @@ way you walked, and **GPX** shares it. A walk at a running pace offers
 **Change to run**. Once you have a few walks and rides, the phone times new
 routes at your own average speed.
 
+Each new recording shows the watch battery used, watch GPS losses, time on
+phone GPS and time without a fresh position. **Show recording diagnostics**
+opens the events for that recording. The hourly estimate needs at least
+30 minutes and two percentage points of drain. It covers the whole watch
+including pauses.
+
 ### Backup
 
 History, favourites, saved routes and recent destinations are included in the
 phone's Google backup, so they come back on a new phone or after a reinstall.
-The settings are not backed up.
+The battery and GPS totals go with History. The detailed diagnostic log
+stays on this phone for up to 90 days or 2 MiB. It contains no positions
+or place names. Settings and diagnostic logs stay out of the backup.
 
 ### Settings
 

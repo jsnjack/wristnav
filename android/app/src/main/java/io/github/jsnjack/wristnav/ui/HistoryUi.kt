@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -125,6 +126,7 @@ import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
 import io.github.jsnjack.wristnav.history.JourneyLine
 import io.github.jsnjack.wristnav.history.JourneyStop
+import io.github.jsnjack.wristnav.watch.RideTotals
 import io.github.jsnjack.wristnav.history.OwnSpeed
 import io.github.jsnjack.wristnav.history.OwnSpeeds
 import io.github.jsnjack.wristnav.history.Period
@@ -152,6 +154,8 @@ import kotlin.math.min
 
 /** What the History screens' controls do; the defaults do nothing, for previews and tests. */
 interface HistoryActions {
+    /** Detailed events stay on the phone and load only on demand. */
+    suspend fun diagnostics(start: Instant): String = ""
     fun back() {}
 
     fun open(journey: Journey) {}
@@ -706,6 +710,9 @@ fun JourneyScreen(journey: Journey, zone: ZoneId, actions: HistoryActions, map: 
                     Text("$day, $times", style = MaterialTheme.typography.titleMedium)
                 }
                 Numbers(journey)
+                recorded?.diagnostics?.toSortedMap()?.forEach { (start, totals) ->
+                    RecordingHealth(start, totals, zone, actions)
+                }
                 if (journey.looksLikeAWalk && recorded != null) {
                     SlowRideNote(recorded.distanceMetres, recorded.timerSeconds) { change(TravelMode.WALK) }
                 }
@@ -1303,4 +1310,53 @@ internal fun EndedNumbers(ended: WatchSummary, trip: Boolean) {
 @Composable
 private fun journeyName(journey: Journey): String = journey.name.ifBlank {
     stringResource(if (journey.mode == TravelMode.CYCLE) R.string.history_free_ride else R.string.history_free_walk)
+}
+
+
+/** The gauge measures the whole watch, including time spent paused. */
+@Composable
+private fun RecordingHealth(start: Instant, totals: RideTotals, zone: ZoneId, actions: HistoryActions) {
+    var expanded by remember(start) { mutableStateOf(false) }
+    val format = remember { java.text.DecimalFormat("0.#") }
+    fun gauge(tenths: Int) = if (tenths < 0) "—" else format.format(tenths / 10.0) + "%"
+    val used = totals.used
+    val change = when {
+        totals.charged -> stringResource(R.string.battery_charged)
+        totals.missing -> stringResource(R.string.battery_missing)
+        totals.rose -> stringResource(R.string.battery_rising)
+        used == null || used == 0.0 -> stringResource(R.string.battery_unchanged)
+        used == 1.0 -> stringResource(R.string.battery_one_point)
+        else -> stringResource(R.string.battery_used, format.format(used))
+    }
+    val rate = totals.perHour?.let { stringResource(R.string.battery_hourly, format.format(it)) }.orEmpty()
+    val gps = when {
+        totals.firstFix < 0 -> stringResource(R.string.gps_no_fix)
+        totals.losses == 1 -> stringResource(R.string.gps_one_loss)
+        else -> stringResource(R.string.gps_losses, totals.losses)
+    }
+    fun duration(ms: Int) = Units.clock((ms.toLong() + 500) / 1000)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            stringResource(R.string.watch_battery, timeOfDay(start, zone), gauge(totals.startTenths), gauge(totals.endTenths)),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(listOf(change, rate).filter(String::isNotEmpty).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+        Text(gps, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            stringResource(R.string.gps_coverage, duration(totals.phone), duration(totals.stale)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(stringResource(if (expanded) R.string.diagnostics_hide else R.string.diagnostics_show))
+        }
+        if (expanded) {
+            val detail by produceState<String?>(null, start) { value = actions.diagnostics(start) }
+            SelectionContainer {
+                Text(
+                    detail?.ifBlank { stringResource(R.string.diagnostics_unavailable) } ?: "…",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
 }

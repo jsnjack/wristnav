@@ -295,4 +295,20 @@
     <string name="event_ride_until">until %1$s</string>
     <string name="event_ended">Ended on the watch</string>
     <string name="event_saved">Saved to Garmin</string>
+
+    <string name="watch_battery">Watch battery · %1$s · %2$s → %3$s</string>
+    <string name="battery_charged">Charging detected during recording</string>
+    <string name="battery_missing">Battery reading unavailable</string>
+    <string name="battery_rising">Battery level rose during recording</string>
+    <string name="battery_unchanged">No measurable change</string>
+    <string name="battery_one_point">1 percentage point used</string>
+    <string name="battery_used">%1$s percentage points used</string>
+    <string name="battery_hourly">About %1$s points per hour</string>
+    <string name="gps_no_fix">GPS · No usable watch fix</string>
+    <string name="gps_one_loss">GPS · 1 watch loss</string>
+    <string name="gps_losses">GPS · %1$d watch losses</string>
+    <string name="gps_coverage">Phone guidance %1$s · No fresh position %2$s</string>
+    <string name="diagnostics_show">Show recording diagnostics</string>
+    <string name="diagnostics_hide">Hide recording diagnostics</string>
+    <string name="diagnostics_unavailable">Detailed events are no longer available on this phone.</string>
 </resources>

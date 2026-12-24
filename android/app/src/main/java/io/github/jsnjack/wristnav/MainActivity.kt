@@ -43,6 +43,7 @@ import io.github.jsnjack.wristnav.ui.SavedRoutesScreen
 import io.github.jsnjack.wristnav.ui.SettingsScreen
 import io.github.jsnjack.wristnav.ui.WristnavTheme
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -211,6 +212,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private val historyActions = object : HistoryActions {
+        override suspend fun diagnostics(start: Instant) = navigator.rideDiagnostics(start)
+
         override fun back() {
             if (openJourney.value != null) openJourney.value = null else showHistory.value = false
         }

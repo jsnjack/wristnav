@@ -45,7 +45,8 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     NavDelegate.mc         buttons and the pause menu
     Recorder.mc Buzz.mc    activity recording and vibration patterns
     PhoneLink.mc Format.mc phone transmit/receive; distance, time and pace text
-    GpsTimeline.mc         what GPS did during a recording, sent with its summary for the phone's gps.log
+    GpsTimeline.mc         bounded event text sent with the recording for the phone's gps.log
+    RideDiagnostics.mc     battery, GPS and screen counters for the recording, decoded by watch/RideDiagnostics.kt
     Log.mc                 the app log, GARMIN/Apps/LOGS/WRISTNAV.TXT on the watch (docs/simulator.md)
     Demo.mc                (:demo) walk with a missed turn and reroute; (:live) empty stub
     test/                  (:test) unit tests and fixtures, run in the simulator
@@ -59,7 +60,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
     streets/               TileStreets (OpenFreeMap tiles, VectorTile) and StreetEncoder (watch street records)
     explore/               Surroundings: a free ride's street, area and landmarks from the tiles
-    watch/Protocol.kt      every message to and from the watch
+    watch/Protocol.kt      every message to and from the watch, with recording diagnostics in RideDiagnostics.kt
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
     nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); GpsLog (gps.log); HistoryLog

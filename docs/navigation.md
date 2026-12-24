@@ -436,9 +436,20 @@ even while the phone guides. The event count and quality at loss help
 distinguish silence from callbacks without a usable fix. Each retry says
 whether the receiver was silent or sent events without a position.
 Switches to phone guidance include the age of the fix. The phone adds
-its own events (`nav.GpsLog`). The file
-`Android/data/io.github.jsnjack.wristnav/files/gps.log` holds no positions
-and stays out of Android's backup.
+its link state, SDK interruptions, backup requests, maximum queue and send
+delays, rejected fixes, power restrictions and provider availability.
+Each summary lists the watch build and the phone build that received it.
+The existing backup requests carry the current loss count and cause, so
+the phone can retain some evidence if the watch crashes before saving.
+
+`Android/data/io.github.jsnjack.wristnav/files/gps.log` holds no locations,
+names or raw messages and stays out of Android backup. The phone keeps up
+to 90 days and 2 MiB. It checks age on first use, then daily on writes,
+and when adding or viewing a recording. Size rotation frees a quarter of
+the log at a time, keeping complete recordings. Recording start times in
+UTC identify duplicates across time zones. The phone attempts to write
+the details before `got`, including for a free ride without a track that
+has no entry in History. Storage failures leave navigation working.
 
 ### The phone's GPS
 
@@ -557,6 +568,26 @@ watch requests it. It retries failed street downloads after 15 s, 30 s,
 60 s and so on up to 5 minutes while the walk lasts.
 
 ### Measuring a walk
+
+Open a journey in **History** to see each recording's watch battery
+readings and GPS coverage. The gauge covers the whole watch from recording
+start through finish, including pauses. It excludes any earlier time waiting
+for GPS. Wristnav samples it at both ends and on the existing minute check.
+A detected charge, rising gauge or missing reading suppresses the estimate.
+At least 30 minutes and two percentage points of drain are needed for a
+rate. Compare several similar rides with the same page, GPS mode, zoom
+and backlight use. A single short ride can hide a change between gauge steps.
+
+**Show recording diagnostics** opens local events for just that recording.
+Before its first usable fix the watch counts acquisition separately. After
+that, 10 seconds without a usable watch position starts a loss, even if a
+poor fix or phone position still guides. One usable fix ends the measured
+loss. Stable recovery takes three usable fixes at most 2.5 seconds apart.
+Phone time counts only fresh phone positions in use. Time without a fresh
+position includes the initial wait. Neither total includes manual pauses
+or phases of transit that need no position. Totals survive event truncation.
+The phone also shows callbacks, the longest tick delay and time spent
+drawing each page. Times on the simulator do not predict hardware drain.
 
 Both apps log what a test walk or ride needs to measure the cost of GPS,
 drawing and the watch link, and the delays the walker waits through. No

@@ -7,6 +7,7 @@ import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.watch.RideTaken
+import io.github.jsnjack.wristnav.watch.RideTotals
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -154,6 +155,9 @@ object JourneyJson {
         put("ride", JsonPrimitive(r.ride))
         put("garmin", JsonPrimitive(r.keptOnGarmin))
         put("recordings", buildJsonArray { r.recordings.forEach { add(JsonPrimitive(it.toEpochMilli())) } })
+        if (r.diagnostics.isNotEmpty()) put("diagnostics", buildJsonObject {
+            r.diagnostics.forEach { (start, totals) -> put(start.toEpochMilli().toString(), JsonPrimitive(totals.encode())) }
+        })
         if (r.rides.isNotEmpty()) put("rides", buildJsonArray { r.rides.forEach { add(taken(it)) } })
     }
 
@@ -199,6 +203,11 @@ object JourneyJson {
             arrived = o.long("arrived")?.let(Instant::ofEpochMilli),
             ride = (o["ride"] as? JsonPrimitive)?.booleanOrNull == true,
             keptOnGarmin = (o["garmin"] as? JsonPrimitive)?.booleanOrNull == true,
+            diagnostics = (o["diagnostics"] as? JsonObject).orEmpty().mapNotNull { (key, value) ->
+                val at = key.toLongOrNull() ?: return@mapNotNull null
+                val totals = RideTotals.parse((value as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null) ?: return@mapNotNull null
+                Instant.ofEpochMilli(at) to totals
+            }.toMap(),
             recordings = o.array("recordings").mapNotNull { (it as? JsonPrimitive)?.longOrNull?.let(Instant::ofEpochMilli) }.ifEmpty { listOf(start) },
             rides = o.array("rides").mapNotNull { taken(it as? JsonObject) },
         )

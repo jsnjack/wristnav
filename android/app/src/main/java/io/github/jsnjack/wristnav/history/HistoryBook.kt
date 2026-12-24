@@ -329,6 +329,7 @@ class HistoryRecorder(
     private val book: HistoryBook,
     private val scope: CoroutineScope,
     private val names: FreeNames? = null,
+    private val diagnostics: suspend (WatchSummary) -> Unit = {},
     private val log: (String) -> Unit = {},
 ) : HistoryLog {
     override fun sent(routeId: Int, place: Place, mode: TravelMode, route: WalkRoute, isTrack: Boolean) {
@@ -350,6 +351,8 @@ class HistoryRecorder(
     override fun ended(summary: WatchSummary, saved: () -> Unit) {
         scope.launch {
             val journey = book.ended(summary)
+            // Give the log its chance before got releases the watch's only copy.
+            diagnostics(summary)
             // A recording History does not keep, one without a track, is answered too.
             saved()
             journey?.let(Estimate::line)?.let(log)

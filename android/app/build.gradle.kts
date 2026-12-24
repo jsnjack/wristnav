@@ -28,6 +28,8 @@ android {
         val (major, minor, patch) = appVersion.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
         versionCode = maxOf(1, major * 1_000_000 + minor * 1_000 + patch)
         versionName = appVersion
+        val sourceId = project.findProperty("sourceId")?.toString()?.takeIf { it.matches(Regex("[0-9a-f]{10}")) } ?: "local"
+        buildConfigField("String", "SOURCE_ID", "\"$sourceId\"")
         // MapLibre's native map renderer is 8 MB per ABI; the app is for arm64 phones.
         ndk { abiFilters += "arm64-v8a" }
     }

@@ -63,6 +63,15 @@ class WatchLink(private val context: Context) : WatchChannel {
     /** Receives every message from the watch app, on the main thread. */
     var onMessage: (WatchMessage) -> Unit = {}
 
+    /** Only link transitions and timing counts, never device names or message contents. */
+    var diagnostic: (String) -> Unit = {}
+    private val timings = BackupTimings()
+
+    /** Flush on the next backup request, stop or disconnect, never on every fix. */
+    fun reportBackup() {
+        timings.report()?.let(diagnostic)
+    }
+
     /**
      * True during a walk: an SDK that fails or shuts down, as when Garmin
      * Connect restarts, is started again on its own after 5 s, 10 s, 20 s …
@@ -127,6 +136,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         if (!keepConnected) return
         main.removeCallbacks(restart)
         val wait = restartWait.next()
+        diagnostic("link: SDK retry in ${wait / 1000} s")
         Log.i(TAG, "Connect IQ: starting again in ${wait / 1000} s")
         main.postDelayed(restart, wait)
     }
@@ -169,7 +179,13 @@ class WatchLink(private val context: Context) : WatchChannel {
     }
 
     override fun send(message: Map<String, Any>, onDropped: () -> Unit, onDelivered: () -> Unit) {
-        queue.add(message, queue.sending, onDropped, onDelivered)
+        val dropped = if (message["t"] == "pos") {
+            {
+                timings.dropped++
+                onDropped()
+            }
+        } else onDropped
+        queue.add(message, queue.sending, dropped, onDelivered)
         next()
     }
 
@@ -186,6 +202,7 @@ class WatchLink(private val context: Context) : WatchChannel {
 
     private fun receive(messages: List<Any?>, status: ConnectIQ.IQMessageStatus) {
         if (status != ConnectIQ.IQMessageStatus.SUCCESS) {
+            diagnostic("link: receive failed $status")
             Log.w(TAG, "message from the watch failed: $status")
             return
         }
@@ -222,6 +239,8 @@ class WatchLink(private val context: Context) : WatchChannel {
     private fun interrupted(reason: String) {
         val outgoing = queue.retire() ?: return
         main.removeCallbacks(timeout)
+        diagnostic("link: $reason after ${SendQueue.nowMs() - outgoing.sentAtMs} ms on " +
+            if (outgoing.message["t"] == "pos") "backup" else "other send")
         Log.w(TAG, "sending '${outgoing.message["t"]}' interrupted: $reason")
         retry(outgoing)
     }
@@ -231,6 +250,10 @@ class WatchLink(private val context: Context) : WatchChannel {
         main.removeCallbacks(timeout)
         val type = outgoing.message["t"]
         val took = seconds(SendQueue.nowMs() - outgoing.sentAtMs)
+        if (type == "pos") {
+            timings.sent(outgoing.sentAtMs - outgoing.queuedAtMs, SendQueue.nowMs() - outgoing.sentAtMs,
+                status == ConnectIQ.IQMessageStatus.SUCCESS)
+        }
         if (status == ConnectIQ.IQMessageStatus.SUCCESS) {
             logDelivery(outgoing, took)
             outgoing.onDelivered()
@@ -282,6 +305,8 @@ class WatchLink(private val context: Context) : WatchChannel {
     }
 
     private fun disconnected() {
+        reportBackup()
+        diagnostic("link: SDK disconnected")
         ready = false
         starting = false
         device = null
@@ -309,5 +334,33 @@ class WatchLink(private val context: Context) : WatchChannel {
         private const val RETRY_MS = 2_000L
         private const val FIRST_RESTART_MS = 5_000L
         private const val MAX_RESTART_MS = 120_000L
+    }
+}
+
+/** Maximum queue and send times between backup requests, including retries. */
+internal class BackupTimings {
+    private var sent = 0
+    private var failed = 0
+    private var wait = 0L
+    private var send = 0L
+    var dropped = 0
+
+    /** Count a completed SDK attempt. */
+    fun sent(queued: Long, elapsed: Long, success: Boolean) {
+        if (success) sent++ else failed++
+        wait = maxOf(wait, queued)
+        send = maxOf(send, elapsed)
+    }
+
+    /** Return a single summary and start a fresh interval. */
+    fun report(): String? {
+        if (sent + failed + dropped == 0) return null
+        val line = "link: backup $sent delivered, $failed failed, $dropped dropped, max queue $wait ms, send $send ms"
+        sent = 0
+        failed = 0
+        dropped = 0
+        wait = 0
+        send = 0
+        return line
     }
 }

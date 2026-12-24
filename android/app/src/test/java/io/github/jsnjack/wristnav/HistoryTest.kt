@@ -7,6 +7,7 @@ import io.github.jsnjack.wristnav.history.FileJourneyStore
 import io.github.jsnjack.wristnav.history.HeatLine
 import io.github.jsnjack.wristnav.history.Heatmap
 import io.github.jsnjack.wristnav.history.HistoryBook
+import io.github.jsnjack.wristnav.history.HistoryRecorder
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.JourneyEvent
 import io.github.jsnjack.wristnav.history.JourneyFilter
@@ -28,7 +29,9 @@ import io.github.jsnjack.wristnav.route.Ride
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.watch.RideTaken
+import io.github.jsnjack.wristnav.watch.RideDiagnostics
 import io.github.jsnjack.wristnav.watch.WatchSummary
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -196,6 +199,33 @@ class HistoryTest {
         assertEquals(t0.plusSeconds(20), recorded.start)
         assertEquals(later.plusSeconds(600), recorded.end)
         assertEquals(2, b.journeys.single().walked.size)
+    }
+
+    @Test
+    fun aRecordingWithoutPositionsIsLoggedBeforeTheAcknowledgement() {
+        val b = Book()
+        val order = mutableListOf<String>()
+        val recorder = HistoryRecorder(b.book, CoroutineScope(Dispatchers.Unconfined), diagnostics = { order.add("log") })
+        recorder.ended(summary(emptyList(), track = emptyList())) { order.add("got") }
+        assertEquals(listOf("log", "got"), order)
+        assertTrue(b.journeys.isEmpty())
+    }
+
+    @Test
+    fun historyKeepsOnlyTotalsForEachDistinctRecording() = runBlocking {
+        val b = Book()
+        b.book.sent(5, cafe, TravelMode.WALK, Fixtures.lRoute(), isTrack = false)
+        val totals = RideDiagnostics.parse("1,3600000,955,927,0,0,2,20000,13000,1,9000,2000,0,0,0", "01234abcde")!!
+        val first = summary(listOf(5)).copy(diagnostics = totals)
+        val next = summary(listOf(5), start = t0.plusSeconds(4000)).copy(diagnostics = totals.copy(totals = totals.totals.copy(flags = 1)))
+        b.book.ended(first)
+        b.book.ended(next)
+        b.book.ended(first)
+        val json = JourneyJson.encode(b.journeys.single())
+        assertFalse(json.contains("01234abcde"))
+        assertFalse(json.contains("incidents omitted"))
+        val back = JourneyJson.decode(json)!!.recorded!!
+        assertEquals(mapOf(first.start to totals.totals, next.start to next.diagnostics!!.totals), back.diagnostics)
     }
 
     @Test

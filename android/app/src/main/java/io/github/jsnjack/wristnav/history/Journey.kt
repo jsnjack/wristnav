@@ -7,6 +7,7 @@ import io.github.jsnjack.wristnav.route.Provider
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.watch.RideTaken
+import io.github.jsnjack.wristnav.watch.RideTotals
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import java.time.Duration
 import java.time.Instant
@@ -231,6 +232,8 @@ data class Recorded(
     val recordings: List<Instant>,
     /** The rides on public transport taken, in order; empty before 0.26. */
     val rides: List<RideTaken> = emptyList(),
+    /** Per recording, so a restart or an old summary never invents a battery reading. */
+    val diagnostics: Map<Instant, RideTotals> = emptyMap(),
 ) {
     /** From the start to the end on the watch, stops and pauses included. */
     val totalSeconds: Long get() = Duration.between(start, end).seconds
@@ -252,15 +255,19 @@ data class Recorded(
             ride = ride || summary.ride,
             keptOnGarmin = keptOnGarmin || summary.keptOnGarmin,
             recordings = recordings + summary.start,
+            diagnostics = diagnostics + measurements(summary),
             rides = (rides + summary.rides).sortedBy { it.boarded },
         )
     }
 
     companion object {
+        private fun measurements(summary: WatchSummary) =
+            summary.diagnostics?.let { mapOf(summary.start to it.totals) }.orEmpty()
+
         fun of(summary: WatchSummary) = Recorded(
             summary.start, summary.end, summary.distanceMetres, summary.timerSeconds, summary.aboardSeconds,
             summary.averageHeartRate, summary.maxHeartRate, summary.ascentMetres, summary.arrived,
-            summary.ride, summary.keptOnGarmin, listOf(summary.start), summary.rides,
+            summary.ride, summary.keptOnGarmin, listOf(summary.start), summary.rides, measurements(summary),
         )
 
         /** Two averages weighted by their times; one alone when the other is missing. */

@@ -170,23 +170,29 @@ class MapView extends WatchUi.View {
         }
         dc.setColor(_fg, _bg);
         dc.clear();
+        var page = RideDiagnostics.MAP;
         if (_c.ended) {
             drawEnded(dc);
         } else if (_c.isFree()) {
+            page = RideDiagnostics.FREE;
             drawFree(dc);
         } else if (_c.guidance.route == null) {
+            page = RideDiagnostics.WAITING;
             drawWaiting(dc);
         } else if (_c.showsArrival()) {
+            page = RideDiagnostics.ARRIVED;
             drawArrived(dc);
         } else if (_c.showData) {
+            page = RideDiagnostics.DATA;
             drawData(dc);
         } else if (_c.guidance.rideIndex >= 0) {
+            page = RideDiagnostics.TIMETABLE;
             drawRide(dc);
         } else {
             drawMap(dc);
         }
         // The heartbeat logs what frames cost on the watch itself.
-        _c.noteFrame(_c.millis() - began);
+        _c.pageFrame(page, began);
     }
 
     //! Dark: white main streets and light grey small ones on black. Light:
