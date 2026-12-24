@@ -144,7 +144,7 @@ and main streets on top whatever the order.
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
 | `here` | `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
 | `pos` | `on` | `on` 1: the watch's own GPS has no fix, send the phone's position; 0: no longer (since 0.40). |
-| `stop` | `sum`, `trk`, `trkt` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
+| `stop` | `sum`, `trk`, `trkt`, `gps` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
 
 ### A free ride's surroundings
 
@@ -208,6 +208,13 @@ History (docs/navigation.md, "History"). Times are seconds since 1970.
 | `rides` | The rides on public transport, in order (since 0.26): `[kind, line, headsign, colour, platform, from, to, boarded, left]`, with `kind`, `colour` and `platform` as in `legs`, the names of the two stops, and when the walker got on and off. |
 | `garmin` | 1 when Save to Garmin kept the Garmin activity; 0 for End walk. |
 | `lat0`, `lon0` | The grid `trk` lies on: the latest route's, or for a free ride, which has no route, one centred on its first fix (since 0.30); missing when the recording never had a grid. |
+
+`gps` is what the watch's GPS did (since 0.43), for the phone's gps.log
+([navigation.md](navigation.md#gps)): the watch app's version, then
+`time what` for each thing, separated by `;`, as in
+`0.43.0;23:38:31 on, all systems L1+L5;23:38:40 fix;23:42:54 lost`. "lost"
+comes 10 s after the last fix. At most 1000 characters: the oldest go but
+the first four, and `…` stands for them. It never holds a position.
 
 `trk` is the watch's track of the walk, at most 400 points thinned evenly,
 as base64 of big-endian int16 `x, y` pairs on that grid, like a route's

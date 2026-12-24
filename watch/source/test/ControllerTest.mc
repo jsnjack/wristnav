@@ -743,6 +743,50 @@ function controllerRidesOnThePhonesPositions(logger as Logger) as Boolean {
     return Fixtures.near(c.recordedMetres() as Float, 333.6f, 0.5f);
 }
 
+//! The summary tells the phone what GPS did, also in a later hello, and the
+//! next recording begins a timeline of its own.
+(:test)
+function controllerSendsTheGpsTimelineWithTheSummary(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 5.0f, 0);
+    c.checkGps(c.millis() + c.GPS_LOST_MS - 1000);
+    c.checkGps(c.millis() + c.GPS_LOST_MS);
+    c.checkGps(c.millis() + c.GPS_LOST_MS + 1000);
+    var text = c.summaryMessage(false)["gps"] as String;
+    logger.debug(text);
+    Test.assertEqual(text.find(c.version() + ";") as Number, 0);
+    var asked = text.find(" phone asked") as Number;
+    var fix = text.find(" fix") as Number;
+    var lost = text.find(" lost") as Number;
+    Test.assert(asked < fix && fix < lost);
+    // Lost is noted once.
+    Test.assert((text.substring(lost + 5, null) as String).find(" lost") == null);
+    c.finishWalk(false);
+    Test.assertEqual(c.helloMessage()["gps"] as String, text);
+    var next = c.summaryMessage(false)["gps"] as String;
+    c.summaryDelivered((c.summary as Dictionary)["end"] as Number);
+    return next.find(" lost") == null && next.find("on since the last recording") != null;
+}
+
+//! A long recording's timeline keeps how GPS started and the latest, within
+//! its limit.
+(:test)
+function gpsTimelineDropsTheOldestButTheStart(logger as Logger) as Boolean {
+    var t = new GpsTimeline();
+    t.add("10:00:00", "on");
+    t.add("10:00:15", "fix");
+    Test.assertEqual(t.text(), "10:00:00 on;10:00:15 fix");
+    for (var i = 0; i < 200; i++) {
+        t.add("11:00:00", "lost " + i);
+    }
+    var text = t.text();
+    Test.assert(text.length() <= t.MAX_CHARS + 2);
+    Test.assertEqual(text.find("10:00:00 on;10:00:15 fix;11:00:00 lost 0;11:00:00 lost 1;…;") as Number, 0);
+    Test.assert(text.find("lost 199") != null);
+    t.clear();
+    return t.text().equals("");
+}
+
 //! The free ride's messages fit the bar in a readable size, and its widest
 //! numbers fit left of the time.
 (:test)

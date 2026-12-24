@@ -395,6 +395,10 @@ class NavController {
     private var _phoneGpsHeardMs as Number = -1;
     private var _phoneGpsBlocked as Boolean = false;
     private var _phoneGpsTold as Boolean = false;
+    // What GPS did during this recording, for the phone's gps.log, and
+    // whether the watch's own GPS has no fix there (noteOwnFix, checkOwnFix).
+    private var _timeline as GpsTimeline = new GpsTimeline();
+    private var _ownLost as Boolean = true;
     //! How many requests for the phone's position went out; tests read it.
     public var phoneGpsAsks as Number = 0;
     // The distance the activity missed while the watch had no GPS (metres,
@@ -471,9 +475,25 @@ class NavController {
     //! Runs every second from tick: restarts a quiet GPS, and makes a change
     //! that had to wait.
     function checkGps(time as Number) as Void {
+        checkOwnFix(time);
         restartGpsIfQuiet(time);
         applyGps(time);
         checkStuck(time);
+    }
+
+    //! Adds to the recording's GPS timeline, which goes to the phone with
+    //! the summary.
+    private function noteGps(what as String) as Void {
+        _timeline.add(Log.clock(), what);
+    }
+
+    //! Notes, once, that the watch's own GPS had no fix for GPS_LOST_MS,
+    //! also while the phone's positions stand in.
+    private function checkOwnFix(time as Number) as Void {
+        if (!_ownLost && !ended && time - _ownFixMs >= GPS_LOST_MS) {
+            _ownLost = true;
+            noteGps("lost");
+        }
     }
 
     //! Notes, once, a GPS that has sent no event at all for GPS_STUCK_MS
@@ -487,6 +507,7 @@ class NavController {
         }
         gpsStuck = true;
         Log.line("gps: stuck, no event in " + (time - _gpsFirstOnMs) / 1000 + " s since it started");
+        noteGps("stuck");
         if (!fromPhone && !_phoneGpsTold) {
             Buzz.long();
             Buzz.light();
@@ -507,6 +528,7 @@ class NavController {
             gpsRunning = false;
             _gpsRestart = false;
             _gpsChangedMs = time;
+            noteGps("off");
             if (_gpsStarted) {
                 Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:onPosition));
                 Log.line("gps: off");
@@ -541,6 +563,7 @@ class NavController {
         if (!(Position has :hasConfigurationSupport) || gpsDefault()) {
             Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
             Log.line("gps: on, system default");
+            noteGps("on, system default");
             return;
         }
         var configuration = Position.CONFIGURATION_GPS;
@@ -558,6 +581,7 @@ class NavController {
             :configuration => configuration
         }, method(:onPosition));
         Log.line("gps: on, " + name);
+        noteGps("on, " + name);
     }
 
     //! True while GPS is on but has no fix: before the first one, or when
@@ -624,6 +648,7 @@ class NavController {
                     gpsReady = _ownFixMs >= 0;
                 }
                 Log.line("phone gps: not needed");
+                noteGps("phone off");
                 sendPhoneGps(false);
                 WatchUi.requestUpdate();
             }
@@ -634,6 +659,7 @@ class NavController {
             _phoneGpsSince = time;
             _phoneGpsHeardMs = -1;
             Log.line("phone gps: asking, the watch has no fix");
+            noteGps("phone asked");
         }
         var wait = _phoneGpsHeardMs >= 0 && !_phoneGpsBlocked ? PHONE_GPS_RENEW_MS : PHONE_GPS_RETRY_MS;
         if (first || time - _phoneGpsAskedMs >= wait) {
@@ -692,6 +718,7 @@ class NavController {
             if (blocked != _phoneGpsBlocked) {
                 _phoneGpsBlocked = blocked;
                 Log.line(blocked ? "phone gps: its app must be opened" : "phone gps: searching");
+                noteGps(blocked ? "phone needs its app" : "phone searching");
                 WatchUi.requestUpdate();
             }
             return;
@@ -716,6 +743,7 @@ class NavController {
             fromPhone = true;
             guidance.lagSeconds = PHONE_GPS_LAG_SECONDS;
             Log.line("phone gps: in use");
+            noteGps("phone in use");
             showToast("Phone GPS");
         }
         measure((lat as Numeric).toDouble(), (lon as Numeric).toDouble(), true);
@@ -729,6 +757,10 @@ class NavController {
         _gpsEverHeard = true;
         gpsStuck = false;
         _ownFixMs = millis();
+        if (_ownLost) {
+            _ownLost = false;
+            noteGps("fix");
+        }
         if (fromPhone) {
             fromPhone = false;
             guidance.lagSeconds = 0.0f;
@@ -1318,6 +1350,12 @@ class NavController {
             stopNavigation(true);
         }
         keepSummary(message);
+        // The next recording's timeline begins here, with the GPS as it is.
+        _timeline.clear();
+        _ownLost = true;
+        if (gpsRunning) {
+            noteGps("on since the last recording");
+        }
         ended = true;
         summary = message["sum"] as Dictionary;
         summarySent = false;
@@ -1376,7 +1414,8 @@ class NavController {
             "ride" => recorder.isRide() ? 1 : 0,
             "garmin" => garmin ? 1 : 0
         }) as Dictionary;
-        var message = {"t" => "stop", "sum" => sum} as Dictionary;
+        // The version first: which build this ran on.
+        var message = {"t" => "stop", "sum" => sum, "gps" => version() + ";" + _timeline.text()} as Dictionary;
         // The track lies on the grid of the walk it was walked on.
         var grid = projection != null ? projection : _endedGrid;
         if (grid != null) {
@@ -1597,6 +1636,7 @@ class NavController {
         recorder.pause();
         _ridePaused = false;
         Log.line("recording: paused");
+        noteGps("paused");
         Buzz.short();
     }
 
@@ -1607,6 +1647,7 @@ class NavController {
         }
         recorder.start(riding);
         Log.line("recording: on");
+        noteGps("recording");
         showToast("Recording");
         Buzz.short();
     }
@@ -1838,11 +1879,14 @@ class NavController {
     //! each frame took measure what GPS and drawing cost (docs/simulator.md).
     private function logHeartbeat() as Void {
         var stats = System.getSystemStats();
-        Log.line("alive: gps " + (gpsRunning ? "on" : "off") + ", " + _gpsEvents + " events, accuracy " + _gpsAccuracy
-            + ", watch accuracy " + Position.getInfo().accuracy + ", fix " + hasFix + (fromPhone ? " from the phone" : "") + ", recording " + recorder.isRecording()
-            + ", free " + stats.freeMemory / 1024 + " KB, battery " + stats.battery.format("%.1f") + "%");
-        Log.line("alive: " + _fixes + " fixes, " + _fixRedraws + " redrew; " + _frames + " frames, "
-            + (_frames > 0 ? _frameMs / _frames : 0) + " ms average, " + _frameMaxMs + " ms longest");
+        // One short line: the watch keeps only the last 10 KB of the log, and
+        // these were two fifths of it. A state shows only when it is unusual.
+        Log.line("alive: " + _gpsEvents + " gps, accuracy " + _gpsAccuracy + "/" + Position.getInfo().accuracy
+            + (gpsRunning ? "" : ", gps off") + (hasFix ? "" : ", no fix") + (fromPhone ? ", phone gps" : "")
+            + (recorder.isRecording() ? "" : ", not recording")
+            + ", " + _fixes + " fixes " + _fixRedraws + " redrew, " + _frames + " frames "
+            + (_frames > 0 ? _frameMs / _frames : 0) + "/" + _frameMaxMs + " ms, "
+            + stats.freeMemory / 1024 + " KB, " + stats.battery.format("%.1f") + "%");
         _gpsEvents = 0;
         _fixes = 0;
         _fixRedraws = 0;
@@ -1867,6 +1911,7 @@ class NavController {
         if (accuracy != _gpsAccuracy) {
             if (accuracy < Position.QUALITY_USABLE || _gpsAccuracy < Position.QUALITY_USABLE) {
                 Log.line("gps: accuracy " + accuracy);
+                noteGps("accuracy " + accuracy);
             }
             _gpsAccuracy = accuracy;
         }
@@ -2565,6 +2610,7 @@ class NavController {
                 _ridePaused = false;
                 recorder.start(riding);
                 Log.line("recording: on after the ride");
+                noteGps("recording");
             }
             return;
         }
@@ -2577,6 +2623,7 @@ class NavController {
             recorder.pause();
             _ridePaused = true;
             Log.line("recording: paused for the ride");
+            noteGps("aboard");
         }
     }
 
@@ -2662,6 +2709,9 @@ class NavController {
             }
             if (unsent.hasKey("trkt")) {
                 hello["trkt"] = unsent["trkt"];
+            }
+            if (unsent.hasKey("gps")) {
+                hello["gps"] = unsent["gps"];
             }
         }
         return hello;

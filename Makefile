@@ -46,7 +46,7 @@ INSTALL_PAGE := jsnjack/android-apps
 
 .NOTPARALLEL:
 .PHONY: lock check vet build watch demo apk test test-watch test-android lint lint-android android-check \
-        screenshots phone-screenshots phone-maps route-check install install-watch logs release-preflight release-apk release publish-apk \
+        screenshots phone-screenshots phone-maps route-check install install-watch logs gps-log release-preflight release-apk release publish-apk \
         agents-size standards clean version need-sdk need-key need-podman
 
 check: vet build test lint agents-size
@@ -179,6 +179,11 @@ install-watch: $(PRG)
 # Phone diagnostics: watch link status, failed sends and errors. Positions and keys are never logged.
 logs:
 	adb logcat -s Wristnav
+
+# What GPS did on the last walks and rides, on the watch and the phone; the
+# phone keeps it, so the watch need not be connected.
+gps-log:
+	@adb exec-out cat /sdcard/Android/data/io.github.jsnjack.wristnav/files/gps.log
 
 release-preflight:
 	@command -v grm >/dev/null 2>&1 || { echo "Install grm from https://github.com/jsnjack/grm"; exit 1; }

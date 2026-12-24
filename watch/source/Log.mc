@@ -7,7 +7,12 @@ import Toybox.System;
 module Log {
     //! Writes one line after the time of day.
     function line(text as String) as Void {
+        System.println(clock() + " " + text);
+    }
+
+    //! The time of day, as 23:59:59.
+    function clock() as String {
         var t = System.getClockTime();
-        System.println(t.hour.format("%02d") + ":" + t.min.format("%02d") + ":" + t.sec.format("%02d") + " " + text);
+        return t.hour.format("%02d") + ":" + t.min.format("%02d") + ":" + t.sec.format("%02d");
     }
 }

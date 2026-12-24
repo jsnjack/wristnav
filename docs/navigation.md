@@ -418,6 +418,16 @@ not the cause. Owners of the FR255 report the same with the watch's own
 activities ([one of the
 threads](https://forums.garmin.com/sports-fitness/running-multisport/f/forerunner-255-series/375069/19-18-forerunner-255-permanently-loosing-gps-during-bike-rides)).
 
+**`make gps-log`** prints what GPS did on the last hundred or so walks and
+rides, from the phone. The watch's log holds 17 minutes of a ride with a
+route and Android's a few hours, so losses could not be looked into later.
+Since 0.43 the watch notes when GPS went on and off, found or lost its fix
+and what the phone answered (`GpsTimeline`), and sends that with the walk's
+summary ("gps", [protocol.md](protocol.md#the-walks-summary)). The phone adds
+what its own GPS did (`nav.GpsLog`). The file is
+`Android/data/io.github.jsnjack.wristnav/files/gps.log`; it holds no positions
+and does not go into Android's backup.
+
 A GPS that has sent no event at all for 8 minutes since the app switched it
 on may be stuck (`NavController.checkStuck`): the watch buzzes once and
 says "Restart the watch", unless the phone's GPS stands in. The first event
@@ -514,11 +524,13 @@ line holds a position.
 On the watch (`WRISTNAV.TXT`, [simulator.md](simulator.md#crashes-on-the-watch)),
 every minute:
 
-- `alive: gps on, …, battery 87.5%`: the battery level, to compare an
-  hour with and without "GPS only", next to the fix accuracy.
-- `alive: 60 fixes, 22 redrew; 25 frames, 41 ms average, 120 ms longest`:
-  how many fixes redrew the screen, and the time `MapView.onUpdate` took on
-  the watch itself, where simulator timings mean nothing.
+- `alive: 60 gps, accuracy 4/4, 60 fixes 22 redrew, 25 frames 41/120 ms,
+  382 KB, 87.5%`: the GPS events; the accuracy of the last one and the one
+  the watch itself reports; how many fixes redrew the screen; the average
+  and the longest time `MapView.onUpdate` took on the watch itself, where
+  simulator timings mean nothing; free memory; and the battery level, to
+  compare an hour with and without "GPS only". "gps off", "no fix", "phone
+  gps" and "not recording" show only when true.
 
 A route that answers a reroute request says `…, 6 s after the reroute request`.
 

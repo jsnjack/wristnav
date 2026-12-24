@@ -45,6 +45,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     NavDelegate.mc         buttons and the pause menu
     Recorder.mc Buzz.mc    activity recording and vibration patterns
     PhoneLink.mc Format.mc phone transmit/receive; distance, time and pace text
+    GpsTimeline.mc         what GPS did during a recording, sent with its summary for the phone's gps.log
     Log.mc                 the app log, GARMIN/Apps/LOGS/WRISTNAV.TXT on the watch (docs/simulator.md)
     Demo.mc                (:demo) walk with a missed turn and reroute; (:live) empty stub
     test/                  (:test) unit tests and fixtures, run in the simulator
@@ -61,7 +62,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     watch/Protocol.kt      every message to and from the watch
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
-    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); HistoryLog
+    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); GpsLog (gps.log); HistoryLog
     history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Speeds, Heatmap, Estimate, Sketch (the map behind a journey in the list), FreeNames (a free ride named by where it went); the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi, Sketches (drawn and kept), SavedRoutesUi
@@ -91,6 +92,7 @@ make phone-maps     # real OpenFreeMap maps for those screens (headless Chrome),
 make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav
+make gps-log        # what GPS did on the last walks and rides, watch and phone; read it first on a GPS complaint
 make release        # validate, GitHub release (APK + PRG), then the APK on the install page
 make publish-apk    # put the signed APK on the install page again (retry)
 make standards      # refresh AGENTS.*.md and scripts/headless-gui.sh

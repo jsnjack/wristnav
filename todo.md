@@ -33,6 +33,9 @@ run `adb logcat -G 16M`; after it, save `adb logcat -d -s Wristnav` and copy
 - [ ] **The phone's GPS** (docs/navigation.md, "The phone's GPS"): it took
   over within 19 s on the ride with a route of 23 December 2026. Check how late
   its positions are, and that they keep coming with the phone's screen off.
+- [ ] **GPS losses**, built 2026-12-24: after rides, read
+  `make gps-log`. Does GPS come back with a restart every 5 minutes, and how
+  long after one?
 - [ ] **Phone GPS set-up:** not yet tried on the real phone. Check that Android
   links the FR255, that `companion: the watch is connected` shows in the log
   after the app was swiped away, and that a free ride started on the watch then

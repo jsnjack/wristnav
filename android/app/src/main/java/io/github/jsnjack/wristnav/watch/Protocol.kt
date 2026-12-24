@@ -158,6 +158,8 @@ data class WatchSummary(
     val trackAt: List<Instant> = emptyList(),
     /** The rides on public transport, in order; empty from a watch app before 0.26. */
     val rides: List<RideTaken> = emptyList(),
+    /** What the watch's GPS did, for [io.github.jsnjack.wristnav.nav.GpsLog]; empty from a watch app before 0.43. Never a position. */
+    val gps: String = "",
 ) {
     /** From the start to the end on the watch, stops and pauses included. */
     val totalSeconds: Long get() = Duration.between(start, end).seconds
@@ -469,6 +471,7 @@ object Protocol {
             track = track,
             trackAt = times(map["trkt"] as? String, Instant.ofEpochSecond(start)).takeIf { it.size == track.size }.orEmpty(),
             rides = (sum["rides"] as? List<*>).orEmpty().mapNotNull { rideTaken(it as? List<*>) },
+            gps = map["gps"] as? String ?: "",
         )
     }
 

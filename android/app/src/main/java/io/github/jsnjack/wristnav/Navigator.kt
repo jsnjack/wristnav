@@ -16,6 +16,7 @@ import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.HistoryRecorder
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.OwnSpeeds
+import io.github.jsnjack.wristnav.nav.GpsLog
 import io.github.jsnjack.wristnav.nav.ModePlans
 import io.github.jsnjack.wristnav.nav.ModeTimes
 import io.github.jsnjack.wristnav.nav.NavState
@@ -222,13 +223,19 @@ class Navigator(private val context: Context) {
      */
     val phoneGpsTakesOver: StateFlow<Boolean> = mutableTakesOver
 
+    /** What GPS did on the last walks and rides, for `make gps-log`. */
+    private val gpsLog = GpsLog({ context.getExternalFilesDir(null)?.let { File(it, GpsLog.NAME) } }, scope)
+
     private val phoneGps = PhoneGps(
         watch = watch,
         scope = scope,
         allowed = { location.hasExactPermission() && (onScreen || serviceHasLocation || (takesOver() && !serviceRefused)) },
         fixes = location::fixes,
         clock = SystemClock::elapsedRealtime,
-        log = { Log.i(WatchLink.TAG, it) },
+        log = {
+            Log.i(WatchLink.TAG, it)
+            gpsLog.line(it)
+        },
     )
 
     /** The phone's GPS runs for the watch. */
@@ -287,6 +294,11 @@ class Navigator(private val context: Context) {
             }
         }
         watch.onMessage = { message ->
+            when (message) {
+                is WatchMessage.Stop -> message.summary?.let(gpsLog::walk)
+                is WatchMessage.Hello -> message.summary?.let(gpsLog::walk)
+                else -> Unit
+            }
             if (message is WatchMessage.PhoneGps) {
                 phoneGps.asked(message.wanted)
             } else {
