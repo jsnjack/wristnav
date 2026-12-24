@@ -161,10 +161,15 @@ only Save to Garmin also keeps the Garmin activity, which then syncs to
 Garmin Connect. Both end navigation on the phone too: the watch sends
 `stop` with the walk's summary and the way walked
 ([protocol.md](protocol.md#the-walks-summary)). BACK in the pause menu
-leaves the walk paused, with a grey dot, and START resumes it. When the
+leaves the walk paused, with a grey dot, and START resumes it. During
+a manual pause the receiver stays on. Guidance, turn alerts, reroutes,
+arrival and the saved track wait for resume. The first new position starts
+a new distance measurement. When the
 system closes the app the recording ends as with End walk, and its summary
 reaches the phone with the next hello (`NavController.stop`). When the phone
 stops the walk the recording carries on as a free one (see "Free ride").
+This clears the transit screen and resumes a recording paused automatically
+for a vehicle. A manual pause stays in effect.
 
 The walk's summary page follows: a tick, "Walk ended" ("Ride ended", or
 "Saved to Garmin"), the destination, the start and end times, and the
@@ -321,10 +326,13 @@ path leaves out the rides too.
 
 Until the first fix a ring turns round the screen's edge, a quarter of it
 moving on each second (`MapView.drawGpsRing`), and the first fix buzzes once,
-as the watch's own activities do. When fixes stop for 10 s, as in a tunnel,
-the line under the clock says "GPS lost", the walker turns grey and the ring turns
-again; the next fix redraws at once. The timer behind this ticks every
-second (`NavController.tick`) and checks the phone every fifth tick.
+as the watch's own activities do. A watch fix expires after 10 s and a phone
+fix after 20 s from measurement. On expiry the line under the clock says
+"GPS lost", the walker turns grey and the ring turns again. The waiting
+page goes back to "Finding GPS…". A stale position cannot start a reroute
+or advance guidance on a new route. The next fix redraws at once.
+`NavController.tick` runs every second and checks the phone link every
+fifth tick.
 
 GPS runs from the app's start until the app closes after the walk, also
 while the recording is paused, as in the watch's own activities. The summary
@@ -373,39 +381,12 @@ The app had restarted its location events at 18:40:31, 18:42:31 and
 restart. So the log cannot tell a dead GPS from a slow one: this watch sends
 no event while it searches.
 
-Version 0.40 answered with two changes that made it worse. It started GPS
-without naming the satellites, believing that the watch then chooses them,
-but Connect IQ's default is GPS alone. It also restarted a silent GPS at most
-every 10 minutes. On 23 December 2026 both rides with it lost GPS for good:
-the first fixes came within 10 s, the events stopped after about 1.5 minutes
-and 50 s, and none came again in the 5 and 10 minutes until the rides ended.
-
-The satellites are a suspect, not a proven cause. For: the starts with GPS
-alone on 23 December both failed, while whole rides ran with all systems.
-Against: 0.38 lost GPS in mid-ride too, on 21 December at 20:51 and 21:18.
-It used GPS alone for every other silent restart, so by its code the recovery
-of 20:55 that day, which then ran for 22 minutes, and the first fix of
-18:46 on 22 December came with GPS alone. Those log lines were not kept.
-What stops the watch's GPS is still not known. So the app now does this:
-
-- **It starts with all satellite systems on both bands**
-  (`NavController.enableGps`), as in the versions before 0.40.
-- **It keeps trying after a lost fix.** GPS that had a fix and then sends
-  nothing for 30 s restarts (off, then on 2 s later), again every 5 minutes
-  until it is back (`NavController.restartGpsIfQuiet`). The recoveries seen
-  came up to 157 s after a restart, and a restart ends the search. Until
-  0.42 it was 3 minutes, which left little room for a slower one.
-- **It tries both choices.** From the first restart of a GPS that sent
-  nothing since it started, every other start asks for GPS alone
-  (`NavController.gpsDefault`).
-- **It lets the first search run.** GPS that sends nothing for 60 s before
-  its first fix restarts once, and then at most every 10 minutes.
-- **It leaves GPS on until it closes**, the trial above.
-- **It counts time from its own start** (`NavController.millis`). The
-  watch's timer becomes negative about 25 days after a restart; against
-  that, "never" as a negative time meant "just now", and the app would not
-  have switched GPS on at all until the next restart. This was found in the
-  code and caused none of the four failures, whose logs show GPS going on.
+Version 0.40 used the default satellite configuration and allowed only
+one restart every 10 minutes. On 23 December 2026 both rides with that
+version found GPS within 10 s. Events stopped after about 1.5 minutes and
+50 s respectively and never resumed during the remaining 5 and 10 minutes.
+Earlier versions also lost GPS mid-ride, including 0.38 at 20:51 and 21:18
+on 21 December. The logs cannot isolate the effect of satellite choice.
 
 The evening of 23 December, with 0.42, the watch's GPS stopped on both
 rides again: from 18:46:59 to the end or nearly, 5 minutes later; and from
@@ -418,36 +399,74 @@ not the cause. Owners of the FR255 report the same with the watch's own
 activities ([one of the
 threads](https://forums.garmin.com/sports-fitness/running-multisport/f/forerunner-255-series/375069/19-18-forerunner-255-permanently-loosing-gps-during-bike-rides)).
 
-**`make gps-log`** prints what GPS did on the last hundred or so walks and
-rides, from the phone. The watch's log holds 17 minutes of a ride with a
-route and Android's a few hours, so losses could not be looked into later.
-Since 0.43 the watch notes when GPS went on and off, found or lost its fix
-and what the phone answered (`GpsTimeline`), and sends that with the walk's
-summary ("gps", [protocol.md](protocol.md#the-walks-summary)). The phone adds
-what its own GPS did (`nav.GpsLog`). The file is
-`Android/data/io.github.jsnjack.wristnav/files/gps.log`; it holds no positions
-and does not go into Android's backup.
+### Recovering a watch fix
 
-A GPS that has sent no event at all for 8 minutes since the app switched it
-on may be stuck (`NavController.checkStuck`): the watch buzzes once and
-says "Restart the watch", unless the phone's GPS stands in. The first event
-clears it. If GPS stays silent again, the log says which start it was and
-how the app closed before it.
+- **Keep the same satellites.** On the FR255, every start and retry requests
+  GPS, GLONASS, Galileo and BeiDou on L1 and L5. If the device lacks that
+  configuration, `NavController.gpsConfiguration` tries all systems on L1,
+  then the system default. Loading a route never changes the selection.
+- **Give a new loss a prompt retry.** After a usable fix, 30 s without a
+  position restarts the location events. A continuous outage then gets
+  one retry every 5 minutes, giving a slow search time to finish. Before
+  the first usable fix the intervals are 60 s and 10 minutes. Each retry
+  leaves at least 2 s between switching off and on. A poor but live fix
+  keeps the search running. A cached position or an empty event cannot
+  postpone a restart (`NavController.restartGpsIfQuiet`).
+- **Confirm recovery.** Three consecutive usable or good fixes at most
+  2.5 s apart reset the retry timer. Poor, cached or empty events interrupt
+  the sequence. In a simulator replay, 11 good fixes ended 20 s after the
+  previous restart. Version 0.44 waited another 280 s to retry after that
+  second loss. The same replay now takes 30 s. The second loss on the
+  overnight ride came long enough after the previous restart that both
+  versions would retry after 30 s.
+- **Warn during a ride too.** After 8 minutes since the last usable watch
+  fix or the first start, if neither device has a fresh position, the watch
+  buzzes once and says "Restart the watch" (`NavController.checkStuck`).
+  Phone setup and power warnings take priority. A fresh phone fix hides
+  the warning. A usable watch fix clears it. The check skips pauses and
+  public transport.
+- **Use time since app start.** `NavController.millis` handles the watch
+  timer turning negative after about 25 days of uptime. This matters for
+  timers that use negative values for "never".
+
+**`make gps-log`** reads GPS history from the phone. Since 0.43 the watch
+sends `GpsTimeline` with the recording's summary
+([protocol.md](protocol.md#the-walks-summary)). It records watch losses
+even while the phone guides. The event count and quality at loss help
+distinguish silence from callbacks without a usable fix. Each retry says
+whether the receiver was silent or sent events without a position.
+Switches to phone guidance include the age of the fix. The phone adds
+its own events (`nav.GpsLog`). The file
+`Android/data/io.github.jsnjack.wristnav/files/gps.log` holds no positions
+and stays out of Android's backup.
 
 ### The phone's GPS
 
-The last resort. When the watch's own GPS has had no fix for 15 s during a
-running recording, the watch asks the phone for its position
-(`NavController.checkPhoneGps`, "pos" in [protocol.md](protocol.md)), and
-goes on searching itself. The phone's positions then move the map, the
-guidance, the track and the reroutes; a toast says "Phone GPS", and the free
-ride's strip says so while no street is known. The first fix of the watch's
-own GPS takes over at once ("Watch GPS is back"). It is not asked for while
-paused, nor from a ride's stop until the walker is off, which go by the timetable.
+After 15 s without a usable watch fix during a recording, the watch asks
+the phone for its position (`NavController.checkPhoneGps`, `pos` in
+[protocol.md](protocol.md#the-phones-position)). It keeps searching.
+Requests stop during pauses, at a public transport stop (within 40 m)
+and aboard the vehicle. If GPS disappears on the approach, the timetable
+can appear up to 300 m away. Backup and warnings still work there.
 
-- **Late:** a position comes about every 3 s and about 3 s late, so both turn
-  alerts come that much earlier (`Guidance.lagSeconds`). The 3 s are an
-  estimate from the link's times, not measured with "pos".
+"Phone GPS" means the phone now supplies the map, guidance, track and
+reroutes. A fresh phone position stays in use until the watch confirms
+recovery with three fixes ("Watch GPS is back"). If the phone is unavailable
+or its fix expires, even a poor live watch fix can guide while the watch
+keeps asking for help. If the phone expires during recovery, the newest
+usable watch fix can take over immediately if it is newer and less than
+10 seconds old. It keeps its original timestamp. A late phone position
+cannot rewind a poor watch fix already used for guidance or distance.
+After such a reply the watch gives the phone time to catch up, accepting
+usable fixes immediately and poor ones again once the displayed point
+is eight seconds old.
+
+- **Delay.** The watch measures the age of each fix from the phone's
+  timestamp in whole seconds. It advances both turn alerts by the distance
+  travelled during that delay (`Guidance.lagSeconds`), even when the first
+  alert uses the configured minimum distance. The track uses measurement
+  time. The phone queues its newest position separately from its newest
+  status, so a power warning cannot displace a waiting fix.
 - **Distance:** Connect IQ cannot give the activity a position, so its own
   distance leaves the stretch out. The watch measures it by the positions
   and adds what the activity missed (`NavController.recordedMetres`) on its
@@ -486,9 +505,8 @@ paused, nor from a ride's stop until the walker is off, which go by the timetabl
 ## Battery
 
 GPS uses most of the watch's power during a walk or ride. The app asks for
-all satellite systems on both bands, L1 and L5 (`NavController.enableGps`;
-see "GPS"), or on L1 where the watch has one band. The phone's "GPS only" setting (the sixth
-`cfg` value) asks for GPS alone. A changed setting restarts a running GPS.
+all satellite systems on both bands, L1 and L5, throughout the recording
+(see [Recovering a watch fix](#recovering-a-watch-fix)).
 
 Besides GPS, drawing the map is the app's main work, so it draws as little
 as it can (`NavController.updatePosition`, `MapView`):
@@ -501,27 +519,42 @@ as it can (`NavController.updatePosition`, `MapView`):
   0.8 m/s), GPS wander must reach 4 m. At 1.1 px per metre a walker's map
   redraws about every second near a turn and every other second far from
   one, and standing at a traffic light costs no drawing. Near a turn the
-  junction view zooms on each fix, which redraws too. The data page
-  redraws on every fix, since its timer runs, and so does the arrival page
-  while a recording runs.
+  junction view zooms on each fix, which redraws too.
+- While cycling straight on the route with watch GPS, the display can wait
+  one more fix if the movement is under 6 px and the rounded turn distance
+  stays the same. This applies only beyond 250 m and outside the first
+  alert distance. The next fix draws immediately. If it never comes,
+  the timer catches up the map. Every accepted fix still reaches guidance,
+  recording and alert checks. Phone positions use the normal movement
+  thresholds and switching sources redraws immediately.
+- The data, arrival and free pages refresh their timers every second
+  while recording, even when GPS is lost. Transit pages refresh when
+  countdown text, departures, stop progress or other visible state changes.
+  Each frame reads the activity at most once and uses the same estimate
+  for arrival time and remaining minutes.
 - Each drawing reads only what can be on the screen: the grid box around the
-  visible map, the round screen above the turn panel.
+  visible map between the clock strip and the turn panel.
   Route and track segments wholly beyond one side of it are skipped, and
   where the route lies more than 100 m beyond the box, `drawRoute` skips ahead along it to the first
   point that may be on it, so a 10 km route costs about as much to draw as a
   short one. Streets come from a lookup by area with a limit per frame
   ([streets.md](streets.md)), because a call that runs too long closes the
   app.
-- The waiting page redraws once, when GPS becomes ready. While GPS searches
-  or is lost, any page but the data page redraws every second for the ring.
-- A street chunk from the phone redraws once it is indexed, so the streets
-  fill in chunk by chunk. A frame reads the phone link from the last 5-second check
+- The waiting page redraws once when GPS becomes ready. While GPS searches
+  or is lost, only the map, waiting and free pages animate a GPS ring.
+- A street chunk redraws the map only when visible. The data and free pages
+  still repaint every second while recording. A pending routine request
+  covers both a fix and timer tick in that second. Controls, guidance events,
+  source changes and warnings can request an immediate update. The watch
+  reuses clock and ETA text while the displayed minutes and clock format
+  match, the turn layout while the name and displayed distance match, and
+  the free page's fitted bottom line while its text matches. Each frame
+  repaints the whole page, including after menus and theme changes. A frame reads the phone link from the last 5-second check
   instead of asking the system.
 
-The phone does no periodic work: it reads its position only when it plans
-or sends from a chosen start (not for a switch of mode within a minute),
-sends to the watch only when there is something new, and retries a failed
-street download after 15 s, 30 s, 60 s … up to 5 minutes while the walk lasts.
+The phone reads its position for planning and for GPS backup when the
+watch requests it. It retries failed street downloads after 15 s, 30 s,
+60 s and so on up to 5 minutes while the walk lasts.
 
 ### Measuring a walk
 
@@ -537,7 +570,7 @@ every minute:
   the watch itself reports; how many fixes redrew the screen; the average
   and the longest time `MapView.onUpdate` took on the watch itself, where
   simulator timings mean nothing; free memory; and the battery level, to
-  compare an hour with and without "GPS only". "gps off", "no fix", "phone
+  measure battery use per hour. "gps off", "no fix", "phone
   gps" and "not recording" show only when true.
 
 A route that answers a reroute request says `…, 6 s after the reroute request`.

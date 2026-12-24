@@ -145,7 +145,7 @@ class ProtocolTest {
         // The way walked: (0, 10), (-20, 190) on the walk's grid, as the watch's Codec.points writes it.
         val track = Base64.getEncoder().encodeToString(byteArrayOf(0, 0, 0, 10, -1, -20, 0, -66))
         val sum = mapOf(
-            "ids" to listOf(7, 8), "dest" to "Cafe", "start" to 1_765_215_000, "end" to 1_765_217_000,
+            "ids" to listOf(7, 8), "fid" to 12, "dest" to "Cafe", "start" to 1_765_215_000, "end" to 1_765_217_000,
             "dist" to 2310.5, "timer" to 1864, "aboard" to 0, "hr" to 112, "hrmax" to 141, "asc" to 4,
             "arr" to 1_765_216_900, "ride" to 0, "garmin" to 1, "lat0" to Fixtures.ORIGIN.lat, "lon0" to Fixtures.ORIGIN.lon,
         )
@@ -154,6 +154,7 @@ class ProtocolTest {
         val stop = Protocol.parse(mapOf("t" to "stop", "sum" to sum, "trk" to track, "trkt" to times)) as WatchMessage.Stop
         val summary = stop.summary!!
         assertEquals(listOf(7, 8), summary.routeIds)
+        assertEquals(12, summary.freeId)
         assertEquals("Cafe", summary.destination)
         assertEquals(1_765_215_000L, summary.start.epochSecond)
         assertEquals(2000L, summary.end.epochSecond - summary.start.epochSecond)
@@ -232,10 +233,9 @@ class ProtocolTest {
     }
 
     @Test
-    fun gpsOnlyReachesTheWatchAsTheSixthValue() {
-        val values = SettingsValues(gpsOnly = true)
-        assertEquals(1, values.session(TravelMode.WALK).watch.toList()[5])
-        assertEquals(1, values.session(TravelMode.CYCLE).watch.toList()[5])
+    fun legacySatelliteSlotStaysZeroWithoutShiftingColourOrSpeed() {
+        val values = SettingsValues(watchColours = WatchColours.LIGHT)
+        assertEquals(listOf(1, 0, 2, 516), values.session(TravelMode.CYCLE, 5.156).watch.toList().drop(4))
     }
 
     @Test
@@ -259,8 +259,8 @@ class ProtocolTest {
 
     @Test
     fun theWatchAsksHereWithItsPositionHeadingAndMode() {
-        val ride = Protocol.parse(mapOf("t" to "here", "lat" to 52.3755, "lon" to 4.896, "hdg" to 270, "ride" to 1))
-        assertEquals(WatchMessage.Here(LatLon(52.3755, 4.896), 270, walking = false), ride)
+        val ride = Protocol.parse(mapOf("t" to "here", "fid" to 3, "qid" to 4, "lat" to 52.3755, "lon" to 4.896, "hdg" to 270, "ride" to 1))
+        assertEquals(WatchMessage.Here(LatLon(52.3755, 4.896), 270, walking = false, requestId = 4, freeId = 3), ride)
         val walk = Protocol.parse(mapOf("t" to "here", "lat" to 52.3755, "lon" to 4.896, "ride" to 0)) as WatchMessage.Here
         assertTrue(walk.walking)
         assertNull(walk.heading)
@@ -272,7 +272,9 @@ class ProtocolTest {
     @Test
     fun theAnswerToHereCarriesNamesAndPositions() {
         val palace = Poi("Koninklijk Paleis met een heel lange naam erbij", PoiKind.CASTLE, LatLon(52.3731, 4.8913))
-        val message = Protocol.hereMessage(Here("Damrak", null, listOf(palace)))
+        val here = Here("Damrak", null, listOf(palace))
+        assertEquals(4, Protocol.hereMessage(here, 4)["qid"])
+        val message = Protocol.hereMessage(here)
         assertEquals(
             mapOf(
                 "t" to "here",

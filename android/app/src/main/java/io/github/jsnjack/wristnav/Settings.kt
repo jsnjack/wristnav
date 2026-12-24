@@ -35,8 +35,6 @@ data class SettingsValues(
     val routeOrder: List<Provider> = Provider.DEFAULT_ORDER,
     /** Walk or cycle, chosen on the main screen, for the next route. */
     val travelMode: TravelMode = TravelMode.WALK,
-    /** GPS alone on the watch, to save battery; otherwise it uses all satellite systems. */
-    val gpsOnly: Boolean = false,
     val watchColours: WatchColours = WatchColours.AUTO,
     /** Public transport: what to ride, which trips first, and step-free trips; the time is chosen per search. */
     val transitKinds: Set<TransitKind> = TransitOptions.CHOOSABLE,
@@ -52,7 +50,6 @@ data class SettingsValues(
             alertMetres = if (ride) rideAlertMetres else alertMetres,
             autoReroute = autoReroute,
             mode = mode,
-            gpsOnly = gpsOnly,
             colours = watchColours,
             speed = speed,
         )
@@ -68,7 +65,7 @@ class Settings(context: Context) {
     val values: StateFlow<SettingsValues> = mutableValues
 
     init {
-        // Versions before 0.2 kept routing keys here; routing needs none now.
+        // Drop obsolete routing and satellite preferences on upgrade.
         if (OLD_KEYS.any(prefs::contains)) prefs.edit { OLD_KEYS.forEach(::remove) }
     }
 
@@ -85,7 +82,6 @@ class Settings(context: Context) {
             putInt(STREET_RADIUS, next.streetRadius)
             putInt(RIDE_STREET_RADIUS, next.rideStreetRadius)
             putString(ROUTE_ORDER, Provider.formatOrder(next.routeOrder))
-            putBoolean(GPS_ONLY, next.gpsOnly)
             putString(WATCH_COLOURS, next.watchColours.name)
             putStringSet(TRANSIT_KINDS, next.transitKinds.map { it.name }.toSet())
             putString(TRANSIT_PREFERENCE, next.transitPreference.name)
@@ -130,7 +126,6 @@ class Settings(context: Context) {
         streetRadius = prefs.getInt(STREET_RADIUS, 150),
         rideStreetRadius = prefs.getInt(RIDE_STREET_RADIUS, 100),
         routeOrder = Provider.parseOrder(prefs.getString(ROUTE_ORDER, null)),
-        gpsOnly = prefs.getBoolean(GPS_ONLY, false),
         watchColours = WatchColours.parse(prefs.getString(WATCH_COLOURS, null)),
         transitKinds = prefs.getStringSet(TRANSIT_KINDS, null)
             ?.mapNotNull { name -> TransitKind.entries.firstOrNull { it.name == name } }?.toSet()
@@ -151,7 +146,6 @@ class Settings(context: Context) {
         const val STREET_RADIUS = "street_radius"
         const val RIDE_STREET_RADIUS = "ride_street_radius"
         const val ROUTE_ORDER = "route_order"
-        const val GPS_ONLY = "gps_only"
         const val WATCH_COLOURS = "watch_colours"
         const val TRANSIT_KINDS = "transit_kinds"
         const val TRANSIT_PREFERENCE = "transit_preference"
@@ -160,6 +154,6 @@ class Settings(context: Context) {
         const val BROUTER_PROFILE = "brouter_profile"
         const val BROUTER_PROFILE_VERSION = "brouter_profile_version"
         const val MAX_ID = 1_000_000_000
-        val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests")
+        val OLD_KEYS = listOf("mapbox_token", "ors_key", "mapbox_month", "mapbox_requests", "gps_only")
     }
 }

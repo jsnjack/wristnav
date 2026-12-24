@@ -30,9 +30,7 @@ class NavController {
     const TOAST_SECONDS = 5;
     //! How often the phone connection is checked when no GPS fix arrives.
     const PHONE_CHECK_MS = 5000;
-    //! The log notes GPS that has sent no event for this long, and says it
-    //! is alive every HEARTBEAT_CHECKS phone checks (a minute), so it shows
-    //! when the app stopped even when the system closes it without onStop.
+    //! Retry after this long without a new position during a ride.
     const GPS_GAP_MS = 30000;
     //! Without a fix for this long, the screen says GPS is lost.
     const GPS_LOST_MS = 10000;
@@ -47,7 +45,7 @@ class NavController {
     //! slower search would be cut off; waiting GPS_RESTART_MS left a ride of
     //! 23 December without GPS to its end.
     const GPS_REGAIN_MS = 300000;
-    //! Before its first fix, a GPS restarts only after this long without events.
+    //! Allow longer to get a position before the first usable fix.
     const GPS_SILENT_MS = 60000;
     //! GPS switches on or off at most once in this time, and not in the
     //! moment a recording ends: after GPS went off, on and off at once, the
@@ -58,23 +56,22 @@ class NavController {
     //! the summary page, seconds before the app closed (docs/navigation.md,
     //! "GPS").
     const GPS_SUMMARY_MS = 120000;
-    //! A GPS that has sent no event at all for this long since the app
-    //! switched it on may be stuck, and the screen says to restart the watch.
-    //! On 22 December 2026 the first came after 7 minutes, without a restart
-    //! (docs/navigation.md, "GPS").
+    //! Warn after a prolonged loss, including one in mid-ride. A search
+    //! on 22 December took 7 minutes even with a working receiver.
     const GPS_STUCK_MS = 480000;
-    //! The last resort: once the watch's own GPS has had no fix for this
-    //! long during a recording, the watch asks the phone for its position,
-    //! again every PHONE_GPS_RETRY_MS until the phone answers and then every
-    //! PHONE_GPS_RENEW_MS while it needs it (docs/navigation.md, "The phone's GPS").
+    //! The watch normally sends one fix per second. Allow a missed second,
+    //! but never give up a working backup for one isolated or poor fix.
+    const GPS_RECOVERY_FIXES = 3;
+    const GPS_RECOVERY_GAP_MS = 2500;
+    //! Ask the phone after this long without a usable watch position.
     const PHONE_GPS_AFTER_MS = 15000;
     const PHONE_GPS_RETRY_MS = 10000;
     const PHONE_GPS_RENEW_MS = 20000;
     //! Positions from the phone come every few seconds; without one for this
     //! long the screen says GPS is lost. One older than this is not used.
     const PHONE_GPS_LOST_MS = 20000;
-    //! About how late the phone's positions are, for the turn alerts.
-    const PHONE_GPS_LAG_SECONDS = 3.0f;
+    //! The two devices' clocks can differ slightly, and "at" uses whole seconds.
+    const PHONE_CLOCK_SKEW_SECONDS = 2;
     //! The distance by the phone's positions grows in steps of this many
     //! metres, so their wander at a standstill does not count.
     const PHONE_STEP_METRES = 8.0f;
@@ -202,8 +199,9 @@ class NavController {
     private var _endedGrid as Geo.Projection? = null;
     //! The street set the map draws.
     public var streets as Streets? = null;
-    //! A fix on the current route's grid; gpsReady is any fix, with or without a route.
+    //! The grid can retain the last point even after its source stops.
     public var hasFix as Boolean = false;
+    //! GPS has supplied a fix since we started searching, with or without a route.
     public var gpsReady as Boolean = false;
     //! GPS should run: it does from start-up until the walk ends. On the
     //! summary page nothing needs it, and it goes off as the app closes
@@ -212,15 +210,12 @@ class NavController {
     public var gpsOn as Boolean = true;
     //! Location events are on.
     public var gpsRunning as Boolean = false;
-    //! GPS has sent nothing for GPS_STUCK_MS since the app first switched
-    //! it on (checkStuck); the first event clears it.
+    //! Neither source can guide after a prolonged loss (checkStuck).
     public var gpsStuck as Boolean = false;
-    //! The position shown is the phone's: the watch's own GPS has no fix.
+    //! Phone GPS guides while the watch searches or confirms recovery.
     public var fromPhone as Boolean = false;
     //! The phone's speed at its last position, in metres per second.
     public var phoneSpeed as Float = 0.0f;
-    //! GPS alone, from the sixth "cfg" value; otherwise the watch's default (enableGps).
-    public var gpsOnly as Boolean = false;
     //! start() ran, so applyGps switches the real GPS; unit tests never do.
     private var _gpsStarted as Boolean = false;
     //! The data page instead of the map, toggled by BACK.
@@ -245,6 +240,8 @@ class NavController {
     private var _hereY as Float = 0.0f;
     private var _hereHeading as Float = 0.0f;
     private var _hereTime as Number = -1;
+    private var _hereId as Number = -1;
+    private var _freeId as Number = -1;
     // Where the request was that the current street answers.
     private var _streetX as Float = 0.0f;
     private var _streetY as Float = 0.0f;
@@ -336,6 +333,9 @@ class NavController {
     //! The minute the screen last showed: every page has the time of day, so
     //! a tick redraws it once a minute.
     private var _shownMinute as Number = -1;
+    private var _shownSecond as Number = -1;
+    private var _pendingSecond as Number = -1;
+    private var _rideRefresh as Number = -1;
     //! How far UP and DOWN moved the list of stops, until when (now()) it
     //! stays there, and the stretch the ride page last showed (stretchDone).
     private var _stopScroll as Number = 0;
@@ -351,11 +351,11 @@ class NavController {
     private var _drawnY as Float = 0.0f;
     private var _drawnHeading as Float = 0.0f;
     private var _drawnState as Number = -1;
-    // For the log: GPS events since the last heartbeat, the accuracy of the
-    // last one, when it came (millis), and a gap already logged.
+    // Last-known positions count as events, but cannot keep GPS alive.
     private var _gpsEvents as Number = 0;
     private var _gpsAccuracy as Number = -1;
     private var _lastGpsEventMs as Number = 0;
+    private var _lastWatchPositionMs as Number = 0;
     private var _checks as Number = 0;
     // For the heartbeat's measurements: fixes since it and how many of them
     // redrew, the frames drawn, their total and longest time in ms, and when
@@ -373,20 +373,25 @@ class NavController {
     private var _lastGoodFixMs as Number = 0;
     private var _wasLost as Boolean = false;
     private var _lastRestartMs as Number = -GPS_RESTART_MS;
-    // When GPS last changed (millis): it switched on or off, or a
-    // recording, which uses GPS too, ended. A restart waiting for its turn,
-    // and whether an event came since GPS started.
+    // A restart waits for the previous switch or the recording's end to settle.
     private var _gpsChangedMs as Number = -GPS_SETTLE_MS;
     private var _gpsRestart as Boolean = false;
-    private var _gpsHeard as Boolean = false;
-    // The restarts of a GPS that had sent nothing since it started (gpsDefault).
-    private var _silentRestarts as Number = 0;
-    // When the app first switched GPS on (-1: not yet), and whether any event
-    // came since, for gpsStuck.
     private var _gpsFirstOnMs as Number = -1;
-    private var _gpsEverHeard as Boolean = false;
-    // When the watch's own GPS last had a fix (millis; -1: never).
+    // Last usable watch fix, consecutive usable fixes and events since that fix.
     private var _ownFixMs as Number = -1;
+    private var _ownStreak as Number = 0;
+    // Keep the most recent usable point while the phone still guides.
+    // Its monotonic timestamp is _ownFixMs, even when a poor fix follows.
+    private var _heldAt as Number = -1;
+    private var _heldLat as Double = 0.0d;
+    private var _heldLon as Double = 0.0d;
+    private var _heldHeading as Float? = null;
+    private var _heldSpeed as Float = 0.0f;
+    private var _catchingUp as Boolean = false;
+    private var _resumedAt as Number = -1;
+    private var _eventsSinceFix as Number = 0;
+    // Measurement time of the last accepted phone fix, in epoch seconds.
+    private var _lastPhoneAt as Number = -1;
     // The phone's GPS: when the watch began to ask for it (-1: it does not),
     // when it last asked, and when the phone last answered at all, and
     // whether it said that its app must be opened.
@@ -397,6 +402,7 @@ class NavController {
     private var _phoneGpsTold as Boolean = false;
     // The phone said that its power saving stops its GPS while its screen is off.
     private var _phoneSavesPower as Boolean = false;
+    private var _savingTold as Boolean = false;
     // What GPS did during this recording, for the phone's gps.log, and
     // whether the watch's own GPS has no fix there (noteOwnFix, checkOwnFix).
     private var _timeline as GpsTimeline = new GpsTimeline();
@@ -419,6 +425,12 @@ class NavController {
     private var _lastElapsed as Float = 0.0f;
     // The scale of the last redraw after a fix: the junction view changes it.
     private var _drawnScale as Float = 0.0f;
+    private var _drawnTurn as Float = 0.0f;
+    private var _drawnAt as Number = -2;
+    private var _deferredMs as Number = -1;
+    private var _drawing as Boolean = false;
+    private var _readActivity as Boolean = false;
+    private var _frameInfo as Activity.Info? = null;
 
     function initialize() {
     }
@@ -477,6 +489,7 @@ class NavController {
     //! Runs every second from tick: restarts a quiet GPS, and makes a change
     //! that had to wait.
     function checkGps(time as Number) as Void {
+        useHeldFix(time);
         checkOwnFix(time);
         restartGpsIfQuiet(time);
         applyGps(time);
@@ -489,28 +502,28 @@ class NavController {
         _timeline.add(Log.clock(), what);
     }
 
-    //! Notes, once, that the watch's own GPS had no fix for GPS_LOST_MS,
-    //! also while the phone's positions stand in.
+    //! The phone can be guiding throughout a watch outage. Record the
+    //! receiver's quality independently of the position on the screen.
     private function checkOwnFix(time as Number) as Void {
         if (!_ownLost && !ended && time - _ownFixMs >= GPS_LOST_MS) {
             _ownLost = true;
-            noteGps("lost");
+            noteGps("lost watch " + (time - _ownFixMs) / 1000 + "s, " + _eventsSinceFix
+                + " events, quality " + Position.getInfo().accuracy);
         }
     }
 
-    //! Notes, once, a GPS that has sent no event at all for GPS_STUCK_MS
-    //! since the app first switched it on: it buzzes, and the screens say
-    //! to restart the watch. Restarting the location events did not help
-    //! on 19 December 2026; only a restart of the watch did, and on 22
-    //! December the watch's own activities had no GPS either.
+    //! Restarts of the subscription do not count as a recovery. A fresh
+    //! phone fix hides the warning until both sources are stale again.
     private function checkStuck(time as Number) as Void {
-        if (gpsStuck || _gpsEverHeard || !gpsOn || _gpsFirstOnMs < 0 || time - _gpsFirstOnMs < GPS_STUCK_MS) {
+        var since = _ownFixMs >= 0 ? _ownFixMs : _gpsFirstOnMs;
+        if (gpsStuck || !gpsOn || since < 0 || time - since < GPS_STUCK_MS
+                || !gpsSearching() || !needsGpsWarning()) {
             return;
         }
         gpsStuck = true;
-        Log.line("gps: stuck, no event in " + (time - _gpsFirstOnMs) / 1000 + " s since it started");
+        Log.line("gps: no usable watch fix for " + (time - since) / 1000 + " s, no backup");
         noteGps("stuck");
-        if (!fromPhone && !_phoneGpsTold) {
+        if (!_phoneGpsTold && !_savingTold) {
             Buzz.long();
             Buzz.light();
         }
@@ -539,8 +552,8 @@ class NavController {
             gpsRunning = true;
             _gpsChangedMs = time;
             // A gap counts from here.
-            _lastGpsEventMs = time;
-            _gpsHeard = false;
+            _lastWatchPositionMs = time;
+            _ownStreak = 0;
             if (_gpsFirstOnMs < 0) {
                 _gpsFirstOnMs = time;
             }
@@ -550,34 +563,31 @@ class NavController {
         }
     }
 
-    //! True when the next start of GPS asks for the system default (GPS
-    //! alone): every other restart of a GPS that sent nothing at all, from
-    //! the first on. The logs have losses and recoveries with both choices,
-    //! so a silent GPS gets each in turn (docs/navigation.md, "GPS").
-    function gpsDefault() as Boolean {
-        return _silentRestarts % 2 == 1;
+    //! The satellite choice stays the same through retries.
+    function gpsConfiguration() as Position.Configuration? {
+        if (!(Position has :hasConfigurationSupport)) {
+            return null;
+        }
+        if ((Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)
+                && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
+            return Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
+        }
+        if (Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
+            return Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
+        }
+        return null;
     }
 
-    //! Starts GPS with all satellite systems, on both bands where the watch
-    //! has them, or with GPS alone when the phone's setting or gpsDefault
-    //! says so. Without a configuration Connect IQ uses GPS alone.
     private function enableGps() as Void {
-        if (!(Position has :hasConfigurationSupport) || gpsDefault()) {
+        var configuration = gpsConfiguration();
+        if (configuration == null) {
             Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
             Log.line("gps: on, system default");
             noteGps("on, system default");
             return;
         }
-        var configuration = Position.CONFIGURATION_GPS;
-        var name = "GPS only";
-        if (!gpsOnly && (Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)
-                && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
-            configuration = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
-            name = "all systems L1+L5";
-        } else if (!gpsOnly && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
-            configuration = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
-            name = "all systems L1";
-        }
+        var name = configuration == Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1
+            ? "all systems L1" : "all systems L1+L5";
         Position.enableLocationEvents({
             :acquisitionType => Position.LOCATION_CONTINUOUS,
             :configuration => configuration
@@ -586,46 +596,47 @@ class NavController {
         noteGps("on, " + name);
     }
 
-    //! True while GPS is on but has no fix: before the first one, or when
-    //! fixes stopped for GPS_LOST_MS. The screens then show the GPS ring.
+    //! The screens show the GPS ring before the first fix and after one expires.
     function gpsSearching() as Boolean {
         return gpsOn && (!gpsReady || gpsLost());
     }
 
-    //! True when GPS had a fix but none came for GPS_LOST_MS, as in a
-    //! tunnel. GPS that is off is not lost.
+    //! A watch fix lasts 10 seconds, a phone fix 20 seconds from measurement.
     function gpsLost() as Boolean {
-        return gpsOn && gpsReady && millis() - _lastGoodFixMs > (fromPhone ? PHONE_GPS_LOST_MS : GPS_LOST_MS);
+        return gpsOn && gpsReady && millis() - _lastGoodFixMs >= (fromPhone ? PHONE_GPS_LOST_MS : GPS_LOST_MS);
     }
 
-    //! Restarts GPS that sends nothing: after a fix for GPS_GAP_MS, as when
-    //! the watch's own GPS stalled, at most every GPS_REGAIN_MS; and before
-    //! the first for GPS_SILENT_MS, at most every GPS_RESTART_MS, since a
-    //! watch still searching may send nothing either. On 13 December 2026 the FR255 sent no event at all
-    //! after a start (docs/navigation.md, "GPS").
+    //! Only a fresh point on the current grid can guide or start a reroute.
+    function hasFreshFix() as Boolean {
+        return hasFix && gpsOn && gpsReady && !gpsLost() && !manuallyPaused();
+    }
+
+    //! An event with a cached position cannot postpone a retry indefinitely.
+    //! Keep searching if the watch still delivers real, even poor, positions.
     private function restartGpsIfQuiet(time as Number) as Void {
         var hadFix = _ownFixMs >= 0;
         if (!gpsRunning || !gpsOn || _gpsRestart
                 || time - _lastRestartMs < (hadFix ? GPS_REGAIN_MS : GPS_RESTART_MS)
-                || time - _lastGpsEventMs < (hadFix ? GPS_GAP_MS : GPS_SILENT_MS)) {
+                || time - _lastWatchPositionMs < (hadFix ? GPS_GAP_MS : GPS_SILENT_MS)) {
             return;
         }
-        if (!_gpsHeard) {
-            _silentRestarts++;
-        }
-        Log.line("gps: restarting after " + (time - _lastGpsEventMs) / 1000 + " s without events"
-            + (_gpsHeard ? "" : ", none since it started"));
+        var gap = (time - _lastWatchPositionMs) / 1000;
+        var reason = _lastGpsEventMs > _lastWatchPositionMs ? "no position" : "silent";
+        Log.line("gps: restarting after " + gap + " s, " + reason);
+        noteGps("retry " + gap + "s " + reason + ", quality " + Position.getInfo().accuracy);
         _lastRestartMs = time;
         _gpsRestart = true;
         applyGps(time);
     }
 
-    //! True when the phone's position should stand in: during a running
-    //! recording, off public transport (which goes by its timetable), once
-    //! the watch's own GPS has had no fix for PHONE_GPS_AFTER_MS.
+    //! Ask during a recording after PHONE_GPS_AFTER_MS without a usable
+    //! watch fix. Keep asking until recovery, a pause or public transport.
     private function needsPhoneGps(time as Number) as Boolean {
-        if (!gpsOn || ended || !recorder.isRecording() || guidance.ridePhase != RidePhase.NONE) {
+        if (!gpsOn || ended || !recorder.isRecording() || !guidance.needsPosition()) {
             return false;
+        }
+        if (_phoneGpsSince >= 0 && _ownStreak < GPS_RECOVERY_FIXES) {
+            return true;
         }
         var since = _ownFixMs >= 0 ? _ownFixMs : _gpsFirstOnMs;
         return since >= 0 && time - since >= PHONE_GPS_AFTER_MS;
@@ -641,14 +652,18 @@ class NavController {
         if (!needsPhoneGps(time)) {
             if (_phoneGpsSince >= 0) {
                 _phoneGpsSince = -1;
+                _heldAt = -1;
+                _catchingUp = false;
                 _phoneGpsBlocked = false;
                 _phoneSavesPower = false;
+                _savingTold = false;
                 _phoneGpsTold = false;
                 if (fromPhone) {
-                    // Paused or ended: the phone's position is not a fix to start the next walk on.
+                    // The map still holds phone coordinates. A watch fix we
+                    // held back during recovery must not refresh that point.
                     fromPhone = false;
                     guidance.lagSeconds = 0.0f;
-                    gpsReady = _ownFixMs >= 0;
+                    gpsReady = false;
                 }
                 Log.line("phone gps: not needed");
                 noteGps("phone off");
@@ -661,7 +676,7 @@ class NavController {
         if (first) {
             _phoneGpsSince = time;
             _phoneGpsHeardMs = -1;
-            Log.line("phone gps: asking, the watch has no fix");
+            Log.line("phone gps: asking, no usable watch fix");
             noteGps("phone asked");
         }
         var wait = _phoneGpsHeardMs >= 0 && !_phoneGpsBlocked ? PHONE_GPS_RENEW_MS : PHONE_GPS_RETRY_MS;
@@ -670,7 +685,12 @@ class NavController {
             phoneGpsAsks++;
             sendPhoneGps(true);
         }
-        if (!_phoneGpsTold && phoneGpsNeedsApp()) {
+        if (!_savingTold && phoneSavesPower()) {
+            _savingTold = true;
+            Buzz.long();
+            Buzz.light();
+            WatchUi.requestUpdate();
+        } else if (!_phoneGpsTold && !phoneSavesPower() && phoneGpsNeedsApp()) {
             // Once: only the walker can open it.
             _phoneGpsTold = true;
             Log.line("phone gps: asking the walker to open the phone app");
@@ -705,15 +725,23 @@ class NavController {
         return _phoneSavesPower && isPhoneConnected() && gpsSearching();
     }
 
+    //! Keep warning on an uncertain approach until the stop or boarding.
+    private function needsGpsWarning() as Boolean {
+        return guidance.needsPosition() && (!recorder.hasSession() || recorder.isRecording());
+    }
+
     //! What to do about a missing GPS, for the screens, or null.
     function gpsHint() as String? {
+        if (!needsGpsWarning()) {
+            return null;
+        }
         if (phoneSavesPower()) {
             return "Phone saves power";
         }
         if (phoneGpsNeedsApp()) {
             return "Open the phone app";
         }
-        return gpsStuck && !fromPhone ? "Restart the watch" : null;
+        return gpsStuck && gpsSearching() ? "Restart the watch" : null;
     }
 
     //! Takes the phone's position, or its word that it has none yet ("st" 1),
@@ -725,9 +753,9 @@ class NavController {
         if (_phoneGpsSince < 0 || !needsPhoneGps(time)) {
             return;
         }
-        _phoneGpsHeardMs = time;
         var status = message["st"];
         if (status instanceof Number) {
+            _phoneGpsHeardMs = time;
             var blocked = status == 2;
             if (blocked != _phoneGpsBlocked) {
                 _phoneGpsBlocked = blocked;
@@ -740,10 +768,7 @@ class NavController {
                 _phoneSavesPower = saves;
                 Log.line(saves ? "phone gps: off, the phone saves power" : "phone gps: the phone saves no power now");
                 noteGps(saves ? "phone saves power" : "phone saves no power");
-                if (saves) {
-                    Buzz.long();
-                    Buzz.light();
-                }
+                _savingTold = false;
                 WatchUi.requestUpdate();
             }
             return;
@@ -755,51 +780,87 @@ class NavController {
             return;
         }
         var at = message["at"];
-        if ((at instanceof Number || at instanceof Long) && (epochNow() - at.toNumber()) * 1000 > PHONE_GPS_LOST_MS) {
-            Log.line("phone gps: ignored an old position");
+        if (!(at instanceof Number || at instanceof Long)) {
+            Log.line("phone gps: missing fix time");
             return;
         }
+        var measured = at.toNumber();
+        var epoch = epochNow();
+        var age = epoch - measured;
+        if (measured <= _lastPhoneAt || measured < _resumedAt || age < -PHONE_CLOCK_SKEW_SECONDS || age >= PHONE_GPS_LOST_MS / 1000
+                || (!fromPhone && _ownFixMs >= 0 && age * 1000 > time - _ownFixMs)) {
+            Log.line("phone gps: ignored an old or out-of-order position");
+            return;
+        }
+        if (age < 0) {
+            age = 0;
+        }
+        _phoneGpsHeardMs = time;
         _phoneGpsBlocked = false;
+        _lastPhoneAt = measured;
+        // A poor fix can already have advanced the map and the distance.
+        // Let the next phone sample catch up before taking more poor fixes.
+        if (!fromPhone && gpsReady && time - age * 1000 < _lastGoodFixMs) {
+            _catchingUp = true;
+            return;
+        }
+        _catchingUp = false;
         var speed = message["spd"];
         phoneSpeed = speed instanceof Float || speed instanceof Double || speed instanceof Number ? speed.toFloat() : 0.0f;
         var course = message["hdg"];
         var heading = course instanceof Number ? Math.toRadians(course).toFloat() : null;
-        if (!fromPhone) {
+        var switched = !fromPhone;
+        if (switched) {
             fromPhone = true;
-            guidance.lagSeconds = PHONE_GPS_LAG_SECONDS;
             Log.line("phone gps: in use");
-            noteGps("phone in use");
+            noteGps("phone in use, age " + age + "s");
             showToast("Phone GPS");
+        } else if (_wasLost) {
+            noteGps("phone back, age " + age + "s");
         }
+        guidance.lagSeconds = age.toFloat();
         measure((lat as Numeric).toDouble(), (lon as Numeric).toDouble(), true);
-        follow((lat as Numeric).toDouble(), (lon as Numeric).toDouble(), heading, phoneSpeed, now());
-        WatchUi.requestUpdate();
+        follow((lat as Numeric).toDouble(), (lon as Numeric).toDouble(), heading, phoneSpeed, now(),
+            time - age * 1000, epoch - age, switched);
     }
 
-    //! Notes a fix of the watch's own GPS, which takes over from the phone.
-    private function noteOwnFix(lat as Double, lon as Double) as Void {
-        // A fix proves the GPS works (the demo's fixes come without events).
-        _gpsEverHeard = true;
+    //! A stable run ends the previous outage. A new loss then earns a
+    //! prompt retry, even if the last restart was less than five minutes ago.
+    private function noteOwnFix(time as Number) as Void {
+        if (_ownFixMs < 0 || time - _ownFixMs > GPS_RECOVERY_GAP_MS) {
+            _ownStreak = 0;
+        }
+        _ownFixMs = time;
+        _eventsSinceFix = 0;
+        if (_ownStreak < GPS_RECOVERY_FIXES) {
+            _ownStreak++;
+            if (_ownStreak == GPS_RECOVERY_FIXES) {
+                _lastRestartMs = -GPS_RESTART_MS;
+            }
+        }
         gpsStuck = false;
-        _ownFixMs = millis();
         if (_ownLost) {
             _ownLost = false;
-            noteGps("fix");
+            noteGps("fix watch");
         }
-        if (fromPhone) {
-            fromPhone = false;
-            guidance.lagSeconds = 0.0f;
-            _ownBackMs = _ownFixMs;
-            Log.line("phone gps: the watch's own is back");
-            showToast("Watch GPS is back");
-            WatchUi.requestUpdate();
+    }
+
+    //! All fields in a frame use the same sample. Outside drawing always
+    //! read live data, especially for distance at GPS handover.
+    function activityInfo() as Activity.Info? {
+        if (!_drawing) {
+            return Activity.getActivityInfo();
         }
-        measure(lat, lon, false);
+        if (!_readActivity) {
+            _frameInfo = Activity.getActivityInfo();
+            _readActivity = true;
+        }
+        return _frameInfo;
     }
 
     //! The activity's own distance in metres, 0 without one.
     private function activityMetres() as Float {
-        var info = Activity.getActivityInfo();
+        var info = activityInfo();
         return info != null && info.elapsedDistance != null ? info.elapsedDistance as Float : 0.0f;
     }
 
@@ -832,8 +893,11 @@ class NavController {
 
     //! How much of the stretch being measured the activity missed.
     private function stretchMissed() as Float {
+        if (!_measuring) {
+            return 0.0f;
+        }
         var missed = _stretchMetres - (activityMetres() - _stretchElapsed);
-        return _measuring && missed > 0.0f ? missed : 0.0f;
+        return missed > 0.0f ? missed : 0.0f;
     }
 
     private function settleDistance() as Void {
@@ -846,7 +910,7 @@ class NavController {
     //! The recording's distance in metres, with what the activity missed
     //! while the watch had no GPS; null when nothing measured it.
     function recordedMetres() as Float? {
-        var info = Activity.getActivityInfo();
+        var info = activityInfo();
         var missed = _missedMetres + stretchMissed();
         if (info != null && info.elapsedDistance != null) {
             return (info.elapsedDistance as Float) + missed;
@@ -856,13 +920,13 @@ class NavController {
 
     //! The speed now for the free ride's page, or null.
     function currentSpeed() as Float? {
-        var info = Activity.getActivityInfo();
+        var info = activityInfo();
         return fromPhone ? phoneSpeed : info != null ? info.currentSpeed : null;
     }
 
     //! The recording's average speed, over the distance of recordedMetres.
     function averageSpeed() as Float? {
-        var info = Activity.getActivityInfo();
+        var info = activityInfo();
         var metres = recordedMetres();
         if (info == null) {
             return null;
@@ -871,19 +935,6 @@ class NavController {
             return info.averageSpeed;
         }
         return metres * 1000.0f / (info.timerTime as Number);
-    }
-
-    //! Uses GPS alone, or not, from the next start of GPS on; a running GPS
-    //! restarts with the new choice.
-    function setGpsOnly(only as Boolean) as Void {
-        if (only == gpsOnly) {
-            return;
-        }
-        gpsOnly = only;
-        if (gpsRunning) {
-            _gpsRestart = true;
-            applyGps(millis());
-        }
     }
 
     //! The map scale in pixels per metre: the chosen zoom, or closer near a
@@ -978,7 +1029,7 @@ class NavController {
     //! a minute of the timer and 100 m (Format.minutesBack).
     function minutesBack() as Number? {
         var back = wayBack();
-        var info = Activity.getActivityInfo();
+        var info = activityInfo();
         var metres = recordedMetres();
         if (back == null || info == null || metres == null || info.timerTime == null) {
             return null;
@@ -1095,6 +1146,8 @@ class NavController {
         _hereX = x;
         _hereY = y;
         _hereHeading = heading;
+        var epoch = epochNow();
+        _hereId = epoch > _hereId ? epoch : _hereId + 1;
         heresAsked++;
         var link = _link;
         if (link != null && PhoneLink.isConnected()) {
@@ -1108,10 +1161,14 @@ class NavController {
         var degrees = (projection as Geo.Projection).toDegrees(x, y);
         var message = {
             "t" => "here",
+            "qid" => _hereId,
             "lat" => degrees[0],
             "lon" => degrees[1],
             "ride" => recorder.isRide() ? 1 : 0
         };
+        if (_freeId >= 0) {
+            message["fid"] = _freeId;
+        }
         if (_hasHeading) {
             message["hdg"] = (Math.toDegrees(heading).toNumber() + 360) % 360;
         }
@@ -1120,9 +1177,14 @@ class NavController {
 
     //! Takes the phone's answer to "here": the street, the area and
     //! the landmarks. A new area shows as a toast.
-    function applyHere(message as Dictionary) as Void {
-        if (!isFree()) {
-            return;
+    function applyHere(message as Dictionary) as Boolean {
+        if (!isFree() || manuallyPaused()) {
+            return false;
+        }
+        var id = message["qid"];
+        if ((id != null && (!(id instanceof Number) || id != _hereId || _hereTime < 0))
+                || (_hereTime >= 0 && Geo.distance(x, y, _hereX, _hereY) > STREET_STALE_METRES)) {
+            return false;
         }
         var street = message["st"];
         freeStreet = street instanceof String ? street : "";
@@ -1151,6 +1213,7 @@ class NavController {
             }
         }
         passLandmarks();
+        return true;
     }
 
     //! The street from the phone no longer holds this far from where it was asked.
@@ -1297,7 +1360,7 @@ class NavController {
     function travelSpeed() as Float {
         var walked = 0.0f;
         var seconds = 0.0f;
-        var info = recorder.hasSession() ? Activity.getActivityInfo() : null;
+        var info = recorder.hasSession() ? activityInfo() : null;
         var metres = recordedMetres();
         if (info != null && metres != null && info.timerTime != null) {
             walked = metres;
@@ -1398,7 +1461,7 @@ class NavController {
     //! Built while the activity still has its numbers, before the recording
     //! ends.
     function summaryMessage(garmin as Boolean) as Dictionary {
-        var info = Activity.getActivityInfo();
+        var info = activityInfo();
         var distance = 0;
         var timer = 0;
         var heartRate = -1;
@@ -1439,6 +1502,9 @@ class NavController {
             "ride" => recorder.isRide() ? 1 : 0,
             "garmin" => garmin ? 1 : 0
         }) as Dictionary;
+        if (_freeId >= 0) {
+            sum["fid"] = _freeId;
+        }
         // The version first: which build this ran on.
         var message = {"t" => "stop", "sum" => sum, "gps" => version() + ";" + _timeline.text()} as Dictionary;
         // The track lies on the grid of the walk it was walked on.
@@ -1601,6 +1667,9 @@ class NavController {
         _missedMetres = 0.0f;
         _measuring = false;
         _hasLast = false;
+        _freeId = -1;
+        _resumedAt = -1;
+        _heldAt = -1;
         _walkStart = epochNow();
         _walkIds = [] as Array<Number>;
         _walkDestination = "";
@@ -1656,10 +1725,19 @@ class NavController {
         return [d.kind, d.line, d.headsign, d.colour, d.platform, ride.boardName, ride.exitName(), _aboardSince, epoch];
     }
 
+    private function manuallyPaused() as Boolean {
+        return recorder.hasSession() && !recorder.isRecording() && !_ridePaused;
+    }
+
     //! START while recording: stops the timer; the pause menu follows.
     function pauseRecording() as Void {
         recorder.pause();
         _ridePaused = false;
+        _heldAt = -1;
+        _deferredMs = -1;
+        _hasLast = false;
+        guidance.resetMovement();
+        checkPhoneGps(millis());
         Log.line("recording: paused");
         noteGps("paused");
         Buzz.short();
@@ -1670,7 +1748,12 @@ class NavController {
         if (!recorder.hasSession()) {
             beginWalk();
         }
+        if (manuallyPaused()) {
+            _resumedAt = epochNow();
+            hasFix = false;
+        }
         recorder.start(riding);
+        checkPhoneGps(millis());
         Log.line("recording: on");
         noteGps("recording");
         showToast("Recording");
@@ -1691,28 +1774,41 @@ class NavController {
     //! PHONE_CHECK_MS.
     function tick() as Void {
         ticks++;
+        var time = millis();
+        checkGps(time);
         var lost = gpsLost();
-        if (lost != _wasLost) {
+        var redraw = lost != _wasLost;
+        if (redraw) {
             if (lost) {
-                Log.line("gps: lost, no fix for " + GPS_LOST_MS / 1000 + " s");
+                var source = fromPhone ? "phone" : "watch";
+                var age = (millis() - _lastGoodFixMs) / 1000;
+                Log.line("gps: lost " + source + ", no fix for " + age + " s");
+                if (fromPhone) {
+                    noteGps("lost phone " + age + "s");
+                }
             }
             _wasLost = lost;
-            WatchUi.requestUpdate();
-        } else if (gpsSearching() && !showData) {
-            WatchUi.requestUpdate();
         }
-        if (isFree()) {
-            // The timer on the free page counts seconds.
-            WatchUi.requestUpdate();
-        }
-        checkGps(millis());
-        checkPhoneGps(millis());
         tickRide();
-        var minute = epochNow() / 60;
-        if (minute != _shownMinute) {
+        checkPhoneGps(millis());
+        var epoch = epochNow();
+        var minute = epoch / 60;
+        var minuteChanged = minute != _shownMinute;
+        if (minuteChanged) {
             _shownMinute = minute;
-            WatchUi.requestUpdate();
             checkSunset();
+        }
+        // A deferred map must also catch up when the next fix never comes.
+        if (_deferredMs >= 0 && millis() - _deferredMs >= TICK_MS) {
+            rememberMap();
+            redraw = true;
+        }
+        if (!clearExpiredToast(now())) {
+            if (redraw) {
+                WatchUi.requestUpdate();
+            } else if ((minuteChanged && _shownSecond != epoch) || needsTimedDraw(epoch)) {
+                requestTimedFrame(epoch);
+            }
         }
         if (ticks % (PHONE_CHECK_MS / TICK_MS) == 0) {
             checkPhone();
@@ -1730,16 +1826,60 @@ class NavController {
         }
     }
 
+    //! One pending routine request serves a fix and tick in either order.
+    //! Retry next second even if the OS discarded it while a menu was open.
+    private function requestTimedFrame(epoch as Number) as Boolean {
+        if (_pendingSecond == epoch) {
+            return false;
+        }
+        _pendingSecond = epoch;
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    //! Only pages with a running timer or a visible GPS ring need a second tick.
+    function needsTimedDraw(epoch as Number) as Boolean {
+        if (ended || _shownSecond == epoch) {
+            return false;
+        }
+        if (isFree()) {
+            return recorder.isRecording() || gpsSearching();
+        }
+        if (guidance.route != null && (showData || showsArrival())) {
+            return recorder.isRecording();
+        }
+        if (guidance.rideIndex >= 0) {
+            return _rideRefresh >= 0 && epoch >= _rideRefresh;
+        }
+        return gpsSearching();
+    }
+
+    //! Schedule the first visible countdown or departure list change.
+    function refreshRideAt(epoch as Number) as Void {
+        if (_rideRefresh < 0 || epoch < _rideRefresh) {
+            _rideRefresh = epoch;
+        }
+    }
+
+    //! Start a new list of deadlines for the visible page.
+    function beginFrame() as Void {
+        _rideRefresh = -1;
+        _shownSecond = epochNow();
+        _pendingSecond = -1;
+        _drawing = true;
+        _readActivity = false;
+    }
+
     //! Follows a ride on public transport without a fix, by the times of the
     //! vehicle, picks the departure to follow, asks the phone for live times,
     //! and redraws the ride page when it changes.
     function tickRide() as Void {
         var route = guidance.route;
-        if (route == null || route.rides.size() == 0) {
+        if (manuallyPaused() || route == null || route.rides.size() == 0) {
             return;
         }
         var epoch = epochNow();
-        var event = guidance.updateRide(epoch, hasFix && !gpsLost());
+        var event = guidance.updateRide(epoch, hasFreshFix());
         handleRide(event);
         var changed = guidance.chooseDepartures(epoch, travelSpeed());
         askDeparturesIfDue(epoch);
@@ -1751,7 +1891,8 @@ class NavController {
             return;
         }
         var state = guidanceState();
-        var stretch = guidance.stretchDone(epoch);
+        var stretch = guidance.ridePhase > RidePhase.ABOARD && !guidance.getOffSure && !scrollsStops()
+            ? guidance.stretchDone(epoch) : 0;
         if (changed || event != GuidanceEvent.NONE || state != _drawnState || stretch != _shownStretch) {
             _drawnState = state;
             _shownStretch = stretch;
@@ -1876,10 +2017,8 @@ class NavController {
     }
 
     //! Says hello whenever the phone connects, so it can resend a route the
-    //! watch missed (docs/protocol.md), and redraws the phone icon. It also
-    //! takes an expired toast off the screen, which no fix may redraw.
+    //! watch missed (docs/protocol.md), and redraws the phone icon.
     function checkPhone() as Void {
-        clearExpiredToast(now());
         var connected = PhoneLink.isConnected();
         _phoneConnected = connected;
         if (connected && !_wasConnected) {
@@ -1920,8 +2059,15 @@ class NavController {
         _frameMaxMs = 0;
     }
 
+    //! The view has been covered by another page.
+    function hidePage() as Void {
+        _pendingSecond = -1;
+    }
+
     //! Counts a frame MapView drew in ms milliseconds, for the heartbeat.
     function noteFrame(ms as Number) as Void {
+        _drawing = false;
+        _frameInfo = null;
         _frames++;
         _frameMs += ms;
         if (ms > _frameMaxMs) {
@@ -1941,9 +2087,7 @@ class NavController {
             _gpsAccuracy = accuracy;
         }
         _gpsEvents++;
-        _gpsHeard = true;
-        _gpsEverHeard = true;
-        gpsStuck = false;
+        _eventsSinceFix++;
         _lastGpsEventMs = millis();
     }
 
@@ -1976,6 +2120,16 @@ class NavController {
         Log.line(onWatch ? "navigation: stopped on the watch" : "navigation: stopped by the phone");
         endAboard();
         guidance.clear();
+        _deferredMs = -1;
+        stopScrolling();
+        forgetSurroundings();
+        if (_ridePaused) {
+            _ridePaused = false;
+            if (!onWatch && recorder.hasSession()) {
+                recorder.start(riding);
+                noteGps("recording");
+            }
+        }
         streets = null;
         cancelStreets();
         rerouting = false;
@@ -1986,6 +2140,9 @@ class NavController {
         }
         projection = null;
         hasFix = false;
+        if (!onWatch && recorder.hasSession()) {
+            checkPhoneGps(millis());
+        }
         Application.Storage.deleteValue(KEY_ROUTE);
         deleteStoredStreets(0);
     }
@@ -1998,14 +2155,17 @@ class NavController {
             return;
         }
         var location = info.position;
+        if (location == null || info.accuracy < Position.QUALITY_USABLE) {
+            _ownStreak = 0;
+        }
         if (location == null || info.accuracy < Position.QUALITY_POOR) {
             return;
         }
         var degrees = location.toDegrees();
         var speed = info.speed;
         _fixes++;
-        if (updatePosition(degrees[0].toDouble(), degrees[1].toDouble(), info.heading,
-                speed == null ? 0.0f : speed, now())) {
+        if (watchPosition(degrees[0].toDouble(), degrees[1].toDouble(), info.heading,
+                speed == null ? 0.0f : speed, now(), info.accuracy >= Position.QUALITY_USABLE)) {
             _fixRedraws++;
         }
     }
@@ -2013,19 +2173,84 @@ class NavController {
     //! Moves the walker to a position given in degrees; the demo build calls
     //! this too. Returns true when the fix redraws the screen.
     function updatePosition(lat as Double, lon as Double, headingRadians as Float?, speed as Float, time as Number) as Boolean {
-        noteOwnFix(lat, lon);
-        return follow(lat, lon, headingRadians, speed, time);
+        return watchPosition(lat, lon, headingRadians, speed, time, true);
     }
 
-    //! Moves the walker to a position of the watch's GPS or the phone's.
-    //! Returns true when it redraws the screen.
-    private function follow(lat as Double, lon as Double, headingRadians as Float?, speed as Float, time as Number) as Boolean {
-        // GPS that was lost or not ready yet redraws now, whatever else changed.
-        var regained = _wasLost;
+    //! Poor fixes can guide when nothing better is available. While the
+    //! phone supplies fresh positions, wait for reliable watch GPS.
+    private function watchPosition(lat as Double, lon as Double, headingRadians as Float?, speed as Float,
+            time as Number, usable as Boolean) as Boolean {
+        _lastWatchPositionMs = millis();
+        if (usable) {
+            noteOwnFix(_lastWatchPositionMs);
+            _catchingUp = false;
+        }
+        if (manuallyPaused()) {
+            // Report the live receiver state without moving the saved point.
+            // hasFreshFix stays false until a new position after resume.
+            _lastGoodFixMs = _lastWatchPositionMs;
+            gpsReady = true;
+            return false;
+        }
+        if (fromPhone && !gpsLost() && _ownStreak < GPS_RECOVERY_FIXES) {
+            if (usable) {
+                _heldAt = epochNow();
+                _heldLat = lat;
+                _heldLon = lon;
+                _heldHeading = headingRadians;
+                _heldSpeed = speed;
+            }
+            return false;
+        }
+        // Never allow waiting for the phone to expire an available watch fix.
+        if (_catchingUp && !usable && _lastWatchPositionMs - _lastGoodFixMs < GPS_LOST_MS - 2000) {
+            return false;
+        }
+        _catchingUp = false;
+        _heldAt = -1;
+        return useWatch(lat, lon, headingRadians, speed, time, usable, _lastWatchPositionMs, epochNow());
+    }
+
+    //! Phone expiry can fall between watch fixes. Use a held point once,
+    //! keeping its real age and leaving the recovery streak unchanged.
+    private function useHeldFix(time as Number) as Void {
+        if (_heldAt < 0 || !fromPhone || time - _lastGoodFixMs < PHONE_GPS_LOST_MS) {
+            return;
+        }
+        var measured = _heldAt;
+        _heldAt = -1;
+        if (!ended && !manuallyPaused() && time - _ownFixMs < GPS_LOST_MS && _ownFixMs > _lastGoodFixMs) {
+            useWatch(_heldLat, _heldLon, _heldHeading, _heldSpeed, _ownFixMs / 1000, true, _ownFixMs, measured);
+        }
+    }
+
+    private function useWatch(lat as Double, lon as Double, headingRadians as Float?, speed as Float,
+            time as Number, usable as Boolean, fixMs as Number, measured as Number) as Boolean {
+        var switched = fromPhone;
+        if (switched) {
+            fromPhone = false;
+            guidance.lagSeconds = 0.0f;
+            _ownBackMs = millis();
+            noteGps(usable ? "using watch" : "using poor watch fix");
+            if (_ownStreak >= GPS_RECOVERY_FIXES) {
+                Log.line("phone gps: the watch's own is back");
+                showToast("Watch GPS is back");
+            }
+        }
+        measure(lat, lon, false);
+        return follow(lat, lon, headingRadians, speed, time, fixMs, measured, switched);
+    }
+
+    //! The freshness deadline follows the measurement, including time
+    //! spent waiting for the phone link.
+    private function follow(lat as Double, lon as Double, headingRadians as Float?, speed as Float,
+            time as Number, fixMs as Number, measured as Number, switched as Boolean) as Boolean {
+        var regained = _wasLost || gpsLost();
+        var refresh = switched || regained || !gpsReady;
         _wasLost = false;
-        _lastGoodFixMs = millis();
+        _lastGoodFixMs = fixMs;
         if (regained) {
-            Log.line("gps: back");
+            Log.line(fromPhone ? "gps: back from phone" : "gps: back from watch");
         }
         if (!gpsReady) {
             // One buzz, as the watch's own activities do, says it can go.
@@ -2043,7 +2268,7 @@ class NavController {
         }
         if (grid == null) {
             // The waiting page only says whether GPS is ready.
-            if (gpsReady && !regained) {
+            if (!refresh) {
                 return false;
             }
             gpsReady = true;
@@ -2078,9 +2303,13 @@ class NavController {
         hasFix = true;
         gpsReady = true;
         _lastFixTime = time;
-        // The walked path leaves out the rides.
+        // A delayed phone fix can replace a poor watch fix on screen.
+        // Keep the recorded track in time order across that switch.
         if (guidance.ridePhase < RidePhase.ABOARD) {
-            track.add(x, y, epochNow());
+            var n = track.ts.size();
+            if (!fromPhone || n == 0 || measured >= track.ts[n - 1]) {
+                track.add(x, y, measured);
+            }
         }
         if (recorder.hasSession() && !_hasStart) {
             _startLat = lat;
@@ -2098,10 +2327,20 @@ class NavController {
                 dropStaleStreet();
                 passLandmarks();
             }
+            if (switched || regained) {
+                WatchUi.requestUpdate();
+                return true;
+            }
             return false;
         }
         guidance.speed = speed;
+        var wasOff = guidance.isOffRoute;
         var event = guidance.update(x, y, time);
+        if (wasOff && !guidance.isOffRoute) {
+            // A turn alert may take priority over BACK_ON_ROUTE.
+            rerouting = false;
+            reroutesUnanswered = 0;
+        }
         if (headingRadians != null && speed >= MIN_HEADING_SPEED) {
             steerHeading(headingRadians);
         }
@@ -2112,16 +2351,28 @@ class NavController {
             event = rideEvent;
         }
         var asked = requestRerouteIfDue(time);
-        if (!asked && !regained && event == GuidanceEvent.NONE && !changedOnScreen(speed)) {
-            return false;
+        if (!asked && !refresh && event == GuidanceEvent.NONE) {
+            if (!changedOnScreen(speed)) {
+                return false;
+            }
+            if ((showData || showsArrival()) && guidanceState() == _drawnState) {
+                return requestTimedFrame(epochNow());
+            }
         }
+        rememberMap();
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    private function rememberMap() as Void {
+        _deferredMs = -1;
+        _drawnAt = _lastFixTime;
+        _drawnTurn = guidance.distanceToNextTurn();
         _drawnX = x;
         _drawnY = y;
         _drawnHeading = heading;
         _drawnState = guidanceState();
         _drawnScale = scale();
-        WatchUi.requestUpdate();
-        return true;
     }
 
     //! Turns the map for a GPS course. Raw courses wander by a few degrees
@@ -2166,9 +2417,19 @@ class NavController {
     //! the map moved or turned visibly, the guidance changed, or a page with
     //! a running timer or a toast is showing.
     private function changedOnScreen(speed as Float) as Boolean {
-        // The arrival page changes with each fix only while a recording's timer runs.
-        if (showData || (showsArrival() && recorder.isRecording()) || (toast != null && now() <= _toastUntil)
-                || guidanceState() != _drawnState) {
+        if (guidanceState() != _drawnState) {
+            return true;
+        }
+        if (showData || showsArrival()) {
+            return recorder.isRecording() && _shownSecond != epochNow();
+        }
+        if (toast != null && now() <= _toastUntil) {
+            return true;
+        }
+        if (guidance.rideIndex >= 0) {
+            return false;
+        }
+        if (_deferredMs >= 0) {
             return true;
         }
         var turned = (heading - _drawnHeading).abs();
@@ -2187,11 +2448,21 @@ class NavController {
         if (speed < MIN_HEADING_SPEED) {
             return moved >= STILL_METRES;
         }
-        var pixels = REDRAW_PIXELS;
-        if (!guidance.isOffRoute && guidance.distanceToNextTurn() * zoom > TURN_OFF_MAP_PIXELS) {
-            pixels = FAR_REDRAW_PIXELS;
+        var turn = guidance.distanceToNextTurn();
+        var pixels = !guidance.isOffRoute && turn * zoom > TURN_OFF_MAP_PIXELS ? FAR_REDRAW_PIXELS : REDRAW_PIXELS;
+        var shift = moved * zoom;
+        if (shift < pixels) {
+            return false;
         }
-        return moved * zoom >= pixels;
+        // On a straight ride defer at most one frame, never a guidance update.
+        if (riding && !fromPhone && _phoneGpsSince < 0 && !guidance.isOffRoute && !guidance.missedTurn
+                && guidance.offset <= SNAP_METRES && turn > 250.0f && turn > guidance.firstAlertMetres()
+                && shift < 6.0f && _lastFixTime - _drawnAt < 2
+                && Format.distance(_drawnTurn).equals(Format.distance(turn))) {
+            _deferredMs = millis();
+            return false;
+        }
+        return true;
     }
 
     //! The guidance facts the screens show that a small move does not change.
@@ -2230,12 +2501,18 @@ class NavController {
                 ride = (message["ride"] as Number) == 1;
             }
             startFree(ride);
+            var id = message["fid"];
+            if (id instanceof Number) {
+                _freeId = id;
+            }
             return;
         } else if (type.equals("pos")) {
             applyPhonePosition(message);
             return;
         } else if (type.equals("here")) {
-            applyHere(message);
+            if (!applyHere(message)) {
+                return;
+            }
         } else if (type.equals("got")) {
             // History has a walk's summary.
             var end = message["end"];
@@ -2245,6 +2522,10 @@ class NavController {
             return;
         } else if (type.equals("locate")) {
             // "Reroute now" on the phone.
+            if (manuallyPaused()) {
+                return;
+            }
+            useHeldFix(millis());
             showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");
         } else if (type.equals("stop")) {
             stopNavigation(false);
@@ -2318,8 +2599,7 @@ class NavController {
                 loadZoom();
             }
             guidance.setRiding(ride);
-            // A phone before 0.10 sends five values: the watch's own choice.
-            setGpsOnly(config.size() >= 6 && (config[5] as Number) == 1);
+            // Ignore the old satellite setting at index 5, including on restored routes.
             // A phone before 0.13 sends six: Auto.
             var chosen = config.size() >= 7 ? config[6] : null;
             colours = chosen instanceof Number && chosen >= COLOURS_AUTO && chosen <= COLOURS_LIGHT ? chosen : COLOURS_AUTO;
@@ -2332,6 +2612,7 @@ class NavController {
         var extra = guidance.walkedOffRoute + route.length - guidance.remainingWhenLeft;
         endAboard();
         guidance.setRoute(route);
+        _deferredMs = -1;
         stopScrolling();
         _departuresAskedAt = 0;
         if (_ridePaused) {
@@ -2345,7 +2626,7 @@ class NavController {
         setGps(true);
         startRecording();
         noteRoute(route);
-        if (hasFix) {
+        if (!manuallyPaused() && hasFreshFix()) {
             handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
         }
         storeRoute(message);
@@ -2482,7 +2763,9 @@ class NavController {
                     Log.line("streets: set " + set.id + " drawn, " + set.size() + " streets, free "
                         + System.getSystemStats().freeMemory / 1024 + " KB");
                 }
-                WatchUi.requestUpdate();
+                if (guidance.route != null && !showData && !showsArrival() && guidance.rideIndex < 0 && !ended) {
+                    WatchUi.requestUpdate();
+                }
             }
         }
         if (set == null || !set.hasQueued()) {
@@ -2581,8 +2864,6 @@ class NavController {
             Buzz.light();
         } else if (event == GuidanceEvent.BACK_ON_ROUTE) {
             Log.line("guidance: back on route");
-            rerouting = false;
-            reroutesUnanswered = 0;
             Buzz.short();
         } else if (event == GuidanceEvent.ARRIVED) {
             Log.line("guidance: arrived");
@@ -2678,7 +2959,7 @@ class NavController {
         var route = guidance.route;
         var grid = projection;
         var link = _link;
-        if (route == null || grid == null || link == null || !hasFix) {
+        if (manuallyPaused() || route == null || grid == null || link == null || !hasFreshFix()) {
             return false;
         }
         _lastRerouteAt = time;

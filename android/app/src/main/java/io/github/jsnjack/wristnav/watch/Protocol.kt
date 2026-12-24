@@ -27,12 +27,6 @@ data class WatchConfig(
     val autoReroute: Boolean = true,
     /** The fifth value, 0 on foot and 1 by bike; a watch app before 0.5 reads only the first four. */
     val mode: TravelMode = TravelMode.WALK,
-    /**
-     * The sixth value, 1 to use GPS alone and save battery; 0 for all
-     * satellite systems.
-     * A watch app before 0.10 reads only the first five.
-     */
-    val gpsOnly: Boolean = false,
     /** The seventh value; a watch app before 0.13 reads only the first six and stays dark. */
     val colours: WatchColours = WatchColours.AUTO,
     /**
@@ -48,7 +42,7 @@ data class WatchConfig(
         alertMetres,
         if (autoReroute) 1 else 0,
         if (mode == TravelMode.CYCLE) 1 else 0,
-        if (gpsOnly) 1 else 0,
+        0, // Reserved. Older watches need zero here to keep all satellite systems.
         colours.code,
         (speed * 100).roundToInt(),
     )
@@ -119,7 +113,13 @@ sealed interface WatchMessage {
      * degrees, on foot when [walking]: the watch asks what is around
      * (since 0.32). Never logged with its position.
      */
-    data class Here(val position: LatLon, val heading: Int?, val walking: Boolean) : WatchMessage {
+    data class Here(
+        val position: LatLon,
+        val heading: Int?,
+        val walking: Boolean,
+        val requestId: Int? = null,
+        val freeId: Int? = null,
+    ) : WatchMessage {
         override fun toString() = "Here(walking=$walking)"
     }
 }
@@ -160,6 +160,8 @@ data class WatchSummary(
     val rides: List<RideTaken> = emptyList(),
     /** What the watch's GPS did, for [io.github.jsnjack.wristnav.nav.GpsLog]; empty from a watch app before 0.43. Never a position. */
     val gps: String = "",
+    /** The phone request that started a free recording, when available. */
+    val freeId: Int? = null,
 ) {
     /** From the start to the end on the watch, stops and pauses included. */
     val totalSeconds: Long get() = Duration.between(start, end).seconds
@@ -379,7 +381,11 @@ object Protocol {
     fun stop(): Map<String, Any> = mapOf("t" to "stop")
 
     /** Starts a free ride ([ride]) or walk on the watch, unless it records already (since 0.32). */
-    fun free(ride: Boolean): Map<String, Any> = mapOf("t" to "free", "ride" to if (ride) 1 else 0)
+    fun free(ride: Boolean, id: Int? = null): Map<String, Any> = buildMap {
+        put("t", "free")
+        put("ride", if (ride) 1 else 0)
+        id?.let { put("fid", it) }
+    }
 
     /**
      * History has the summary of the walk that ended at [end] (its "end"),
@@ -393,8 +399,9 @@ object Protocol {
      * The answer to the watch's "here": "st" the street and "ar" the area
      * when known, "lm" the landmarks as `[name, lat, lon]` (docs/protocol.md).
      */
-    fun hereMessage(here: Here): Map<String, Any> = buildMap {
+    fun hereMessage(here: Here, requestId: Int? = null): Map<String, Any> = buildMap {
         put("t", "here")
+        requestId?.let { put("qid", it) }
         here.street?.let { put("st", it.take(MAX_NAME)) }
         here.area?.let { put("ar", it.take(MAX_NAME)) }
         put("lm", here.landmarks.map { listOf(it.name.take(MAX_NAME), it.at.lat, it.at.lon) })
@@ -449,7 +456,7 @@ object Protocol {
             "here" -> {
                 val position = LatLon(double("lat") ?: return null, double("lon") ?: return null)
                 if (!position.isValid) return null
-                WatchMessage.Here(position, int("hdg"), int("ride") != 1)
+                WatchMessage.Here(position, int("hdg"), int("ride") != 1, int("qid"), int("fid"))
             }
             else -> null
         }
@@ -484,6 +491,7 @@ object Protocol {
             trackAt = times(map["trkt"] as? String, Instant.ofEpochSecond(start)).takeIf { it.size == track.size }.orEmpty(),
             rides = (sum["rides"] as? List<*>).orEmpty().mapNotNull { rideTaken(it as? List<*>) },
             gps = map["gps"] as? String ?: "",
+            freeId = int("fid"),
         )
     }
 

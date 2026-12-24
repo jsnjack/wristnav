@@ -134,6 +134,19 @@ function guidanceAlertsARiderSooner(logger as Logger) as Boolean {
     return g.hasArrived;
 }
 
+//! A late position advances both alerts even when the configured distance wins.
+(:test)
+function guidanceUsesTheAgeOfThePositionForBothAlerts(logger as Logger) as Boolean {
+    var g = new Guidance();
+    g.alertMetres = 120.0f;
+    g.speed = 2.0f;
+    g.lagSeconds = 6.0f;
+    Test.assertEqual(g.firstAlertMetres(), 132.0f);
+    Test.assertEqual(g.turnNowDistance(), g.turnNowMetres + 12.0f);
+    g.speed = 7.0f;
+    return g.firstAlertMetres() == 196.0f;
+}
+
 //! The first alert comes 22 s of travel before the turn when that is more
 //! than the configured distance; one that would come within 5 s of the
 //! turn-now alert is skipped.

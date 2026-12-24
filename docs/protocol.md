@@ -36,9 +36,9 @@ carries the track on into it.
 | `streets` | `sid`, `seq`, `of`, `n`, `data` | One chunk of a street set. |
 | `stop` | | Navigation ended on the phone. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
-| `free` | `ride` | Free ride on the phone: start a free ride (`ride` 1) or walk (0) unless the watch records already (since 0.32). |
-| `here` | `st`, `ar`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |
-| `pos` | `lat`, `lon`, `spd`, `hdg`, `at`, or `st` | The phone's position for a watch whose own GPS has no fix (since 0.40; see [The phone's position](#the-phones-position)). |
+| `free` | `ride`, `fid` | Free ride on the phone: start a free ride (`ride` 1) or walk (0) unless the watch records already (since 0.32). |
+| `here` | `qid`, `st`, `ar`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |
+| `pos` | `lat`, `lon`, `spd`, `hdg`, `at`, or `st` | GPS backup for a watch without a reliable fix (since 0.40, see [The phone's position](#the-phones-position)). |
 | `got` | `end` | History has stored the summary whose `end` this is, so the watch forgets it (since 0.33; see [The walk's summary](#the-walks-summary)). |
 
 - `id`: the route id; `sid`: the street set it is drawn with (−1 when none yet).
@@ -87,11 +87,12 @@ carries the track on into it.
   `key` is the planner's trip id as a number (`Protocol.key`), the same in
   every message, so the watch keeps following the vehicle the walker chose.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
-  reroute 1/0, mode, GPS only 1/0, colours, speed]` from the phone's settings, with
+  reroute 1/0, mode, reserved 0, colours, speed]` from the phone's settings, with
   the off-route seconds and first alert of the route's mode. Mode is 0 on foot
   and 1 by bike; it came in 0.5, and a watch app reads a four-value `cfg` from
-  an older phone as a walk. GPS only came in 0.10; without it the watch
-  uses all satellite systems (docs/navigation.md, "Battery"). Colours are 0 Auto
+  an older phone as a walk. The former "GPS only" flag at `cfg[5]` is reserved.
+  The phone sends zero for older watches. The watch ignores this slot even
+  in saved routes, so colours and speed keep their indices. Colours are 0 Auto
   (light by day, dark at night), 1 Dark and 2 Light; they came in 0.13, and
   without them, or with another number, the watch uses Auto. Speed is the
   speed the phone timed the route at, in centimetres per second (515 for
@@ -138,13 +139,17 @@ and main streets on top whatever the order.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). The oldest summary History does not have yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
+| `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk`, `trkt`, `gps` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). The oldest summary History does not have yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
-| `here` | `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
-| `pos` | `on` | `on` 1: the watch's own GPS has no fix, send the phone's position; 0: no longer (since 0.40). |
+| `here` | `qid`, `fid`, `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
+| `pos` | `on` | The watch requests GPS backup with `on` 1 and stops it with 0 (since 0.40). |
 | `stop` | `sum`, `trk`, `trkt`, `gps` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
+
+The phone accepts `arrived` and `reroute` for the active route only. It also
+accepts the previous ID while the watch may still hold the same GPX route
+with its original turns. A new route or reroute closes that exception.
 
 ### A free ride's surroundings
 
@@ -169,6 +174,16 @@ is 150 m from where it was asked. Until 0.40 the answer also carried `nb`, the
 nearest water, toilets, bike shop and café. A free ride the phone started (`free`)
 gets `free` again with each hello until the first `here` shows it runs.
 
+The watch gives each request a number (`qid`). The phone echoes it, so
+the watch can discard answers to earlier requests. A phone-started free
+recording also carries the phone's unique `fid` in `free`, `here` and
+the final `sum`, even if the watch later takes a route. A matching summary
+in a `stop` or `hello` ends that free ride on the phone. The phone saves and
+acknowledges older summaries without ending the current ride. Both numbers
+are optional for older versions. Without `fid`, the phone recognises a free
+summary by an empty route list and a start no earlier than two seconds
+before the request. Without `qid`, the watch assumes the latest request.
+
 ### The phone's position
 
 The watch sends `pos` with `on` 1 when it needs the phone's position
@@ -179,16 +194,21 @@ little. The phone answers with:
 
 - a position: `lat` and `lon` in degrees, `spd` in metres per second, `hdg`,
   the course in whole degrees, left out below 0.8 m/s, and `at`, when the fix
-  came, in seconds since 1970. The watch drops one more than 20 s old. The
-  phone sends none less accurate than 50 m, and one at a time with 2 s
-  between, so street chunks get their turn; a newer one replaces one waiting.
+  was measured, in seconds since 1970. The watch expires it 20 s after
+  measurement. It drops a missing time, a duplicate or older sample, or
+  one over 2 s in the future. A smaller clock difference counts as zero
+  delay. At handover the fix must also be at least as recent as the last
+  position used for guidance, including a poor watch fix. The phone sends fixes accurate to 50 m or better,
+  at least 2 s apart, so street chunks get their turn.
 - or `st`: 1 while it searches, 2 when Android gives it no position until the
   app is opened, 3 when the phone's power saving keeps its GPS off while the
   screen is off (since 0.44; an older watch app takes it as 1). For 2 the
   watch says "Open the phone app", or "Open phone app" on a free ride's
   pages; for 3 "Phone saves power", or "Phone power save" there. After 3
   rough positions may still come. The phone sends 3, and 1 once it is over,
-  as soon as it changes.
+  as soon as it changes. The queue keeps the newest status and the newest
+  position separately, including on retries. A power warning can therefore
+  arrive alongside a usable fix.
 
 An older phone app does not answer, which reads the same.
 
@@ -209,6 +229,7 @@ History (docs/navigation.md, "History"). Times are seconds since 1970.
 | `asc` | Ascent in metres; −1 when unknown. |
 | `arr` | When the walker reached the destination; −1 when they did not. |
 | `ride` | 1 for a bike ride, else 0. |
+| `fid` | The phone request that started the free recording, when available. |
 | `rides` | The rides on public transport, in order (since 0.26): `[kind, line, headsign, colour, platform, from, to, boarded, left]`, with `kind`, `colour` and `platform` as in `legs`, the names of the two stops, and when the walker got on and off. |
 | `garmin` | 1 when Save to Garmin kept the Garmin activity; 0 for End walk. |
 | `lat0`, `lon0` | The grid `trk` lies on: the latest route's, or for a free ride, which has no route, one centred on its first fix (since 0.30); missing when the recording never had a grid. |
@@ -216,9 +237,12 @@ History (docs/navigation.md, "History"). Times are seconds since 1970.
 `gps` is what the watch's GPS did (since 0.43), for the phone's gps.log
 ([navigation.md](navigation.md#gps)): the watch app's version, then
 `time what` for each thing, separated by `;`, as in
-`0.43.0;23:38:31 on, all systems L1+L5;23:38:40 fix;23:42:54 lost`. "lost"
-comes 10 s after the last fix. At most 1000 characters: the oldest go but
-the first four, and `…` stands for them. It never holds a position.
+`0.43.0;23:38:31 on, all systems L1+L5;23:38:40 fix;23:42:54 lost` in 0.43.
+Current watches record `lost watch` 10 s after the last usable watch fix
+even while the phone guides. They include the gap, event count and receiver
+quality. `lost phone` marks expiry of the phone's position. The timeline
+keeps the first four entries and the latest within 1000 characters, with
+`…` for the entries it dropped. It never holds a position.
 
 `trk` is the watch's track of the walk, at most 400 points thinned evenly,
 as base64 of big-endian int16 `x, y` pairs on that grid, like a route's
@@ -255,7 +279,10 @@ walk, so a repeated `stop` of an earlier walk leaves a newer one running.
 ## Delivery
 
 Messages are best effort. `WatchLink` sends one at a time, retries a failed
-message twice after 2 seconds, and then drops it. The link is slow (about 2–3
+message twice after 2 seconds, and then drops it. A disconnect, SDK
+shutdown, send exception or 15 seconds without a callback retires that
+attempt. Sending resumes once the SDK and watch are connected. A late
+callback cannot complete a later attempt. The link is slow (about 2–3
 s a message, by developers' reports), so its queue (`SendQueue`) puts
 guidance first: a route, `stop` and `locate` go ahead of any street chunks
 still waiting, so a reroute never waits behind a street set. So do `deps`. A

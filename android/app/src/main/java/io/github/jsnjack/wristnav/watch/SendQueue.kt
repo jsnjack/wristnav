@@ -7,8 +7,8 @@ package io.github.jsnjack.wristnav.watch
  * never waits behind a street set. A newer route or street set replaces the
  * older one still waiting, and newer departures of a ride the older ones;
  * "stop" drops them all, and a street chunk that is already waiting or on its
- * way is not queued twice. Of a free ride's "here" answers and of the
- * phone's positions only the latest waits.
+ * way is not queued twice. Only the latest "here" answer, position and GPS
+ * status wait. A GPS status and a fix can both be useful on the same ride.
  */
 class SendQueue {
     /** A message, how often it was tried, and what to do once the watch has it or the link gave it up. */
@@ -22,6 +22,27 @@ class SendQueue {
 
     private val items = ArrayDeque<Item>()
 
+    /** Retries reuse their item. Only the current attempt may finish it. */
+    class Attempt(val item: Item)
+    private var active: Attempt? = null
+    val sending: Map<String, Any>? get() = active?.item?.message
+
+    /** Starts one send when the link is idle. */
+    fun begin(): Attempt? {
+        if (active != null) return null
+        val item = next() ?: return null
+        item.attempts++
+        item.sentAtMs = nowMs()
+        return Attempt(item).also { active = it }
+    }
+
+    /** Retires the current send on a disconnect or timeout, or a specific send on callback. */
+    fun retire(attempt: Attempt? = active): Item? {
+        if (attempt !== active) return null
+        active = null
+        return attempt?.item
+    }
+
     val size: Int get() = items.size
 
     /** The messages in the order they will go; for tests. */
@@ -30,7 +51,7 @@ class SendQueue {
     /**
      * Queues [message]; [sending] is the message on its way now, if any.
      * [onDelivered] runs when the watch has it, and [onDropped] when the link
-     * gave it up; neither for a message that a newer one replaced.
+     * gave it up. Replacing a queued position also releases its sender.
      */
     fun add(
         message: Map<String, Any>,
@@ -42,7 +63,11 @@ class SendQueue {
             "route" -> items.removeAll { it.message["t"] == "route" || (it.message["t"] == "deps" && it.message["id"] != message["id"]) }
             "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" || it.message["t"] == "deps" }
             "deps" -> items.removeAll { sameRide(message, it.message) }
-            "here", "free", "pos" -> items.removeAll { it.message["t"] == message["t"] }
+            "here", "free" -> items.removeAll { it.message["t"] == message["t"] }
+            "pos" -> {
+                val old = items.indexOfFirst { samePositionKind(message, it.message) }
+                if (old >= 0) items.removeAt(old).onDropped()
+            }
             "streets" -> {
                 items.removeAll { it.message["t"] == "streets" && it.message["sid"] != message["sid"] }
                 if (sameChunk(message, sending) || items.any { sameChunk(message, it.message) }) return
@@ -65,10 +90,14 @@ class SendQueue {
             "deps" -> items.any {
                 it.message["t"] == "stop" || it.message["t"] == "route" || sameRide(message, it.message)
             }
-            "here", "pos" -> items.any { it.message["t"] == message["t"] }
+            "here", "free" -> items.any { it.message["t"] == message["t"] }
+            "pos" -> items.any { samePositionKind(message, it.message) }
             else -> false
         }
-        if (stale) return
+        if (stale) {
+            if (message["t"] == "pos") item.onDropped()
+            return
+        }
         if (urgent(message)) items.addFirst(item) else items.add(firstChunk(), item)
     }
 
@@ -83,6 +112,9 @@ class SendQueue {
     private fun firstChunk(): Int = items.indexOfFirst { !urgent(it.message) }.let { if (it < 0) items.size else it }
 
     private fun urgent(message: Map<String, Any>) = message["t"] != "streets"
+
+    private fun samePositionKind(a: Map<String, Any>, b: Map<String, Any>) =
+        b["t"] == "pos" && ("st" in a) == ("st" in b)
 
     private fun sameRide(a: Map<String, Any>, b: Map<String, Any>) = b["t"] == "deps" && a["id"] == b["id"] && a["ride"] == b["ride"]
 

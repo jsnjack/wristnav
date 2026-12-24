@@ -1,4 +1,3 @@
-import Toybox.Activity;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
@@ -52,15 +51,13 @@ class MapView extends WatchUi.View {
     const DEPARTURE_STEP = 37;
     const THEN_WIDTH = 33;
 
-    //! The visible map is the round screen above the turn panel. Widened by
-    //! half the widest pen (main streets at the closest zoom, 29 px), it is a
-    //! circle of WINDOW_RADIUS px cut by the line WINDOW_BOTTOM, which it
-    //! crosses CHORD_BOTTOM px either side of the middle. WINDOW_TOP is the
-    //! circle's top, where its chord is CHORD_TOP.
+    //! The clock strip and turn panel hide the map outside rows 57 to 189.
+    //! Allow 15 px for half the widest pen. CHORD_TOP and CHORD_BOTTOM
+    //! round outwards from sqrt(radius² - (SCREEN_CY - row)²).
     const WINDOW_RADIUS = 145.0f;
-    const WINDOW_TOP = -15.0f;
+    const WINDOW_TOP = 42.0f;
     const WINDOW_BOTTOM = 205.0f;
-    const CHORD_TOP = 0.0f;
+    const CHORD_TOP = 116.0f;
     const CHORD_BOTTOM = 124.1f;
     //! The most street drawing one frame may do, in points plus one per
     //! street (Streets.overlapping): the watchdog stops the app after 120,000
@@ -125,17 +122,52 @@ class MapView extends WatchUi.View {
     private var _hourFont as WatchUi.FontResource? = null;
     private var _minuteFont as WatchUi.FontResource? = null;
 
+    // Cache only text and layout. Each frame still repaints every pixel.
+    private var _clockMinute as Number = -1;
+    private var _clockText as String = "";
+    private var _etaMinute as Number = -1;
+    private var _etaText as String = "";
+    private var _hour24 as Boolean = false;
+    private var _readClock as Boolean = false;
+    private var _columnTime as String = "";
+    private var _hours as String = "";
+    private var _minutes as String = "";
+    private var _turnDistance as String = "";
+    private var _turnName as String = "";
+    private var _turnLabel as String = "";
+    private var _turnLeft as Number = 0;
+    private var _barText as String?;
+    private var _barFit as String = "";
+    private var _barFont as Graphics.FontDefinition = Graphics.FONT_SMALL;
+    private var _palette as Boolean?;
+
     function initialize(controller as NavController) {
         View.initialize();
         _c = controller;
     }
 
+    //! Re-read the local time after a menu or device settings screen.
+    function onShow() as Void {
+        _clockMinute = -1;
+        _etaMinute = -1;
+    }
+
+    //! Exclude time in menus from the previous page's visible duration.
+    function onHide() as Void {
+        _c.hidePage();
+    }
+
     function onUpdate(dc as Dc) as Void {
-        var began = System.getTimer();
+        var began = _c.millis();
+        _c.beginFrame();
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
-        setPalette(_c.light);
+        _readClock = false;
+        if (_palette == null || _palette != _c.light) {
+            _palette = _c.light;
+            setPalette(_c.light);
+        }
         dc.setColor(_fg, _bg);
         dc.clear();
         if (_c.ended) {
@@ -154,7 +186,7 @@ class MapView extends WatchUi.View {
             drawMap(dc);
         }
         // The heartbeat logs what frames cost on the watch itself.
-        _c.noteFrame(System.getTimer() - began);
+        _c.noteFrame(_c.millis() - began);
     }
 
     //! Dark: white main streets and light grey small ones on black. Light:
@@ -176,7 +208,13 @@ class MapView extends WatchUi.View {
 
     //! The time of day in the watch's format.
     private function timeNow() as String {
-        return clockAt(_c.epochNow());
+        var epoch = _c.epochNow();
+        clockSettings();
+        if (_clockMinute != epoch / 60) {
+            _clockMinute = epoch / 60;
+            _clockText = clockAt(epoch);
+        }
+        return _clockText;
     }
 
     //! The time of day at the top of a page without a map.
@@ -195,12 +233,13 @@ class MapView extends WatchUi.View {
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 142, Graphics.FONT_XTINY, _c.version(), center);
         // A stuck GPS needs a restart of the watch.
-        var gps = _c.gpsStuck ? "No GPS: restart watch" : _c.gpsReady ? "GPS ready" : "Finding GPS…";
+        var searching = _c.gpsSearching();
+        var gps = _c.gpsStuck && searching ? "No GPS: restart watch" : searching ? "Finding GPS…" : "GPS ready";
         var left = CX - (dc.getTextWidthInPixels(gps, Graphics.FONT_XTINY) + 18) / 2;
-        dc.setColor(_c.gpsStuck ? _warn : _c.gpsReady ? _accent : _fg, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(searching ? (_c.gpsStuck ? _warn : _fg) : _accent, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 18, 194, Graphics.FONT_XTINY, gps, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         Draw.phone(dc, left + 5, 194, _c.isPhoneConnected(), _fg);
-        if (_c.gpsSearching()) {
+        if (searching) {
             drawGpsRing(dc);
         }
         drawToast(dc, 20);
@@ -218,7 +257,7 @@ class MapView extends WatchUi.View {
         var hint = "BACK: map";
         if (_c.recorder.hasSession()) {
             hint = _c.recorder.isRecording() ? "START: end " + _c.activityWord() : "START: resume";
-            var info = Activity.getActivityInfo();
+            var info = _c.activityInfo();
             var metres = _c.recordedMetres();
             if (info != null && metres != null && info.timerTime != null) {
                 var walked = (metres / 1000.0f).format("%.2f") + " km · "
@@ -308,7 +347,12 @@ class MapView extends WatchUi.View {
         } else {
             drawNextStop(dc, ride);
         }
-        drawToast(dc, 34);
+        var hint = _c.gpsHint();
+        if (hint != null && _c.currentToast() == null) {
+            drawBanner(dc, 34, hint);
+        } else {
+            drawToast(dc, 34);
+        }
     }
 
     //! The departures from this stop that go to the walker's, as on the sign
@@ -327,6 +371,8 @@ class MapView extends WatchUi.View {
             dc.drawText(CX, SCREEN_CY, Graphics.FONT_SMALL, "No departures", center);
             return;
         }
+        // The list is sorted. Its first row expires even if it is above the window.
+        _c.refreshRideAt(list[0].departs + ride.GONE_SECONDS);
         var chosen = list.indexOf(ride.current);
         var first = chosen - 1;
         if (first > list.size() - DEPARTURE_ROWS) {
@@ -354,7 +400,11 @@ class MapView extends WatchUi.View {
             } else {
                 dc.drawText(94, y + 1, Graphics.FONT_XTINY, fit(dc, "to " + d.headsign, Graphics.FONT_XTINY, 84), leftText);
             }
-            drawMinutes(dc, 230, y, d.departs - epoch, d.departs, ink);
+            var seconds = d.departs - epoch;
+            if (seconds >= 60) {
+                _c.refreshRideAt(seconds >= 6000 ? d.departs - 5999 : epoch + seconds % 60 + 1);
+            }
+            drawMinutes(dc, 230, y, seconds, d.departs, ink);
         }
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         // More departures above or below the four.
@@ -447,7 +497,11 @@ class MapView extends WatchUi.View {
                 Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
             dc.drawText(238, y, Graphics.FONT_TINY, clockAt(d.stopTimes[i]), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
-        var seconds = d.arrives() - _c.epochNow();
+        var epoch = _c.epochNow();
+        var seconds = d.arrives() - epoch;
+        if (seconds >= 30) {
+            _c.refreshRideAt(epoch + (seconds + 30) % 60 + 1);
+        }
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 206, Graphics.FONT_XTINY, stops(g.stopsLeft()) + " · " + Format.duration(seconds > 0 ? (seconds + 30) / 60 : 0), center);
         drawByTime(dc, 228);
@@ -509,14 +563,33 @@ class MapView extends WatchUi.View {
 
     //! The time of day at the destination, at the walker's speed so far
     //! (NavController.minutesLeft).
-    private function arrivalTime() as String {
-        return clockAt(_c.epochNow() + _c.minutesLeft() * 60);
+    private function arrivalTime(minutes as Number) as String {
+        var epoch = _c.epochNow() + minutes * 60;
+        clockSettings();
+        if (_etaMinute != epoch / 60) {
+            _etaMinute = epoch / 60;
+            _etaText = clockAt(epoch);
+        }
+        return _etaText;
+    }
+
+    private function clockSettings() as Void {
+        if (!_readClock) {
+            _readClock = true;
+            var hour24 = System.getDeviceSettings().is24Hour;
+            if (hour24 != _hour24) {
+                _hour24 = hour24;
+                _clockMinute = -1;
+                _etaMinute = -1;
+            }
+        }
     }
 
     //! The time of day at epoch (seconds since 1970), in the watch's format.
     private function clockAt(epoch as Number) as String {
+        clockSettings();
         var info = Gregorian.info(new Time.Moment(epoch), Time.FORMAT_SHORT);
-        return Format.clockAfter((info.hour as Number) * 60 + (info.min as Number), 0, System.getDeviceSettings().is24Hour);
+        return Format.clockAfter((info.hour as Number) * 60 + (info.min as Number), 0, _hour24);
     }
 
     private function drawMap(dc as Dc) as Void {
@@ -569,10 +642,8 @@ class MapView extends WatchUi.View {
     //! Sets _left, _right, _bottom and _top to the grid box around the
     //! visible map. The window is convex, so its farthest points in each grid
     //! direction are its four corners or the points where its circle faces
-    //! east, west, north or south. Averaged over headings the box is about
-    //! 70 % of the square around the whole screen, and half when the map faces
-    //! a compass point: fewer streets to look up, more of the budget for the
-    //! ones that show.
+    //! east, west, north or south. Leaving out the covered streets saves
+    //! the drawing budget for those that show.
     private function setVisibleBox() as Void {
         _left = 1.0e9f;
         _right = -1.0e9f;
@@ -900,7 +971,7 @@ class MapView extends WatchUi.View {
     private function drawWalker(dc as Dc) as Void {
         var points = [[CX, _cy - 12], [CX + 9, _cy + 9], [CX, _cy + 4], [CX - 9, _cy + 9]];
         // Grey while GPS is lost: the walker may be elsewhere by now.
-        dc.setColor(_c.gpsLost() ? _muted : _fg, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(_c.gpsSearching() ? _muted : _fg, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon(points);
         dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
@@ -1038,12 +1109,12 @@ class MapView extends WatchUi.View {
         var label = "";
         if (!_c.hasFix) {
             text = "No GPS";
-        } else if (_c.gpsLost()) {
+        } else if (_c.gpsSearching()) {
             text = "GPS lost";
         } else if (offRoute && !connected) {
             text = "No phone";
         } else {
-            text = arrivalTime() + " · " + Format.distance(_c.guidance.remaining());
+            text = arrivalTime(_c.minutesLeft()) + " · " + Format.distance(_c.guidance.remaining());
             label = "ETA ";
         }
         dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
@@ -1087,15 +1158,21 @@ class MapView extends WatchUi.View {
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 0, 260, 56);
         if (turn != null) {
-            var label = Format.distance(_c.guidance.distanceToNextTurn()) + "  " + turn.name;
-            var width = 22 + 8 + dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
-            var left = CX - width / 2;
+            var distance = Format.distance(_c.guidance.distanceToNextTurn());
+            if (!distance.equals(_turnDistance) || !turn.name.equals(_turnName)) {
+                _turnDistance = distance;
+                _turnName = turn.name;
+                _turnLabel = distance + "  " + turn.name;
+                var width = 22 + 8 + dc.getTextWidthInPixels(_turnLabel, Graphics.FONT_XTINY);
+                _turnLeft = CX - width / 2;
+            }
+            var left = _turnLeft;
             Draw.turnSign(dc, turn, left + 11, 36, 20, Graphics.COLOR_WHITE);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(left + 30, 36, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(left + 30, 36, Graphics.FONT_XTINY, _turnLabel, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
         var left = _c.guidance.remaining();
-        var info = Activity.getActivityInfo();
+        var info = _c.activityInfo();
         var timer = "0:00";
         if (info != null && info.timerTime != null) {
             timer = Format.clock(info.timerTime as Number);
@@ -1105,9 +1182,10 @@ class MapView extends WatchUi.View {
         dc.drawLine(14, 134, 246, 134);
         dc.drawLine(CX, 56, CX, 210);
         dc.setPenWidth(1);
-        drawField(dc, 80, 60, "ARRIVE", arrivalTime());
+        var minutes = _c.minutesLeft();
+        drawField(dc, 80, 60, "ARRIVE", arrivalTime(minutes));
         drawField(dc, 180, 60, "LEFT km", (left / 1000.0f).format(left < 9995.0f ? "%.2f" : "%.1f"));
-        drawField(dc, 80, 138, "LEFT min", _c.minutesLeft().format("%d"));
+        drawField(dc, 80, 138, "LEFT min", minutes.format("%d"));
         drawField(dc, 180, 138, "TIMER", timer);
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
     }
@@ -1142,19 +1220,28 @@ class MapView extends WatchUi.View {
         dc.setPenWidth(1);
         dc.drawLine(COLUMN_X, COLUMN_TOP, COLUMN_X, COLUMN_BOTTOM);
         var time = timeNow();
-        var colon = time.find(":") as Number;
+        if (!time.equals(_columnTime)) {
+            _columnTime = time;
+            var colon = time.find(":") as Number;
+            _hours = time.substring(0, colon) as String;
+            _minutes = time.substring(colon + 1, null) as String;
+        }
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(TIME_X, HOUR_Y, hours, time.substring(0, colon) as String, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(TIME_X, MINUTE_Y, minutes, time.substring(colon + 1, null) as String, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(TIME_X, HOUR_Y, hours, _hours, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(TIME_X, MINUTE_Y, minutes, _minutes, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     //! The bar across the bottom, its text as large as fits.
     private function drawBar(dc as Dc, text as String, fill as Number, ink as Number) as Void {
         dc.setColor(fill, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, BAR_TOP, 260, 260 - BAR_TOP);
-        var font = barFont(dc, text);
+        if (!text.equals(_barText)) {
+            _barText = text;
+            _barFont = barFont(dc, text);
+            _barFit = fit(dc, text, _barFont, BAR_WIDTH);
+        }
         dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, BAR_TEXT_Y, font, fit(dc, text, font, BAR_WIDTH), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(CX, BAR_TEXT_Y, _barFont, _barFit, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! The largest font in which the text fits the bar, else the smallest.
@@ -1177,9 +1264,9 @@ class MapView extends WatchUi.View {
     //! the distance, and the timer small at the top.
     private function drawFreeNumbers(dc as Dc) as Void {
         var ride = _c.recorder.isRide();
-        var info = Activity.getActivityInfo();
+        var info = _c.activityInfo();
         var speed = null as Float?;
-        if (info != null && _c.hasFix && !_c.gpsLost()) {
+        if (info != null && _c.hasFreshFix()) {
             speed = _c.currentSpeed();
         }
         var metres = _c.recordedMetres();

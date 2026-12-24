@@ -64,6 +64,22 @@ class PhoneGpsTest {
     }
 
     @Test
+    fun lateDeliveryAfterTimeoutDoesNotReleaseANewerPosition() {
+        gps.asked(true)
+        fixes.tryEmit(fix)
+        val late = delivered
+        now += PhoneGps.STUCK_MS
+        fixes.tryEmit(fix)
+        late()
+        now += PhoneGps.GAP_MS
+        fixes.tryEmit(fix)
+        assertEquals(3, sent.size)
+        delivered()
+        fixes.tryEmit(fix)
+        assertEquals(4, sent.size)
+    }
+
+    @Test
     fun stopsWhenTheWatchAsksNoMore() {
         gps.asked(true)
         gps.asked(true)

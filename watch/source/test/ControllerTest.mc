@@ -183,6 +183,9 @@ function controllerShowsArrivalUntilBack(logger as Logger) as Boolean {
     Test.assert(!c.showsArrival());
     var p = grid.toDegrees(95.0f, 190.0f);
     c.updatePosition(p[0], p[1], null, 1.4f, 200);
+    Test.assert(!c.showsArrival());
+    c.resumeRecording();
+    c.updatePosition(p[0], p[1], null, 1.4f, 201);
     Test.assert(c.showsArrival());
     c.stopNavigation(false);
     Test.assert(!c.showsArrival());
@@ -194,13 +197,16 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     Application.Storage.deleteValue("zoom");
     Application.Storage.deleteValue("zoom.ride");
     var c = new NavController();
+    c.applyGps(c.millis());
+    c.timerShift += c.GPS_SETTLE_MS;
     var ride = Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]);
     ride["cfg"] = [30, 5, 120, 1, 1, 1];
     c.onMessage(ride);
     Test.assert(c.riding);
     Test.assertEqual(c.currentToast() as String, "Route received: ride");
-    // The sixth value asks for GPS alone; a phone before 0.10 sends none.
-    Test.assert(c.gpsOnly);
+    // A route from an older phone cannot change the satellite setting.
+    Test.assert(c.gpsRunning);
+    Test.assert(c.gpsConfiguration() == Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5);
     Test.assertEqual(c.guidance.alertMetres, 120.0f);
     Test.assertEqual(c.guidance.offRouteSeconds, 5);
     Test.assertEqual(c.guidance.turnNowMetres, 35.0f);
@@ -211,7 +217,6 @@ function controllerSwitchesToRidingWithTheRoute(logger as Logger) as Boolean {
     Test.assertEqual(c.scale(), 0.5f);
     c.onMessage(Fixtures.routeMessage(2, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     Test.assert(!c.riding);
-    Test.assert(!c.gpsOnly);
     Test.assertEqual(c.scale(), 1.1f);
     Test.assertEqual(c.guidance.turnNowMetres, 12.0f);
     // The recording started as a ride, and stays one.
@@ -628,15 +633,6 @@ function controllerSwitchesGpsAtMostOnceInTwoSeconds(logger as Logger) as Boolea
     c.setGps(false);
     c.setGps(true);
     c.checkGps(t + c.GPS_SETTLE_MS);
-    Test.assert(c.gpsRunning);
-    // A new choice of satellites restarts it: off, then on again.
-    c.setGpsOnly(true);
-    Test.assert(c.gpsRunning);
-    c.checkGps(t + c.GPS_SETTLE_MS);
-    Test.assert(!c.gpsRunning);
-    c.checkGps(t + 2 * c.GPS_SETTLE_MS - 1);
-    Test.assert(!c.gpsRunning);
-    c.checkGps(t + 2 * c.GPS_SETTLE_MS);
     return c.gpsRunning;
 }
 
@@ -664,21 +660,19 @@ function controllerLetsASilentGpsSearchAfterOneRestart(logger as Logger) as Bool
 }
 
 //! GPS that goes silent during a ride restarts after GPS_GAP_MS and then
-//! every GPS_REGAIN_MS until it is back, first with the satellites it had,
-//! then with each choice in turn. On 23 December 2026 the watch tried once
+//! every GPS_REGAIN_MS with the same satellites until it is back.
+//! On 23 December 2026 the watch tried once
 //! and then waited 10 minutes, to the end of the ride.
 (:test)
 function controllerKeepsTryingToRegainALostGps(logger as Logger) as Boolean {
     var c = new NavController();
     c.applyGps(c.millis());
-    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 5.0f, 0);
-    // An event, as every fix on the watch comes with one.
-    c.onPosition(Position.getInfo());
+    Fixtures.watchFix(c, Position.QUALITY_GOOD);
     var t = c.millis() + c.GPS_GAP_MS;
     for (var i = 0; i < 4; i++) {
         c.checkGps(t);
         Test.assert(!c.gpsRunning);
-        Test.assertEqual(c.gpsDefault(), i % 2 == 1);
+        Test.assert(c.gpsConfiguration() == Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5);
         c.checkGps(t + c.GPS_SETTLE_MS);
         Test.assert(c.gpsRunning);
         c.checkGps(t + c.GPS_REGAIN_MS - 1);
@@ -686,6 +680,214 @@ function controllerKeepsTryingToRegainALostGps(logger as Logger) as Boolean {
         t += c.GPS_REGAIN_MS;
     }
     return true;
+}
+
+//! Some receivers keep reporting their last known position after a loss.
+(:test)
+function controllerRetriesDespiteCachedEvents(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.applyGps(c.millis());
+    Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    for (var i = 1; i <= 30; i++) {
+        c.timerShift = i * 1000;
+        Fixtures.watchFix(c, Position.QUALITY_LAST_KNOWN);
+        c.checkGps(c.millis());
+        Test.assertEqual(c.gpsRunning, i < 30);
+    }
+    var text = c.summaryMessage(false)["gps"] as String;
+    return text.find("retry 30s no position") != null;
+}
+
+//! A recovery lasting from second 40 to second 50 used to delay a new
+//! restart until second 330, even though GPS was silent again from 50.
+(:test)
+function controllerRestartsPromptlyAfterARecovery(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.applyGps(c.millis());
+    Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    c.timerShift = 30000;
+    c.checkGps(c.millis());
+    Test.assert(!c.gpsRunning);
+    c.timerShift += c.GPS_SETTLE_MS;
+    c.checkGps(c.millis());
+    Test.assert(c.gpsRunning);
+    for (var i = 40; i <= 50; i++) {
+        c.timerShift = i * 1000;
+        Fixtures.watchFix(c, Position.QUALITY_USABLE);
+    }
+    c.timerShift = 79000;
+    c.checkGps(c.millis());
+    Test.assert(c.gpsRunning);
+    c.timerShift = 80000;
+    c.checkGps(c.millis());
+    Test.assert(!c.gpsRunning);
+    var text = c.summaryMessage(false)["gps"] as String;
+    Test.assert(text.find("lost watch") != null && text.find("0 events, quality") != null);
+    return text.find("retry 30s silent") != null;
+}
+
+//! An isolated fix between searches does not cause another rapid restart.
+(:test)
+function controllerLeavesAnIntermittentSearchRunning(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.applyGps(c.millis());
+    Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    c.timerShift = c.GPS_GAP_MS;
+    c.checkGps(c.millis());
+    c.timerShift += c.GPS_SETTLE_MS;
+    c.checkGps(c.millis());
+    Test.assert(c.gpsConfiguration() == Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5);
+    for (var i = 0; i < 3; i++) {
+        c.timerShift += 5000;
+        Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    }
+    c.timerShift += c.GPS_GAP_MS;
+    c.checkGps(c.millis());
+    return c.gpsRunning;
+}
+
+//! A poor fix cannot cut off the phone or count towards recovery.
+(:test)
+function controllerKeepsPhoneThroughWeakWatchFixes(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    Fixtures.sendPhoneFix(c, 0.001d, 5.0f);
+    var before = c.y;
+    for (var i = 0; i < 2; i++) {
+        c.timerShift += 1000;
+        Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    }
+    Test.assert(c.fromPhone);
+    c.timerShift += 1000;
+    Fixtures.watchFix(c, Position.QUALITY_POOR);
+    c.checkPhoneGps(c.millis());
+    Test.assert(c.fromPhone && c.y == before);
+    Fixtures.sendPhoneFix(c, 0.002d, 6.0f);
+    Test.assert(c.phoneSpeed == 6.0f);
+    for (var i = 0; i < 3; i++) {
+        c.timerShift += 1000;
+        Fixtures.watchFix(c, Position.QUALITY_USABLE);
+        c.checkPhoneGps(c.millis());
+        Test.assertEqual(c.fromPhone, i < 2);
+    }
+    Test.assertEqual(c.guidance.lagSeconds, 0.0f);
+    return (c.summaryMessage(false)["gps"] as String).find("phone off") != null;
+}
+
+//! Poor fixes may still move the map but cannot suppress a request for help.
+(:test)
+function controllerRequestsPhoneDespitePoorPositions(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.applyGps(c.millis());
+    c.startFree(true);
+    for (var i = 0; i <= 15; i++) {
+        c.timerShift = 1000 * i;
+        Fixtures.watchFix(c, Position.QUALITY_POOR);
+        c.checkPhoneGps(c.millis());
+    }
+    Test.assert(c.hasFix);
+    return c.phoneGpsAsks == 1;
+}
+
+//! The link used 18 seconds of a 20-second lifetime, including for the
+//! speed and turn alerts. Waiting another 19 seconds used to show a fix.
+(:test)
+function controllerExpiresFromMeasurementTime(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    var msg = Fixtures.phonePosition(0.0d, 5.0f);
+    var at = c.epochNow() - 18;
+    msg["at"] = at;
+    c.onMessage(msg);
+    Test.assert(c.fromPhone && c.hasFreshFix());
+    Test.assert(c.guidance.lagSeconds >= 18.0f && c.guidance.lagSeconds <= 19.0f);
+    Test.assert((c.track.ts[0] - at).abs() <= 1);
+    c.timerShift += 2000;
+    return c.gpsLost() && !c.hasFreshFix();
+}
+
+//! The link cannot move the map backwards or revive an old position by
+//! delivering it twice. Missing and implausible times cannot guide either.
+(:test)
+function controllerIgnoresReorderedPhonePositions(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    var msg = Fixtures.phonePosition(0.0d, 5.0f);
+    c.onMessage(msg);
+    var other = Fixtures.phonePosition(0.001d, 9.0f);
+    other["at"] = msg["at"];
+    c.onMessage(other);
+    other["at"] = c.epochNow() - 10;
+    c.onMessage(other);
+    other["at"] = c.epochNow() + 60;
+    c.onMessage(other);
+    other.remove("at");
+    c.onMessage(other);
+    Test.assertEqual(c.track.xs.size(), 1);
+    return c.phoneSpeed == 5.0f;
+}
+
+//! A late first reply must not send guidance behind the last usable watch
+//! fix. Later weak points can yield to the phone without reversing the track.
+(:test)
+function controllerKeepsTimeOrderAtHandover(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.applyGps(c.millis());
+    c.startFree(true);
+    Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    c.timerShift += c.PHONE_GPS_AFTER_MS;
+    c.clockShift += c.PHONE_GPS_AFTER_MS / 1000;
+    c.checkPhoneGps(c.millis());
+    var msg = Fixtures.phonePosition(0.001d, 5.0f);
+    msg["at"] = c.epochNow() - 18;
+    c.onMessage(msg);
+    Test.assert(!c.fromPhone && c.track.ts.size() == 1);
+    c.timerShift += 1000;
+    c.clockShift++;
+    var weak = new Position.Info();
+    weak.accuracy = Position.QUALITY_POOR;
+    weak.position = new Position.Location({:latitude => Fixtures.LAT0 + 0.002d, :longitude => Fixtures.LON0, :format => :degrees});
+    c.onPosition(weak);
+    Test.assertEqual(c.track.ts.size(), 2);
+    msg["at"] = c.epochNow() - 4;
+    c.onMessage(msg);
+    Test.assert(!c.fromPhone && c.track.ts.size() == 2);
+    Fixtures.sendPhoneFix(c, 0.003d, 5.0f);
+    return c.track.ts.size() == 3;
+}
+
+//! The last point still comes from the phone when the walker pauses
+//! while waiting for the watch to confirm a recovery.
+(:test)
+function controllerDiscardsPhoneFixAtPause(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    Fixtures.sendPhoneFix(c, 0.001d, 5.0f);
+    Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    Test.assert(c.fromPhone && c.hasFreshFix());
+    c.pauseRecording();
+    c.checkPhoneGps(c.millis());
+    Test.assert(!c.fromPhone && !c.hasFreshFix() && c.gpsSearching());
+    c.resumeRecording();
+    Fixtures.watchFix(c, Position.QUALITY_GOOD);
+    return c.hasFreshFix();
+}
+
+//! A working phone hides the watch warning. If it too goes silent, the
+//! warning must appear even if the last position came from the phone.
+(:test)
+function controllerWarnsWhenBackupAlsoStops(logger as Logger) as Boolean {
+    var c = Fixtures.phoneGpsRide();
+    c.phoneOverride = false;
+    c.timerShift = c.GPS_STUCK_MS;
+    Fixtures.sendPhoneFix(c, 0.0d, 5.0f);
+    c.checkGps(c.millis());
+    Test.assert(!c.gpsStuck && c.gpsHint() == null);
+    c.timerShift += c.PHONE_GPS_LOST_MS;
+    c.checkGps(c.millis());
+    Test.assertEqual(c.gpsHint() as String, "Restart the watch");
+    c.pauseRecording();
+    Test.assert(c.gpsHint() == null);
+    c.resumeRecording();
+    Test.assertEqual(c.gpsHint() as String, "Restart the watch");
+    Fixtures.sendPhoneFix(c, 0.001d, 5.0f);
+    return c.gpsHint() == null;
 }
 
 //! A free ride whose watch has no fix asks the phone after
@@ -716,25 +918,28 @@ function controllerRidesOnThePhonesPositions(logger as Logger) as Boolean {
     c.onMessage({"t" => "pos", "st" => 2});
     Test.assert(c.phoneGpsNeedsApp());
     Test.assertEqual(c.gpsHint() as String, "Open the phone app");
-    c.onMessage(Fixtures.phonePosition(0.0d, 5.0f));
+    Fixtures.sendPhoneFix(c, 0.0d, 5.0f);
     Test.assert(c.fromPhone);
     Test.assert(c.hasFix);
     Test.assert(!c.gpsSearching());
     Test.assert(c.gpsHint() == null);
     Test.assertEqual(c.currentSpeed() as Float, 5.0f);
-    c.onMessage(Fixtures.phonePosition(0.001d, 5.0f));
-    c.onMessage(Fixtures.phonePosition(0.002d, 5.0f));
+    Fixtures.sendPhoneFix(c, 0.001d, 5.0f);
+    Fixtures.sendPhoneFix(c, 0.002d, 5.0f);
     // Standing still, the wander of a few metres adds nothing.
-    c.onMessage(Fixtures.phonePosition(0.00203d, 0.0f));
-    c.onMessage(Fixtures.phonePosition(0.002d, 0.0f));
+    Fixtures.sendPhoneFix(c, 0.00203d, 0.0f);
+    Fixtures.sendPhoneFix(c, 0.002d, 0.0f);
     Test.assert(Fixtures.near(c.recordedMetres() as Float, 222.4f, 0.5f));
     Test.assert(c.track.xs.size() >= 3);
     Test.assertEqual((c.summaryMessage(false)["sum"] as Dictionary)["dist"] as Number, 222);
-    // The watch's own fix takes over, and later positions of the phone do nothing.
-    c.updatePosition(Fixtures.LAT0 + 0.003d, Fixtures.LON0, null, 5.0f, 0);
+    // After three good watch fixes, later phone positions do nothing.
+    for (var i = 0; i < 3; i++) {
+        c.timerShift += 1000;
+        c.updatePosition(Fixtures.LAT0 + 0.003d, Fixtures.LON0, null, 5.0f, i);
+    }
     Test.assert(!c.fromPhone);
     var y = c.y;
-    c.onMessage(Fixtures.phonePosition(0.01d, 5.0f));
+    Fixtures.sendPhoneFix(c, 0.01d, 5.0f);
     Test.assertEqual(c.y, y);
     // One "stop", and the distance stays.
     c.checkPhoneGps(c.millis() + c.PHONE_SETTLE_MS);
@@ -873,27 +1078,30 @@ function controllerCountsTimeAcrossTheTimersRollOver(logger as Logger) as Boolea
     return c.gpsRunning;
 }
 
-//! A GPS that sends no event at all for GPS_STUCK_MS after the app switched
-//! it on is stuck, and the screens say to restart the watch; any event,
-//! even without a position, clears it. On 19 December 2026 the FR255 sent
-//! nothing for a minute, through a restart of the location events, until
-//! the watch restarted.
+//! A last-known position cannot clear the restart warning. A usable fix
+//! clears it, and a second long silence brings it back during the ride.
 (:test)
-function controllerCallsAGpsThatNeverAnswersStuck(logger as Logger) as Boolean {
+function controllerWarnsAgainDuringARide(logger as Logger) as Boolean {
     var c = new NavController();
-    var t = c.millis();
-    c.applyGps(t);
-    c.checkGps(t + c.GPS_STUCK_MS - 1);
+    c.phoneOverride = false;
+    c.applyGps(c.millis());
+    c.startFree(true);
+    c.timerShift = c.GPS_STUCK_MS - 1000;
+    c.checkGps(c.millis());
     Test.assert(!c.gpsStuck);
-    c.checkGps(t + c.GPS_STUCK_MS);
+    c.timerShift += 1000;
+    c.checkGps(c.millis());
     Test.assert(c.gpsStuck);
     var info = new Position.Info();
     info.accuracy = Position.QUALITY_LAST_KNOWN;
     c.onPosition(info);
+    Test.assert(c.gpsStuck);
+    c.updatePosition(Fixtures.LAT0, Fixtures.LON0, null, 5.0f, 0);
     Test.assert(!c.gpsStuck);
-    // A GPS that sent something once is lost, not stuck, when it goes quiet.
-    c.checkGps(t + 2 * c.GPS_STUCK_MS);
-    return !c.gpsStuck;
+    c.timerShift += c.GPS_STUCK_MS;
+    c.checkGps(c.millis());
+    Test.assertEqual(c.gpsHint() as String, "Restart the watch");
+    return c.gpsStuck;
 }
 
 //! The GPS ring shows until the first fix, with or without a route.

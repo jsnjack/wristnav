@@ -1,4 +1,5 @@
 import Toybox.Lang;
+import Toybox.Position;
 import Toybox.StringUtil;
 import Toybox.Time;
 
@@ -168,6 +169,23 @@ module Fixtures {
         c.timerShift = c.PHONE_GPS_AFTER_MS;
         c.checkPhoneGps(c.millis());
         return c;
+    }
+
+    //! One new phone fix a second after the previous one.
+    function sendPhoneFix(c as NavController, north as Double, speed as Float) as Void {
+        c.clockShift++;
+        c.timerShift += 1000;
+        var message = phonePosition(north, speed);
+        message["at"] = c.epochNow();
+        c.onMessage(message);
+    }
+
+    //! One real location event as far as the controller is concerned.
+    function watchFix(c as NavController, quality as Position.Quality) as Void {
+        var info = new Position.Info();
+        info.accuracy = quality;
+        info.position = new Position.Location({:latitude => LAT0, :longitude => LON0, :format => :degrees});
+        c.onPosition(info);
     }
 
     //! The phone's position, north degrees north of the origin.

@@ -113,13 +113,11 @@
     <string name="section_watch">On the watch</string>
     <string name="auto_reroute">Automatic reroute</string>
     <string name="auto_reroute_help">When you leave the route</string>
-    <string name="gps_only">GPS only</string>
-    <string name="gps_only_help">Less battery, less accuracy</string>
     <string name="phone_gps">Phone GPS</string>
-    <string name="phone_gps_ready">Takes over when the watch has no GPS</string>
-    <string name="phone_gps_missing">Takes over when the watch has no GPS, but only after you open this app</string>
+    <string name="phone_gps_ready">Takes over when the watch loses reliable GPS</string>
+    <string name="phone_gps_missing">Open this app to back up the watch when it loses reliable GPS</string>
     <string name="phone_gps_set_up">Set up</string>
-    <string name="phone_gps_explained">Android asks for three things:\n\n1. Nearby devices: allow, to find your watch.\n2. Your watch: allow, so this app starts when the watch connects.\n3. Location: choose “%1$s”.\n\nIn the background, this app reads your location only while the watch has no GPS.</string>
+    <string name="phone_gps_explained">Android asks for three things:\n\n1. Nearby devices: allow, to find your watch.\n2. Your watch: allow, so this app starts when the watch connects.\n3. Location: choose “%1$s”.\n\nIn the background, this app reads your location only while the watch needs GPS backup.</string>
     <string name="phone_gps_choose">Which one is your watch?</string>
     <string name="phone_gps_no_watch">No paired watch found. Turn on Bluetooth and pair the watch in Garmin Connect.</string>
     <string name="phone_gps_not_linked">The watch was not linked.</string>
@@ -165,7 +163,7 @@
         <item quantity="other">Rerouted %1$d× · new route %2$s</item>
     </plurals>
     <string name="notification_phone_gps_title">Phone GPS for your watch</string>
-    <string name="notification_phone_gps">Until the watch finds its own GPS</string>
+    <string name="notification_phone_gps">Until the watch has reliable GPS again</string>
     <string name="notification_power_saving">Turn off power saving: it stops this phone’s GPS</string>
     <string name="power_saving_stops_gps">Power saving is on. If the watch loses GPS, this phone can’t help while its screen is off.</string>
     <string name="notification_problem">Reroute failed; the watch will ask again.</string>

@@ -54,8 +54,9 @@ both from the same release.
 4. On Samsung phones, set Settings → Apps → Wristnav → Battery →
    **Unrestricted**, so the phone does not stop Wristnav during a long walk.
 5. In Wristnav's Settings, tap **Set up** next to **Phone GPS** and follow
-   Android's questions. Your phone's position then stands in by itself when
-   the watch has no GPS, also on a ride you start on the watch.
+   Android's questions. The phone can then take over when the watch loses
+   reliable GPS, even on a ride you start on the watch. Keep phone power
+   saving off so GPS can work with the screen off.
 
 The panel at the bottom of the app says when it cannot reach the watch. If it
 does, open Garmin Connect and check that the watch is paired and connected.
@@ -123,8 +124,8 @@ What the watch does along the way:
 | You leave the route | OFF ROUTE after 30 m for 10 s | after 30 m for 5 s |
 | The phone sends a new route | "New route +40 m": how much farther you go | the same |
 | You arrive | 1 long buzz, 20 m before the end | 30 m before |
-| The watch finds no GPS for 15 s | "Phone GPS": your phone's position stands in until the watch has its own. If it says to open the phone app, set up **Phone GPS** in Settings, or open Wristnav once; the phone can then go back in your pocket | the same |
-| GPS sends nothing for 8 minutes, and the phone cannot help | "Restart the watch" and 1 long buzz (hold LIGHT, then Power Off) | the same |
+| The watch has no usable GPS fix for 15 s | "Phone GPS" means the phone is guiding. It stays on until the watch gets three usable fixes in a row. If prompted, open Wristnav on your phone or turn off phone power saving | the same |
+| The watch has no usable fix for 8 minutes and neither device can guide | "Restart the watch" and 1 long buzz (hold LIGHT, then Power Off), unless a phone warning takes priority | the same |
 
 Rerouting needs the phone nearby and online. If you lose it, the watch keeps
 guiding along the old route. Tap **Reroute now** on the phone to ask for a new
@@ -203,7 +204,6 @@ Tap the gear in the search bar. Changes apply from the next route.
 | Setting | Default |
 |---------|---------|
 | Automatic reroute when you leave the route | on |
-| GPS only (saves battery, less accurate) | off |
 | Watch colours | Auto: light by day, dark at night |
 | Off route beyond | 30 m |
 | Off route after | 10 s walking, 5 s cycling |
@@ -241,8 +241,8 @@ What leaves the phone:
   and in its Google backup. A walk's GPX file leaves the phone only when you
   share it. Neither app logs your position.
 - With **Phone GPS** set up, Android starts Wristnav when the watch connects.
-  In the background it reads your location only while the watch has no GPS,
-  with a notification, and sends it to the watch.
+  In the background it reads your location for GPS backup only while the watch
+  requests it. A notification shows when the phone is sending positions.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 under the Open Database Licence. Public transport data:

@@ -98,8 +98,7 @@ class Guidance {
     public var thenMetres as Float = THEN_METRES;
     //! The GPS speed in metres per second at the last fix.
     public var speed as Float = 0.0f;
-    //! How late the positions come, in seconds: 0 from the watch's own GPS
-    //! (NavController.PHONE_GPS_LAG_SECONDS).
+    //! Age in seconds of the phone's last position on receipt, zero on watch GPS.
     public var lagSeconds as Float = 0.0f;
 
     public var route as Route? = null;
@@ -169,27 +168,9 @@ class Guidance {
     //! Starts following a new route from its first point.
     function setRoute(newRoute as Route) as Void {
         route = newRoute;
-        segment = 0;
-        along = 0.0f;
-        offset = 0.0f;
+        resetProgress();
         nearestX = newRoute.xs[0];
         nearestY = newRoute.ys[0];
-        isOffRoute = false;
-        missedTurn = false;
-        hasArrived = false;
-        nextTurn = 0;
-        remainingWhenLeft = 0.0f;
-        walkedOffRoute = 0.0f;
-        _offSince = -1;
-        rideIndex = -1;
-        ridePhase = RidePhase.NONE;
-        rideStopsPassed = 0;
-        rideByClock = false;
-        getOffSure = false;
-        boardedByClock = false;
-        ridesDone = 0;
-        _stopAt = -1;
-        _clockFrom = 0;
         _alerted = new Array<Number>[newRoute.turns.size()];
         for (var i = 0; i < _alerted.size(); i++) {
             // The ride's own alerts tell the walker where to get off.
@@ -200,6 +181,44 @@ class Guidance {
     //! Stops following any route.
     function clear() as Void {
         route = null;
+        resetProgress();
+    }
+
+    //! Never count a jump across a manual pause as walking off route.
+    function resetMovement() as Void {
+        _hasLast = false;
+        _offSince = -1;
+    }
+
+    private function resetProgress() as Void {
+        segment = 0;
+        along = 0.0f;
+        offset = 0.0f;
+        nearestX = 0.0f;
+        nearestY = 0.0f;
+        isOffRoute = false;
+        missedTurn = false;
+        hasArrived = false;
+        nextTurn = 0;
+        remainingWhenLeft = 0.0f;
+        walkedOffRoute = 0.0f;
+        resetMovement();
+        rideIndex = -1;
+        ridePhase = RidePhase.NONE;
+        rideStopsPassed = 0;
+        rideByClock = false;
+        getOffSure = false;
+        boardedByClock = false;
+        ridesDone = 0;
+        _stopAt = -1;
+        _clockFrom = 0;
+    }
+
+    //! The timetable may appear before the walker has reached the stop.
+    function needsPosition() as Boolean {
+        var ride = currentRide();
+        return ridePhase == RidePhase.NONE || (ridePhase == RidePhase.WAITING
+            && ride != null && ride.boardAlong - along > AT_STOP_METRES);
     }
 
     //! Metres left to the destination from the last match.
@@ -678,8 +697,9 @@ class Guidance {
 
     //! How far before a turn the first alert comes at the current speed.
     function firstAlertMetres() as Float {
-        var bySpeed = (ALERT_SECONDS + lagSeconds) * movingSpeed();
-        return bySpeed > alertMetres ? bySpeed : alertMetres;
+        var metresPerSecond = movingSpeed();
+        var bySpeed = ALERT_SECONDS * metresPerSecond;
+        return (bySpeed > alertMetres ? bySpeed : alertMetres) + lagSeconds * metresPerSecond;
     }
 
     private function movingSpeed() as Float {

@@ -50,7 +50,7 @@ class WatchLink(private val context: Context) : WatchChannel {
     private val main = Handler(Looper.getMainLooper())
     private val queue = SendQueue()
     private val registered = HashSet<Long>()
-    private var sending: SendQueue.Item? = null
+    private val timeout = Runnable { interrupted("timeout") }
     private var device: IQDevice? = null
     private var starting = false
     private var ready = false
@@ -117,9 +117,7 @@ class WatchLink(private val context: Context) : WatchChannel {
 
             override fun onSdkShutDown() {
                 main.post {
-                    ready = false
-                    registered.clear()
-                    scheduleRestart()
+                    disconnected()
                 }
             }
         })
@@ -144,6 +142,7 @@ class WatchLink(private val context: Context) : WatchChannel {
             if (devices.isEmpty()) {
                 device = null
                 mutableState.value = State(Status.NO_WATCH)
+                interrupted("no watch")
                 return
             }
             for (known in devices) {
@@ -154,11 +153,13 @@ class WatchLink(private val context: Context) : WatchChannel {
                 }
             }
             val connected = devices.firstOrNull { iq.getDeviceStatus(it) == IQDevice.IQDeviceStatus.CONNECTED }
+            val changed = device?.deviceIdentifier != connected?.deviceIdentifier
             device = connected ?: devices.first()
             mutableState.value = mutableState.value.copy(
                 status = if (connected != null) Status.CONNECTED else Status.DISCONNECTED,
                 deviceName = device?.friendlyName,
             )
+            if (changed) interrupted("watch disconnected")
             if (connected != null) next()
         } catch (e: InvalidStateException) {
             fail(e)
@@ -168,7 +169,7 @@ class WatchLink(private val context: Context) : WatchChannel {
     }
 
     override fun send(message: Map<String, Any>, onDropped: () -> Unit, onDelivered: () -> Unit) {
-        queue.add(message, sending?.message, onDropped, onDelivered)
+        queue.add(message, queue.sending, onDropped, onDelivered)
         next()
     }
 
@@ -205,26 +206,29 @@ class WatchLink(private val context: Context) : WatchChannel {
     }
 
     private fun next() {
-        if (sending != null) return
+        if (!ready || state.value.status != Status.CONNECTED) return
         val target = device ?: return
-        val outgoing = queue.next() ?: return
-        sending = outgoing
-        outgoing.attempts++
-        outgoing.sentAtMs = SendQueue.nowMs()
+        val attempt = queue.begin() ?: return
+        main.postDelayed(timeout, SEND_TIMEOUT_MS)
         try {
-            iq.sendMessage(target, app, toJava(outgoing.message)) { _, _, status -> main.post { sent(outgoing, status) } }
+            iq.sendMessage(target, app, toJava(attempt.item.message)) { _, _, status -> main.post { sent(attempt, status) } }
         } catch (e: InvalidStateException) {
-            sending = null
             fail(e)
         } catch (e: ServiceUnavailableException) {
-            sending = null
             fail(e)
         }
     }
 
-    private fun sent(outgoing: SendQueue.Item, status: ConnectIQ.IQMessageStatus) {
-        if (sending !== outgoing) return
-        sending = null
+    private fun interrupted(reason: String) {
+        val outgoing = queue.retire() ?: return
+        main.removeCallbacks(timeout)
+        Log.w(TAG, "sending '${outgoing.message["t"]}' interrupted: $reason")
+        retry(outgoing)
+    }
+
+    private fun sent(attempt: SendQueue.Attempt, status: ConnectIQ.IQMessageStatus) {
+        val outgoing = queue.retire(attempt) ?: return
+        main.removeCallbacks(timeout)
         val type = outgoing.message["t"]
         val took = seconds(SendQueue.nowMs() - outgoing.sentAtMs)
         if (status == ConnectIQ.IQMessageStatus.SUCCESS) {
@@ -235,8 +239,15 @@ class WatchLink(private val context: Context) : WatchChannel {
         }
         Log.w(TAG, "sending '$type' failed after $took s (attempt ${outgoing.attempts}): $status")
         if (status == ConnectIQ.IQMessageStatus.FAILURE_MESSAGE_TOO_LARGE) {
+            outgoing.onDropped()
             next()
-        } else if (outgoing.attempts < MAX_ATTEMPTS) {
+        } else {
+            retry(outgoing)
+        }
+    }
+
+    private fun retry(outgoing: SendQueue.Item) {
+        if (outgoing.attempts < MAX_ATTEMPTS) {
             queue.retry(outgoing)
             main.postDelayed({ next() }, RETRY_MS)
         } else {
@@ -266,10 +277,17 @@ class WatchLink(private val context: Context) : WatchChannel {
     private fun seconds(ms: Long): String = "%.1f".format(Locale.ROOT, ms / 1000.0)
 
     private fun fail(e: Exception) {
-        Log.w(TAG, "Connect IQ: ${e.message}")
+        Log.w(TAG, "Connect IQ: ${e.javaClass.simpleName}")
+        disconnected()
+    }
+
+    private fun disconnected() {
         ready = false
+        starting = false
+        device = null
         registered.clear()
         mutableState.value = State(Status.SDK_ERROR)
+        interrupted("SDK disconnected")
         scheduleRestart()
     }
 
@@ -287,6 +305,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         const val WATCH_APP_ID = "04122e9a-6619-459b-aa75-bd48b4c9b5ff"
         const val TAG = "Wristnav"
         private const val MAX_ATTEMPTS = 3
+        private const val SEND_TIMEOUT_MS = 15_000L
         private const val RETRY_MS = 2_000L
         private const val FIRST_RESTART_MS = 5_000L
         private const val MAX_RESTART_MS = 120_000L

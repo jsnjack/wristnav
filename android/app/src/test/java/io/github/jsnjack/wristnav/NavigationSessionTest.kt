@@ -474,7 +474,7 @@ class NavigationSessionTest {
         val h = Harness(FakeRouter(Fixtures.lRoute(), elsewhere), scope = scope).planned()
         h.session.send()
         val oldStreets = h.watch.sent[1]["sid"]
-        h.session.onWatchMessage(WatchMessage.Reroute(1, at(600.0, 0.0), null))
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(600.0, 0.0), null))
         h.session.streetsJob?.join()
         assertEquals(2, h.streets.calls)
         assertEquals(listOf("route", "streets", "route", "streets"), h.watch.types())
@@ -488,11 +488,12 @@ class NavigationSessionTest {
             scope = scope,
         ).planned()
         h.session.send()
+        val id = h.lastRouteId() as Int
         h.watch.sent.clear()
-        h.session.onWatchMessage(WatchMessage.Reroute(1, at(30.0, 100.0), 0))
+        h.session.onWatchMessage(WatchMessage.Reroute(id, at(30.0, 100.0), 0))
         assertEquals(Problem.REROUTE_FAILED, h.state.problem)
         assertTrue(h.watch.sent.isEmpty())
-        h.session.onWatchMessage(WatchMessage.Reroute(1, at(30.0, 100.0), 0))
+        h.session.onWatchMessage(WatchMessage.Reroute(id, at(30.0, 100.0), 0))
         assertEquals(null, h.state.problem)
         assertEquals(listOf("route"), h.watch.types())
     }
@@ -504,9 +505,9 @@ class NavigationSessionTest {
         h.session.send()
         val gate = CompletableDeferred<Unit>()
         router.gate = gate
-        val first = async { h.session.onWatchMessage(WatchMessage.Reroute(1, at(30.0, 100.0), 0)) }
+        val first = async { h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(30.0, 100.0), 0)) }
         yield()
-        h.session.onWatchMessage(WatchMessage.Reroute(1, at(31.0, 100.0), 0))
+        h.session.onWatchMessage(WatchMessage.Reroute(h.lastRouteId() as Int, at(31.0, 100.0), 0))
         gate.complete(Unit)
         first.await()
         assertEquals(2, router.calls.size)
@@ -517,7 +518,7 @@ class NavigationSessionTest {
     fun arrivalAndStopEndTheWalk() = test { scope ->
         val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute()), scope = scope).planned()
         h.session.send()
-        h.session.onWatchMessage(WatchMessage.Arrived(1))
+        h.session.onWatchMessage(WatchMessage.Arrived(h.lastRouteId() as Int))
         assertEquals(Phase.ARRIVED, h.state.phase)
         h.session.cancel()
         assertEquals(Phase.IDLE, h.state.phase)
@@ -778,6 +779,19 @@ class NavigationSessionTest {
     }
 
     @Test
+    fun acceptsArrivalFromTheTrackBeforeItsTurnsWereRefined() = test { scope ->
+        val path = Way(StreetKind.PATH, listOf(at(0.0, -50.0), at(0.0, 200.0), at(250.0, 200.0)))
+        val h = Harness(FakeRouter(), FakeStreets(ways = listOf(path)), scope)
+        assertTrue(h.session.planTrack(at(0.0, 0.0), lTrack))
+        h.session.send()
+        val initial = h.lastRouteId() as Int
+        h.session.streetsJob?.join()
+        assertNotEquals(initial, h.lastRouteId())
+        h.session.onWatchMessage(WatchMessage.Arrived(initial))
+        assertEquals(Phase.ARRIVED, h.state.phase)
+    }
+
+    @Test
     fun aRerouteOnATrackRejoinsItAhead() = test { scope ->
         val h = Harness(FakeRouter(leadIn(40.0 to 100.0, 0.0 to 100.0)), FakeStreets(ways = emptyList()), scope)
         assertTrue(h.session.planTrack(at(0.0, 0.0), lTrack))
@@ -964,7 +978,7 @@ class NavigationSessionTest {
         h.session.startFree(TravelMode.CYCLE)
         assertEquals(Phase.FREE, h.state.phase)
         assertEquals(TravelMode.CYCLE, h.state.mode)
-        assertEquals(listOf(mapOf("t" to "free", "ride" to 1)), h.watch.sent)
+        assertEquals(listOf(mapOf("t" to "free", "ride" to 1, "fid" to 100)), h.watch.sent)
         assertEquals(1, h.watch.opened)
         // No hello within the wait: the watch asks once more.
         h.reopen.complete(Unit)
@@ -977,7 +991,7 @@ class NavigationSessionTest {
         val h = Harness(FakeRouter(), scope = scope)
         h.session.startFree(TravelMode.TRANSIT)
         assertEquals(TravelMode.WALK, h.state.mode)
-        assertEquals(mapOf("t" to "free", "ride" to 0), h.watch.sent.single())
+        assertEquals(mapOf("t" to "free", "ride" to 0, "fid" to 100), h.watch.sent.single())
     }
 
     @Test
@@ -1058,5 +1072,65 @@ class NavigationSessionTest {
         h.session.hereJob?.join()
         assertTrue(h.watch.sent.isEmpty())
         assertEquals(listOf("here: no answer, the map tiles failed"), h.logged)
+    }
+    @Test
+    fun ignoresArrivalFromAnotherTrip() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        val id = h.lastRouteId() as Int
+        h.session.onWatchMessage(WatchMessage.Arrived(id - 1))
+        assertEquals(Phase.NAVIGATING, h.state.phase)
+        assertEquals(id, h.lastRouteId())
+    }
+
+    @Test
+    fun ignoresRerouteFromAnotherTrip() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute(north = 180.0, east = 190.0)), scope = scope).planned()
+        h.session.send()
+        val id = h.lastRouteId() as Int
+        h.session.onWatchMessage(WatchMessage.Reroute(id - 1, at(30.0, 100.0), 85))
+        assertEquals(id, h.lastRouteId())
+        assertEquals(0, h.state.reroutes)
+    }
+
+    @Test
+    fun savesAnOldSummaryWithoutEndingTheCurrentFreeRide() = test { scope ->
+        val h = Harness(FakeRouter(), scope = scope)
+        h.session.startFree(TravelMode.CYCLE)
+        h.session.onWatchMessage(WatchMessage.Stop(summary(listOf(99))))
+        assertEquals(Phase.FREE, h.state.phase)
+        assertEquals(listOf("free", "got"), h.watch.types())
+        val old = summary(emptyList()).copy(freeId = 99)
+        h.session.onWatchMessage(WatchMessage.Stop(old))
+        assertEquals(Phase.FREE, h.state.phase)
+        val current = summary(listOf(101)).copy(freeId = 100)
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1, summary = current))
+        assertEquals(Phase.IDLE, h.state.phase)
+        assertEquals(listOf("free", "got", "got", "got"), h.watch.types())
+    }
+
+    @Test
+    fun aLateRerouteCannotReplaceANewTripToTheSamePlace() = test { scope ->
+        val router = FakeRouter(
+            Fixtures.lRoute(),
+            Fixtures.lRoute(north = 180.0, east = 190.0),
+            Fixtures.lRoute(north = 80.0, east = 290.0),
+        )
+        val h = Harness(router, scope = scope).planned()
+        h.session.send()
+        val id = h.lastRouteId() as Int
+        val gate = CompletableDeferred<Unit>()
+        h.router.gate = gate
+        val first = async { h.session.onWatchMessage(WatchMessage.Reroute(id, at(30.0, 100.0), 85)) }
+        yield()
+        h.session.stop()
+        h.router.gate = null
+        h.planned()
+        h.session.send()
+        val newId = h.lastRouteId()
+        gate.complete(Unit)
+        first.await()
+        assertEquals(newId, h.lastRouteId())
+        assertEquals(0, h.state.reroutes)
     }
 }

@@ -119,6 +119,44 @@ class SendQueueTest {
     }
 
     @Test
+    fun aPowerWarningAndAFixBothWaitBehindABusyLink() {
+        val queue = SendQueue()
+        val first = mapOf("t" to "pos", "at" to 123)
+        val latest = first + ("at" to 125)
+        val warning = mapOf("t" to "pos", "st" to 3)
+        val searching = warning + ("st" to 1)
+        var dropped = 0
+        queue.add(first, onDropped = { dropped++ })
+        queue.add(warning)
+        assertEquals(listOf(first, warning), queue.messages())
+        queue.add(latest)
+        assertEquals(1, dropped)
+        assertEquals(listOf(warning, latest), queue.messages())
+        queue.add(searching)
+        assertEquals(listOf(latest, searching), queue.messages())
+    }
+
+    @Test
+    fun aFailedFixRetriesPastAStatusButYieldsToANewerFix() {
+        val queue = SendQueue()
+        val fix = mapOf("t" to "pos", "at" to 123)
+        val warning = mapOf("t" to "pos", "st" to 3)
+        var dropped = 0
+        queue.add(fix, onDropped = { dropped++ })
+        val sending = queue.next()!!
+        queue.add(warning)
+        queue.retry(sending)
+        assertEquals(listOf(fix, warning), queue.messages())
+        assertEquals(0, dropped)
+        val retry = queue.next()!!
+        val next = fix + ("at" to 133)
+        queue.add(next)
+        queue.retry(retry)
+        assertEquals(1, dropped)
+        assertEquals(listOf(warning, next), queue.messages())
+    }
+
+    @Test
     fun onlyTheLatestHereAnswerWaitsAheadOfTheChunks() {
         val q = SendQueue()
         q.add(chunk(7, 0))
@@ -132,5 +170,30 @@ class SendQueueTest {
         q.retry(old)
         assertEquals(listOf("here", "streets 7/0"), q.labels())
         assertEquals("Bilderdijkstraat", q.messages().first()["st"])
+    }
+
+    @Test
+    fun aLateCallbackCannotCompleteARetry() {
+        val queue = SendQueue()
+        queue.add(route(1))
+        val first = queue.begin()!!
+        assertNull(queue.begin())
+        queue.retry(queue.retire()!!)
+        val retry = queue.begin()!!
+        assertNull(queue.retire(first))
+        assertEquals(route(1), queue.sending)
+        assertEquals(2, queue.retire(retry)!!.attempts)
+        assertNull(queue.retire(retry))
+        assertNull(queue.sending)
+    }
+
+    @Test
+    fun aNewFreeRideSupersedesAnInterruptedRequest() {
+        val queue = SendQueue()
+        queue.add(Protocol.free(true, 1))
+        queue.begin()
+        queue.add(Protocol.free(false, 2))
+        queue.retry(queue.retire()!!)
+        assertEquals(listOf(Protocol.free(false, 2)), queue.messages())
     }
 }

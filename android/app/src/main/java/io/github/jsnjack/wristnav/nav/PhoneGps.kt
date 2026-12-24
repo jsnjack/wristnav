@@ -47,8 +47,8 @@ class PhoneGps(
     private var leaseJob: Job? = null
     private var fixJob: Job? = null
 
-    /** A position is on its way, sent at [sentAt]; the link takes a few seconds for each. */
-    private var underWay = false
+    /** Only the newest send may release the next fix, even across a stop or a timeout. */
+    private var underWay: Any? = null
     private var sentAt = 0L
     private var sentAny = false
 
@@ -122,7 +122,7 @@ class PhoneGps(
 
     private fun halt() {
         sentAny = false
-        underWay = false
+        underWay = null
         toldSaving = false
         fixJob?.cancel()
         mutableRunning.value = false
@@ -134,12 +134,14 @@ class PhoneGps(
      */
     private fun send(fix: PhoneFix) {
         val now = clock()
-        if (sentAny && now - sentAt < if (underWay) STUCK_MS else GAP_MS) return
+        if (sentAny && now - sentAt < if (underWay != null) STUCK_MS else GAP_MS) return
         if (!sentAny) log("phone gps: first position")
         sentAny = true
-        underWay = true
+        val token = Any()
+        underWay = token
         sentAt = now
-        watch.send(Protocol.position(fix), onDropped = { underWay = false }, onDelivered = { underWay = false })
+        val finished = { if (underWay === token) underWay = null }
+        watch.send(Protocol.position(fix), onDropped = finished, onDelivered = finished)
     }
 
     companion object {

@@ -192,11 +192,12 @@ room for the new set's `n` points, and shows the new streets as they come.
 The stored set changes only when the new one is complete.
 
 Each frame asks for the streets whose box meets the grid box around the
-visible map (`Streets.overlapping`): the round screen above the turn panel,
-widened by half the widest pen (`MapView.setVisibleBox`).
-That box is about 80 % of the square around the whole screen on average over
-headings, and two thirds when the map faces a compass point, so fewer streets are
-looked up and more of the budget goes to those that show. The lookup checks
+visible map (`Streets.overlapping`). The clock strip and turn panel leave
+rows 57 through 189 visible. Allowing 15 pixels for half the widest pen
+puts the search window between rows 42 and 205 on a circle of radius
+145 pixels (`MapView.setVisibleBox`). Over 360 headings at one-degree
+intervals the mean search area shrinks by 8.7% compared with including
+the hidden strip. This leaves more of the budget for streets that show. The lookup checks
 only the cells that box covers. In the simulator a frame can draw about 1,800 street points, or
 1,500 beside a long route and a full track, so the lookup stops at 1,000
 (`MapView.STREET_BUDGET`): one for each street it checks, plus the points of

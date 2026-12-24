@@ -99,7 +99,8 @@ file exists, so create it once on the watch (`gio copy` an empty-ish file
 to that path). It notes how the app started and stopped (the start state's
 keys, such as `launchedFromGlance`), GPS on and off, changes of fix
 accuracy (but not between usable and good, which alternate every few
-seconds), 30 s without a GPS event, GPS restarts and a stuck GPS, the phone link, routes, street sets
+seconds), which GPS source went stale or came back, why the watch restarted
+GPS (silence or events without a current position), a stuck GPS, the phone link, routes, street sets
 with free memory, each turn alert (`alert:` with the turn's number, code
 and distance, to trace a buzz on a straight road), off route, arrival,
 reroute requests, and every minute

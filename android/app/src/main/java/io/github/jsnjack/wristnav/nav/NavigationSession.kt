@@ -179,10 +179,10 @@ class NavigationSession(
     private val heldChunks = HashSet<Int>()
     /** How often street chunks were sent again since the watch last got one ([resendStreets]). */
     private var resends = 0
-    private var rerouting = false
+    private var reroutingId = NONE
     private var planCount = 0
-    /** The last route to a start the walker reached: its arrival may come again, and is not the destination's. */
-    private var startRouteId = NONE
+    /** The watch may still hold the same GPX route with the original turn list. */
+    private var refinedFrom = NONE
     /** Public transport: where the trips start, their options, and the grid of a walk they replace. */
     private var tripStart: LatLon? = null
     private var tripOptions = TransitOptions()
@@ -216,6 +216,8 @@ class NavigationSession(
 
     /** FREE: the watch asked "here", so its free ride runs and needs no "free" again. */
     private var freeRunning = false
+    private var freeId = NONE
+    private var freeStarted = 0L
 
     /** Every route id sent to the watch since the walk began, by which a "stop" shows it ends this walk. */
     private val walkIds = HashSet<Int>()
@@ -482,7 +484,9 @@ class NavigationSession(
         val ride = mode == TravelMode.CYCLE
         mutableState.value = NavState(Phase.FREE, mode = if (ride) TravelMode.CYCLE else TravelMode.WALK)
         log("free: asked the watch for a free ${if (ride) "ride" else "walk"}")
-        watch.send(Protocol.free(ride))
+        freeId = nextId()
+        freeStarted = Instant.now().epochSecond
+        watch.send(Protocol.free(ride, freeId))
         openWatchApp()
     }
 
@@ -585,7 +589,6 @@ class NavigationSession(
             mutableState.update { it.copy(problem = Problem.TOO_FAR) }
             return
         }
-        startRouteId = routeId
         reset()
         show(current, encoded, NavState(Phase.NAVIGATING, next.place, next.route, StreetsStatus.LOADING, mode = next.mode, trip = next.trip))
         begin()
@@ -636,14 +639,17 @@ class NavigationSession(
             }
         }
         if (phase == Phase.FREE) {
-            when (message) {
-                is WatchMessage.Hello -> if (!freeRunning) {
-                    log("watch: hello, asking for the free ${if (mode == TravelMode.CYCLE) "ride" else "walk"}")
-                    watch.send(Protocol.free(mode == TravelMode.CYCLE))
-                }
-                // The free ride ended on the watch, its summary in History.
-                is WatchMessage.Stop -> finish()
-                else -> Unit
+            val ended = when {
+                summary == null -> message is WatchMessage.Stop
+                summary.freeId != null -> summary.freeId == freeId
+                // Older watches have no recording id. Allow for whole-second clocks.
+                else -> summary.routeIds.isEmpty() && summary.start.epochSecond >= freeStarted - 2
+            }
+            if (ended) {
+                finish()
+            } else if (message is WatchMessage.Hello && !freeRunning) {
+                log("watch: hello, asking for the free ${if (mode == TravelMode.CYCLE) "ride" else "walk"}")
+                watch.send(Protocol.free(mode == TravelMode.CYCLE, freeId))
             }
             return
         }
@@ -666,15 +672,18 @@ class NavigationSession(
                     sendStreets(heldChunks.toSet())
                 }
             }
-            is WatchMessage.Reroute -> if (!rerouting) reroute(message)
+            is WatchMessage.Reroute -> if (reroutingId == NONE && follows(message.routeId)) reroute(message)
             is WatchMessage.Departures -> if (message.routeId == routeId) askDepartures(message.ride, message.from)
-            is WatchMessage.Arrived -> if (mutableState.value.next != null) {
-                log("watch: at the start")
-                startNext()
-            } else if (message.routeId != startRouteId || message.routeId == NONE) {
-                streetsJob?.cancel()
-                history.arrived(routeId)
-                mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
+            is WatchMessage.Arrived -> {
+                if (!follows(message.routeId)) return
+                if (mutableState.value.next != null) {
+                    log("watch: at the start")
+                    startNext()
+                } else {
+                    streetsJob?.cancel()
+                    history.arrived(routeId)
+                    mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
+                }
             }
             is WatchMessage.Stop -> {
                 val ids = message.summary?.routeIds
@@ -694,7 +703,7 @@ class NavigationSession(
      * time; of the requests that come meanwhile only the latest counts.
      */
     private fun answer(request: WatchMessage.Here) {
-        if (phase == Phase.FREE) freeRunning = true
+        if (phase == Phase.FREE && (request.freeId == null || request.freeId == freeId)) freeRunning = true
         val explorer = explorer ?: return
         if (hereJob?.isActive == true) {
             hereNext = request
@@ -706,7 +715,7 @@ class NavigationSession(
                 hereNext = null
                 try {
                     val here = explorer.here(next.position, next.heading, next.walking)
-                    watch.send(Protocol.hereMessage(here))
+                    watch.send(Protocol.hereMessage(here, next.requestId))
                     log("here: answered, $here")
                 } catch (e: StreetsException) {
                     // The exception names the tile, which tells where the rider is.
@@ -752,7 +761,7 @@ class NavigationSession(
     private suspend fun reroute(request: WatchMessage.Reroute) {
         val place = mutableState.value.place ?: return
         val currentGrid = grid ?: return
-        rerouting = true
+        reroutingId = request.routeId
         waitFor("the reroute request")
         log("reroute: asked by the watch")
         try {
@@ -766,12 +775,14 @@ class NavigationSession(
             } else {
                 router.route(request.position, place.position, request.heading, mode).timedFor(mode, speedFor(mode))
             }
+            if (!follows(request.routeId)) return
             val route = withContext(Dispatchers.Default) { named(found, currentGrid) }
             log("reroute: ${describe(route)} in ${since(waitingSince)} s")
-            if (phase != Phase.NAVIGATING || !goingTo(place)) return
+            if (!follows(request.routeId)) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
             val replaced = routeId
             routeId = nextId()
+            refinedFrom = NONE
             history.rerouted(replaced, routeId, route, request.position)
             mutableState.update {
                 it.copy(
@@ -788,17 +799,16 @@ class NavigationSession(
         } catch (e: RouteException) {
             log("reroute: no route after ${since(waitingSince)} s, ${e.reason}")
             val problem = if (e.reason == RouteException.Reason.NETWORK) Problem.NO_NETWORK else Problem.REROUTE_FAILED
-            if (goingTo(place)) mutableState.update { it.copy(problem = problem) }
+            if (follows(request.routeId)) mutableState.update { it.copy(problem = problem) }
         } catch (e: TooFarException) {
             log("reroute: the route leaves the walk's grid")
-            if (goingTo(place)) mutableState.update { it.copy(problem = Problem.TOO_FAR) }
+            if (follows(request.routeId)) mutableState.update { it.copy(problem = Problem.TOO_FAR) }
         } finally {
-            rerouting = false
+            if (reroutingId == request.routeId) reroutingId = NONE
         }
     }
 
-    /** False once another route replaced the one to [place], as at the start of the planned route ([startNext]). */
-    private fun goingTo(place: Place) = mutableState.value.place === place
+    private fun follows(id: Int) = phase == Phase.NAVIGATING && id != NONE && (id == routeId || id == refinedFrom)
 
     /**
      * Public transport again from where the walker is, leaving now: the
@@ -874,8 +884,10 @@ class NavigationSession(
         } else {
             null
         }
-        walk.index = index
-        walk.leadIn = leadIn
+        if (follows(request.routeId)) {
+            walk.index = index
+            walk.leadIn = leadIn
+        }
         return TrackRoute.join(walk.points, walk.turns, index, leadIn, speedFor(mode), grid)
     }
 
@@ -969,6 +981,7 @@ class NavigationSession(
         val refined = withContext(Dispatchers.Default) {
             TrackRoute.atJunctions(walk.points.map(currentGrid::toPoint), walk.turns, streetWays)
         }
+        if (track !== walk) return
         walk.refined = true
         if (refined == walk.turns) return
         walk.turns = refined
@@ -977,6 +990,7 @@ class NavigationSession(
         if (phase == Phase.NAVIGATING) {
             val replaced = routeId
             routeId = nextId()
+            refinedFrom = replaced
             history.rerouted(replaced, routeId, route, null)
             mutableState.update { it.copy(route = route, delivery = it.delivery.copy(route = false)) }
             sendRoute()
@@ -1096,7 +1110,9 @@ class NavigationSession(
         streetWays = emptyList()
         track = null
         heldChunks.clear()
-        rerouting = false
+        reroutingId = NONE
+        refinedFrom = NONE
+        freeId = NONE
         departuresJob?.cancel()
         departuresJob = null
         departures.clear()
