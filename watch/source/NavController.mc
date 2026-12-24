@@ -42,11 +42,11 @@ class NavController {
     //! came 3 s before the next (docs/navigation.md, "GPS").
     const GPS_RESTART_MS = 600000;
     //! After a fix, a GPS that went silent for GPS_GAP_MS restarts at most
-    //! this often. The two recoveries in the logs of 21 and 22 December 2026
-    //! came nearly 2 minutes after a restart, so a shorter wait may cut one
-    //! off; waiting GPS_RESTART_MS left a ride of 23 December without GPS
-    //! to its end.
-    const GPS_REGAIN_MS = 180000;
+    //! this often. The recoveries in the logs of December 2026 came 115 s
+    //! and 157 s after a restart, so with one every 3 minutes a slightly
+    //! slower search would be cut off; waiting GPS_RESTART_MS left a ride of
+    //! 23 December without GPS to its end.
+    const GPS_REGAIN_MS = 300000;
     //! Before its first fix, a GPS restarts only after this long without events.
     const GPS_SILENT_MS = 60000;
     //! GPS switches on or off at most once in this time, and not in the

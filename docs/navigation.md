@@ -391,9 +391,10 @@ What stops the watch's GPS is still not known. So the app now does this:
 - **It starts with all satellite systems on both bands**
   (`NavController.enableGps`), as in the versions before 0.40.
 - **It keeps trying after a lost fix.** GPS that had a fix and then sends
-  nothing for 30 s restarts (off, then on 2 s later), again every 3 minutes
-  until it is back (`NavController.restartGpsIfQuiet`). Both recoveries above
-  came nearly 2 minutes after a restart, so 2 minutes would be too tight.
+  nothing for 30 s restarts (off, then on 2 s later), again every 5 minutes
+  until it is back (`NavController.restartGpsIfQuiet`). The recoveries seen
+  came up to 157 s after a restart, and a restart ends the search. Until
+  0.42 it was 3 minutes, which left little room for a slower one.
 - **It tries both choices.** From the first restart of a GPS that sent
   nothing since it started, every other start asks for GPS alone
   (`NavController.gpsDefault`).
@@ -405,6 +406,17 @@ What stops the watch's GPS is still not known. So the app now does this:
   that, "never" as a negative time meant "just now", and the app would not
   have switched GPS on at all until the next restart. This was found in the
   code and caused none of the four failures, whose logs show GPS going on.
+
+The evening of 23 December, with 0.42, the watch's GPS stopped on both
+rides again: from 18:46:59 to the end or nearly, 5 minutes later; and from
+23:42:45 to 00:00:54 and 00:03:44 to the end. Each time a usable fix every
+second gave way to silence, 4 to 14 minutes into the ride. The second ride's
+first loss outlasted five restarts, with all systems and with GPS alone in
+turn, and ended 157 s after the sixth, with GPS alone. The satellite data
+was up to date (Settings, System, About: "Ephemeris: Current"), so that is
+not the cause. Owners of the FR255 report the same with the watch's own
+activities ([one of the
+threads](https://forums.garmin.com/sports-fitness/running-multisport/f/forerunner-255-series/375069/19-18-forerunner-255-permanently-loosing-gps-during-bike-rides)).
 
 A GPS that has sent no event at all for 8 minutes since the app switched it
 on may be stuck (`NavController.checkStuck`): the watch buzzes once and
