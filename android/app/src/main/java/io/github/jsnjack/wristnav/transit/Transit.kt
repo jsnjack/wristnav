@@ -66,7 +66,26 @@ data class WalkLeg(
     override val start: Instant,
     override val end: Instant,
     val metres: Double,
+    /** The planner's walk piece by piece, with floors and stairs where OpenStreetMap has them; for StationGuide. */
+    val steps: List<WalkStep> = emptyList(),
 ) : Leg
+
+/**
+ * One piece of a [WalkLeg], from [from] to [to] over [metres]. [stairs] and
+ * [lift] say how it goes; [levelA] and [levelB] are the floors of its map
+ * way, which may run against the walker, and 0 also stands for "not tagged".
+ * [name] is the way's: a street, a passage or a platform's number.
+ */
+data class WalkStep(
+    val metres: Double,
+    val levelA: Double,
+    val levelB: Double,
+    val name: String,
+    val from: LatLon,
+    val to: LatLon,
+    val stairs: Boolean = false,
+    val lift: Boolean = false,
+)
 
 /**
  * A ride on [line] ("52") towards [headsign] ("Noord"), with the line's own
@@ -93,6 +112,12 @@ data class RideLeg(
     /** The stops the vehicle makes up to the walker's, that one included. */
     val stopCount: Int get() = stops.size + 1
 }
+
+/**
+ * For a walker who stays aboard past their stop: the vehicle's [next] stop,
+ * and the rides [back] from there to the walker's stop, by time.
+ */
+data class WayBack(val next: String, val back: List<RideLeg>)
 
 /** One way there: its legs in order, when it starts and ends, and how often the walker changes. */
 data class Trip(val legs: List<Leg>, val start: Instant, val end: Instant, val transfers: Int) {

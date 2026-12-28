@@ -185,6 +185,12 @@ class MapView extends WatchUi.View {
         } else if (_c.showData) {
             page = RideDiagnostics.DATA;
             drawData(dc);
+        } else if (_c.missed != null) {
+            page = RideDiagnostics.TIMETABLE;
+            drawMissed(dc, _c.missed as Ride);
+        } else if (_c.showsStation()) {
+            page = RideDiagnostics.TIMETABLE;
+            drawStation(dc, _c.stationWay() as StationWay);
         } else if (_c.guidance.rideIndex >= 0) {
             page = RideDiagnostics.TIMETABLE;
             drawRide(dc);
@@ -339,11 +345,7 @@ class MapView extends WatchUi.View {
     private function drawRide(dc as Dc) as Void {
         var g = _c.guidance;
         var ride = g.currentRide() as Ride;
-        drawClock(dc, CLOCK_Y, Graphics.FONT_MEDIUM);
-        if (!_c.isPhoneConnected()) {
-            // The times shown are the last the phone sent.
-            Draw.phone(dc, CX + 50, CLOCK_Y, false, _fg);
-        }
+        drawRideTop(dc);
         if (g.ridePhase == RidePhase.WAITING) {
             drawDepartures(dc, ride);
         } else if (g.ridePhase == RidePhase.ABOARD || _c.scrollsStops()) {
@@ -353,6 +355,19 @@ class MapView extends WatchUi.View {
         } else {
             drawNextStop(dc, ride);
         }
+        drawRideToast(dc);
+    }
+
+    //! The top of every page in a station or aboard: the time of day, and
+    //! the phone's icon without it, when the times are the last it sent.
+    private function drawRideTop(dc as Dc) as Void {
+        drawClock(dc, CLOCK_Y, Graphics.FONT_MEDIUM);
+        if (!_c.isPhoneConnected()) {
+            Draw.phone(dc, CX + 50, CLOCK_Y, false, _fg);
+        }
+    }
+
+    private function drawRideToast(dc as Dc) as Void {
         var hint = _c.gpsHint();
         if (hint != null && _c.currentToast() == null) {
             drawBanner(dc, 34, hint);
@@ -361,24 +376,253 @@ class MapView extends WatchUi.View {
         }
     }
 
+    //! The way through a station, one step at a time (docs/navigation.md,
+    //! "Inside stations"): what to do, on to which floor, how far, what comes
+    //! after, and whether the walker still makes the train.
+    private function drawStation(dc as Dc, way as StationWay) as Void {
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var g = _c.guidance;
+        var route = g.route as Route;
+        var ride = g.nextRide();
+        var off = g.ridesDone > 0 ? route.rides[g.ridesDone - 1] : null;
+        drawRideTop(dc);
+        var at = way.at;
+        var last = at == way.size() - 1;
+        // Off the train, the first thing to know is which way along it.
+        var top = off != null && at == 0 ? off.exitName() : ride != null ? ride.boardName : off != null ? off.exitName() : "";
+        if (off != null && at == 0 && !last && (off.part == TrainPart.FRONT || off.part == TrainPart.REAR)) {
+            top = off.part == TrainPart.FRONT ? "to the train's front" : "to the train's rear";
+        }
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 43, Graphics.FONT_XTINY, fit(dc, top, Graphics.FONT_XTINY, 170), center);
+
+        dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 56, 260, 116);
+        var action = way.actions[at];
+        var name = way.names[at];
+        var metres = _c.stepMetres(way);
+        var iconX = metres > 0 ? CX - 42 : CX;
+        drawAction(dc, action, iconX, 84, Graphics.COLOR_WHITE);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        if (metres > 0) {
+            dc.drawText(CX - 4, 84, Graphics.FONT_SMALL, Format.distance(metres.toFloat()),
+                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+        dc.drawText(CX, 126, Graphics.FONT_MEDIUM, fit(dc, stepTitle(action, name), Graphics.FONT_MEDIUM, 240), center);
+        dc.drawText(CX, 155, Graphics.FONT_XTINY, fit(dc, stepDetail(action, name, ride), Graphics.FONT_XTINY, 236), center);
+
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        var then = last ? (ride != null ? "DOWN: trains" : "DOWN: map")
+            : "then " + stepShort(way.actions[at + 1], way.names[at + 1]);
+        dc.drawText(CX, 186, Graphics.FONT_XTINY, fit(dc, then, Graphics.FONT_XTINY, 218), center);
+        if (ride != null) {
+            drawTimeLeft(dc, ride);
+        }
+        drawRideToast(dc);
+    }
+
+    //! "4 min left · 3 min walk" to the departure followed, in the warning
+    //! colour when the walk is longer: then the one after it.
+    private function drawTimeLeft(dc as Dc, ride as Ride) as Void {
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var epoch = _c.epochNow();
+        var left = ride.current.departs - epoch;
+        var walk = _c.guidance.secondsToStop(epoch);
+        var text = left < 0 ? "left" : left >= 6000 ? "at " + clockAt(ride.current.departs)
+            : left < 60 ? "leaves now" : (left / 60).format("%d") + " min left";
+        if (walk >= 60) {
+            text += " · " + ((walk + 30) / 60).format("%d") + " min walk";
+        }
+        var late = left < walk;
+        dc.setColor(late ? (_c.light ? COLOR_OFF_ROUTE : COLOR_NO_PHONE) : _fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 209, Graphics.FONT_XTINY, text, center);
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        var after = null as Departure?;
+        if (late) {
+            var list = ride.coming(epoch);
+            for (var i = 0; i < list.size() && after == null; i++) {
+                if (list[i].departs >= epoch + walk && list[i] != ride.current) {
+                    after = list[i];
+                }
+            }
+        }
+        dc.drawText(CX, 231, Graphics.FONT_XTINY, after != null ? "next " + clockAt(after.departs)
+            : fit(dc, ride.current.line, Graphics.FONT_XTINY, 40) + " · " + clockAt(ride.current.departs), center);
+        _c.refreshRideAt(epoch + (left > 0 ? left % 60 : 0) + 1);
+    }
+
+    private function stepTitle(action as Number, name as String) as String {
+        switch (action) {
+            case StationAction.THROUGH: return name;
+            case StationAction.STAIRS_UP: return "Stairs up";
+            case StationAction.STAIRS_DOWN: return "Stairs down";
+            case StationAction.STAIRS: return "Take the stairs";
+            case StationAction.LIFT_UP: return "Lift up";
+            case StationAction.LIFT_DOWN: return "Lift down";
+            case StationAction.UP: return "Go up";
+            case StationAction.DOWN: return "Go down";
+            case StationAction.ENTRANCE: return "Go in";
+            case StationAction.EXIT: return "Way out";
+            case StationAction.PLATFORM: return name.length() > 0 ? "Platform " + name : "To the platform";
+        }
+        return name;
+    }
+
+    //! The line under the title: the floor, the entrance, or for the platform
+    //! the train and where to board it.
+    private function stepDetail(action as Number, name as String, ride as Ride?) as String {
+        if (action == StationAction.THROUGH) {
+            return "go through";
+        }
+        if (action == StationAction.STAIRS_UP || action == StationAction.STAIRS_DOWN) {
+            return "or escalator · " + name;
+        }
+        if (action == StationAction.STAIRS) {
+            return "or escalator";
+        }
+        if (action == StationAction.ENTRANCE) {
+            return "entrance " + name;
+        }
+        if (action == StationAction.EXIT) {
+            return name.length() > 0 ? "exit " + name : "follow the exit signs";
+        }
+        if (action == StationAction.PLATFORM && ride != null) {
+            var where = boardAt(ride);
+            return where != null ? where : ride.current.headsign.length() > 0 ? ride.current.line + " to " + ride.current.headsign : ride.current.line;
+        }
+        return name;
+    }
+
+    //! The step after this one, in a few words.
+    private function stepShort(action as Number, name as String) as String {
+        if (action == StationAction.THROUGH) {
+            return name;
+        }
+        if (action == StationAction.ENTRANCE) {
+            return "entrance " + name;
+        }
+        if (action == StationAction.EXIT) {
+            return name.length() > 0 ? "exit " + name : "the way out";
+        }
+        if (action == StationAction.PLATFORM) {
+            return name.length() > 0 ? "platform " + name : "the platform";
+        }
+        if (action == StationAction.STAIRS) {
+            return "the stairs";
+        }
+        return stepTitle(action, name).toLower();
+    }
+
+    //! Where to board for the way out at the walker's stop; null when unknown.
+    private function boardAt(ride as Ride) as String? {
+        switch (ride.part) {
+            case TrainPart.FRONT: return "Board at the front";
+            case TrainPart.MIDDLE: return "Board in the middle";
+            case TrainPart.REAR: return "Board at the rear";
+        }
+        return null;
+    }
+
+    //! A picture of the step, about 44 pixels high around (cx, cy).
+    private function drawAction(dc as Dc, action as Number, cx as Number, cy as Number, color as Number) as Void {
+        var x = cx.toFloat();
+        var y = cy.toFloat();
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        if (action == StationAction.STAIRS_UP || action == StationAction.STAIRS_DOWN || action == StationAction.STAIRS) {
+            dc.setPenWidth(4);
+            for (var i = 0; i < 3; i++) {
+                var sx = cx - 21 + i * 14;
+                var sy = cy + 18 - i * 12;
+                dc.drawLine(sx, sy, sx + 14, sy);
+                dc.drawLine(sx + 14, sy, sx + 14, sy - 12);
+            }
+            dc.setPenWidth(1);
+            if (action == StationAction.STAIRS_UP) {
+                Draw.arrow(dc, [x - 20.0f, x + 2.0f], [y + 2.0f, y - 17.0f], 4, 9.0f, 7.0f, color);
+            } else if (action == StationAction.STAIRS_DOWN) {
+                Draw.arrow(dc, [x + 2.0f, x - 20.0f], [y - 17.0f, y + 2.0f], 4, 9.0f, 7.0f, color);
+            }
+        } else if (action == StationAction.LIFT_UP || action == StationAction.LIFT_DOWN) {
+            dc.setPenWidth(3);
+            dc.drawRectangle(cx - 17, cy - 21, 34, 42);
+            dc.setPenWidth(1);
+            var up = action == StationAction.LIFT_UP;
+            Draw.arrow(dc, [x, x], [up ? y + 13.0f : y - 13.0f, up ? y - 14.0f : y + 14.0f], 5, 12.0f, 9.0f, color);
+        } else if (action == StationAction.UP || action == StationAction.THROUGH || action == StationAction.DOWN) {
+            var up = action != StationAction.DOWN;
+            Draw.arrow(dc, [x, x], [up ? y + 20.0f : y - 20.0f, up ? y - 21.0f : y + 21.0f], 8, 18.0f, 14.0f, color);
+        } else if (action == StationAction.PLATFORM) {
+            // A train from the front.
+            dc.fillRoundedRectangle(cx - 17, cy - 21, 34, 34, 8);
+            dc.setPenWidth(3);
+            dc.drawLine(cx - 10, cy + 14, cx - 16, cy + 21);
+            dc.drawLine(cx + 10, cy + 14, cx + 16, cy + 21);
+            dc.setPenWidth(1);
+            dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(cx - 11, cy - 14, 22, 12);
+            dc.fillCircle(cx - 9, cy + 5, 3);
+            dc.fillCircle(cx + 9, cy + 5, 3);
+        } else {
+            // A door: into it for the entrance, out of it for the exit.
+            dc.setPenWidth(3);
+            dc.drawRectangle(cx + 1, cy - 21, 22, 42);
+            dc.setPenWidth(1);
+            var into = action == StationAction.ENTRANCE;
+            Draw.arrow(dc, [into ? x - 22.0f : x + 12.0f, into ? x + 12.0f : x - 23.0f], [y, y], 5, 12.0f, 9.0f, color);
+        }
+    }
+
+    //! "Missed my stop": get off at the next one and take this back.
+    private function drawMissed(dc as Dc, ride as Ride) as Void {
+        var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        drawRideTop(dc);
+        var way = ride.wayBack as WayBack;
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 43, Graphics.FONT_XTINY, fit(dc, "missed " + ride.exitName(), Graphics.FONT_XTINY, 170), center);
+        dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, 58, 260, 62);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 74, Graphics.FONT_XTINY, "GET OFF AT", center);
+        dc.drawText(CX, 101, Graphics.FONT_MEDIUM, fit(dc, way.stop, Graphics.FONT_MEDIUM, 236), center);
+        var epoch = _c.epochNow();
+        var i = way.next(epoch);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        if (i < 0) {
+            dc.drawText(CX, 150, Graphics.FONT_TINY, "then one stop back", center);
+        } else {
+            _c.refreshRideAt(way.departs[i] + 1);
+            dc.drawText(CX, 140, Graphics.FONT_TINY, fit(dc, "take " + way.lines[i] + " back", Graphics.FONT_TINY, 236), center);
+            dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(CX, 163, Graphics.FONT_XTINY, fit(dc, "to " + way.headsigns[i], Graphics.FONT_XTINY, 230), center);
+            dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+            var platform = way.platforms[i].length() > 0 ? "platf. " + way.platforms[i] + " · " : "";
+            dc.drawText(CX, 189, Graphics.FONT_TINY, platform + clockAt(way.departs[i]), center);
+        }
+        dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 220, Graphics.FONT_XTINY, "START: I'm back", center);
+        drawRideToast(dc);
+    }
+
     //! The departures from this stop that go to the walker's, as on the sign
     //! in the station: line, platform (or direction) and minutes. The one the
     //! watch follows is highlighted; UP and DOWN move that (Ride.take). Below,
-    //! when it gets to the walker's stop.
+    //! when it gets to the walker's stop. The one before it stays above, also
+    //! when it left (Ride.listed), and every later one the phone sent follows.
     private function drawDepartures(dc as Dc, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var leftText = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
         var epoch = _c.epochNow();
-        var list = ride.coming(epoch);
+        var list = ride.listed(epoch);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 43, Graphics.FONT_XTINY, fit(dc, ride.boardName, Graphics.FONT_XTINY, 170), center);
+        var where = boardAt(ride);
+        dc.drawText(CX, 43, Graphics.FONT_XTINY, fit(dc, where != null ? where : ride.boardName, Graphics.FONT_XTINY, 170), center);
         if (list.size() == 0) {
             dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
             dc.drawText(CX, SCREEN_CY, Graphics.FONT_SMALL, "No departures", center);
             return;
         }
         // The list is sorted. Its first row expires even if it is above the window.
-        _c.refreshRideAt(list[0].departs + ride.GONE_SECONDS);
+        _c.refreshRideAt(list[0].departs + ride.LISTED_SECONDS);
         var chosen = list.indexOf(ride.current);
         var first = chosen - 1;
         if (first > list.size() - DEPARTURE_ROWS) {
@@ -395,7 +639,8 @@ class MapView extends WatchUi.View {
                 dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
                 dc.fillRectangle(0, y - 18, 260, 36);
             }
-            var ink = on ? Graphics.COLOR_WHITE : _fg;
+            var gone = epoch >= d.departs + ride.GONE_SECONDS;
+            var ink = on ? Graphics.COLOR_WHITE : gone ? _muted : _fg;
             var small = on ? Graphics.COLOR_WHITE : _muted;
             drawChip(dc, d, 32, y, 52, 27, Graphics.FONT_TINY);
             dc.setColor(small, Graphics.COLOR_TRANSPARENT);
@@ -410,7 +655,16 @@ class MapView extends WatchUi.View {
             if (seconds >= 60) {
                 _c.refreshRideAt(seconds >= 6000 ? d.departs - 5999 : epoch + seconds % 60 + 1);
             }
-            drawMinutes(dc, 230, y, seconds, d.departs, ink);
+            if (gone) {
+                dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(230, y + 2, Graphics.FONT_XTINY, "left " + clockAt(d.departs),
+                    Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+            } else {
+                if (seconds < 60) {
+                    _c.refreshRideAt(d.departs + ride.GONE_SECONDS);
+                }
+                drawMinutes(dc, 230, y, seconds, d.departs, ink);
+            }
         }
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         // More departures above or below the four.
@@ -501,10 +755,10 @@ class MapView extends WatchUi.View {
             dc.fillCircle(38, y, own ? 8 : 6);
             dc.drawText(54, y, Graphics.FONT_TINY, fit(dc, d.stopNames[i], Graphics.FONT_TINY, 124),
                 Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-            dc.drawText(238, y, Graphics.FONT_TINY, clockAt(d.stopTimes[i]), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(238, y, Graphics.FONT_TINY, clockAt(g.stopTime(i)), Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
         var epoch = _c.epochNow();
-        var seconds = d.arrives() - epoch;
+        var seconds = g.arrives() - epoch;
         if (seconds >= 30) {
             _c.refreshRideAt(epoch + (seconds + 30) % 60 + 1);
         }
@@ -523,7 +777,7 @@ class MapView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 92, Graphics.FONT_XTINY, "GET OFF AT THE NEXT STOP", center);
         dc.drawText(CX, 122, Graphics.FONT_MEDIUM, fit(dc, ride.exitName(), Graphics.FONT_MEDIUM, 236), center);
-        dc.drawText(CX, 149, Graphics.FONT_XTINY, "about " + clockAt(ride.current.arrives()), center);
+        dc.drawText(CX, 149, Graphics.FONT_XTINY, "about " + clockAt(_c.guidance.arrives()), center);
         var done = 50 + 16 * _c.guidance.stretchDone(_c.epochNow());
         dc.setPenWidth(4);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);

@@ -40,6 +40,8 @@ data class SettingsValues(
     val transitKinds: Set<TransitKind> = TransitOptions.CHOOSABLE,
     val transitPreference: TransitPreference = TransitPreference.BEST,
     val wheelchair: Boolean = false,
+    /** Stops and floors the watch feels move its pages: on trial until enough rides show they are right. */
+    val feelTrial: Boolean = false,
 ) {
     /** The settings for a walk or ride in [mode], timed at [speed] in metres per second (history.Estimate). */
     fun session(mode: TravelMode, speed: Double = mode.speed): SessionConfig {
@@ -52,6 +54,7 @@ data class SettingsValues(
             mode = mode,
             colours = watchColours,
             speed = speed,
+            feel = feelTrial,
         )
         return SessionConfig(watch, if (ride) rideStreetRadius else streetRadius)
     }
@@ -86,6 +89,7 @@ class Settings(context: Context) {
             putStringSet(TRANSIT_KINDS, next.transitKinds.map { it.name }.toSet())
             putString(TRANSIT_PREFERENCE, next.transitPreference.name)
             putBoolean(WHEELCHAIR, next.wheelchair)
+            putBoolean(FEEL_TRIAL, next.feelTrial)
         }
         mutableValues.value = next
     }
@@ -133,6 +137,7 @@ class Settings(context: Context) {
         transitPreference = TransitPreference.entries.firstOrNull { it.name == prefs.getString(TRANSIT_PREFERENCE, null) }
             ?: TransitPreference.BEST,
         wheelchair = prefs.getBoolean(WHEELCHAIR, false),
+        feelTrial = prefs.getBoolean(FEEL_TRIAL, false),
     )
 
     private companion object {
@@ -150,6 +155,7 @@ class Settings(context: Context) {
         const val TRANSIT_KINDS = "transit_kinds"
         const val TRANSIT_PREFERENCE = "transit_preference"
         const val WHEELCHAIR = "wheelchair"
+        const val FEEL_TRIAL = "feel_trial"
         const val NEXT_ID = "next_id"
         const val BROUTER_PROFILE = "brouter_profile"
         const val BROUTER_PROFILE_VERSION = "brouter_profile_version"

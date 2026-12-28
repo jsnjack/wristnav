@@ -62,6 +62,23 @@ class TileStreets(private val http: Http, private val tileJson: String = Tiles.T
         return withContext(Dispatchers.Default) { VectorTile.read(bytes, tile) }
     }
 
+    override suspend fun entrances(stops: List<LatLon>): List<Entrance> {
+        if (stops.isEmpty()) return emptyList()
+        val template = template()
+        val tiles = stops.flatMap { Tiles.along(listOf(it), STATION_METRES) }.distinct().take(Tiles.MAX_TILES)
+        return coroutineScope {
+            val gate = Semaphore(PARALLEL)
+            tiles.map { tile ->
+                async {
+                    gate.withPermit {
+                        val bytes = bytes(template, tile)
+                        if (bytes == null) emptyList() else withContext(Dispatchers.Default) { VectorTile.entrances(bytes, tile) }
+                    }
+                }
+            }.awaitAll()
+        }.flatten()
+    }
+
     /** What a free ride needs of each of [tiles] ([VectorTile.facts]), in their order. */
     suspend fun facts(tiles: List<Tile>): List<TileFacts> {
         val template = template()
@@ -114,6 +131,9 @@ class TileStreets(private val http: Http, private val tileJson: String = Tiles.T
 
     private companion object {
         const val PARALLEL = 4
+
+        /** How far from a stop its station's entrances are looked for. */
+        const val STATION_METRES = 350
     }
 }
 
@@ -253,6 +273,13 @@ object VectorTile {
         return TileFacts(sink.names.orEmpty(), sink.places.orEmpty(), sink.pois.orEmpty())
     }
 
+    /** The named station entrances of this tile, but for its lifts, which all share one name. */
+    fun entrances(bytes: ByteArray, tile: Tile): List<Entrance> {
+        val sink = Sink(entrances = ArrayList())
+        readInto(bytes, tile, sink)
+        return sink.entrances.orEmpty()
+    }
+
     /**
      * What History's map sketch draws of this tile: water and parks (with
      * grass and woods) as areas, waterways, streets by size and paths as
@@ -271,6 +298,7 @@ object VectorTile {
         val places: MutableList<PlaceName>? = null,
         val pois: MutableList<Poi>? = null,
         val shapes: MutableList<MapShape>? = null,
+        val entrances: MutableList<Entrance>? = null,
     )
 
     private fun readInto(bytes: ByteArray, tile: Tile, sink: Sink) {
@@ -333,7 +361,10 @@ object VectorTile {
             LAYER -> sink.ways?.let { ways -> features.forEach { readLine(Feature.of(it, keys, values), extent, tile, ways, null) } }
             NAME_LAYER -> sink.names?.let { names -> features.forEach { readLine(Feature.of(it, keys, values), extent, tile, null, names) } }
             PLACE_LAYER -> sink.places?.let { places -> features.forEach { readPlace(Feature.of(it, keys, values), extent, tile, places) } }
-            POI_LAYER -> sink.pois?.let { pois -> features.forEach { readPoi(Feature.of(it, keys, values), extent, tile, pois) } }
+            POI_LAYER -> {
+                sink.pois?.let { pois -> features.forEach { readPoi(Feature.of(it, keys, values), extent, tile, pois) } }
+                sink.entrances?.let { all -> features.forEach { readEntrance(Feature.of(it, keys, values), extent, tile, all) } }
+            }
         }
     }
 
@@ -417,6 +448,16 @@ object VectorTile {
         val at = point(feature, extent, tile) ?: return
         pois.add(Poi(name, kind, at))
     }
+
+    private fun readEntrance(feature: Feature, extent: Int, tile: Tile, entrances: MutableList<Entrance>) {
+        if (feature.properties["subclass"] !in ENTRANCES) return
+        val name = (feature.properties["name"] as? String)?.trim()
+        if (name.isNullOrEmpty() || name.lowercase() in setOf("lift", "elevator")) return
+        val at = point(feature, extent, tile) ?: return
+        entrances.add(Entrance(name, at))
+    }
+
+    private val ENTRANCES = setOf("subway_entrance", "train_station_entrance")
 
     /** The first point of a POINT feature. */
     private fun point(feature: Feature, extent: Int, tile: Tile): LatLon? {

@@ -265,5 +265,6 @@ function controllerRefreshesWhenTheDisplayedMinutesChange(logger as Logger) as B
     Test.assert(!c.needsTimedDraw(t + 60) && c.needsTimedDraw(t + 61));
     RideReplay.watchAt(c, 305, 180, Position.QUALITY_GOOD);
     view.onUpdate(bitmap.getDc());
-    return !c.needsTimedDraw(t + 330) && c.needsTimedDraw(t + 331);
+    // GPS saw the metro leave 15 s before its time, so it arrives sooner too.
+    return !c.needsTimedDraw(t + 315) && c.needsTimedDraw(t + 316);
 }

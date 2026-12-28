@@ -115,7 +115,7 @@ class TripRouteTest {
         assertEquals(Instant.parse("2026-12-11T09:11:00Z").epochSecond.toInt(), entry[6])
         assertEquals(Instant.parse("2026-12-11T09:16:00Z").epochSecond.toInt(), entry[7])
         assertEquals(listOf(ride.stops[0].index, "Rokin", Instant.parse("2026-12-11T09:12:00Z").epochSecond.toInt()), (entry[8] as List<*>)[0])
-        assertEquals(listOf(Protocol.key(metro.rides.single().tripId), "Vijzelgracht", TransitKind.METRO.code), entry.drop(9))
+        assertEquals(listOf(Protocol.key(metro.rides.single().tripId), "Vijzelgracht", TransitKind.METRO.code, 0), entry.drop(9))
         // A board and a get-off turn travel with the codes 9 and 10.
         val codes = (message["turns"] as List<*>).map { (it as List<*>)[1] }
         assertTrue(codes.containsAll(listOf(9, 10)))

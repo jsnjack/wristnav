@@ -12,24 +12,32 @@ import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
+import io.github.jsnjack.wristnav.streets.Entrance
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.streets.StreetNames
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.track.TrackRoute
+import io.github.jsnjack.wristnav.transit.LineTimes
 import io.github.jsnjack.wristnav.transit.RideLeg
+import io.github.jsnjack.wristnav.transit.StationGuide
+import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitPlanner
+import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.Trip
 import io.github.jsnjack.wristnav.transit.TripPage
 import io.github.jsnjack.wristnav.transit.TripRoute
+import io.github.jsnjack.wristnav.transit.WayBack
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.TooFarException
 import io.github.jsnjack.wristnav.watch.WatchConfig
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import io.github.jsnjack.wristnav.watch.WatchRoute
 import io.github.jsnjack.wristnav.watch.WatchSummary
+import java.time.Instant
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,8 +47,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.util.Locale
 
 /** A destination, or a start the walker chose. */
 data class Place(val name: String, val position: LatLon, val address: String? = null)
@@ -158,6 +164,8 @@ class NavigationSession(
     private val reopenDelay: suspend () -> Unit = { delay(REOPEN_AFTER_MS) },
     /** Answers the watch's "here" during a free ride; null where nothing does. */
     private val explorer: Explorer? = null,
+    /** The seconds between stops, learned from the walker's rides. */
+    private val lineTimes: LineTimes = LineTimes(),
 ) {
     private val mutableState = MutableStateFlow(NavState())
     val state: StateFlow<NavState> = mutableState
@@ -191,6 +199,12 @@ class NavigationSession(
     private val departures = HashMap<Int, List<RideLeg>>()
     /** The rides whose departures are being asked for. */
     private val asking = HashSet<Int>()
+    /** For each ride by metro or train, the way back when the walker misses their stop. */
+    private val waysBack = HashMap<Int, WayBack>()
+    /** The vehicle the walker got on, and when it left. */
+    private var boarded: WatchMessage.AtStop? = null
+    /** The entrances of the current trip's stations, from the last download. */
+    private var entrances: List<Entrance> = emptyList()
     /** When the walk started or the watch last asked for a reroute, and which, for the timing log. */
     private var waitingSince = 0L
     private var waitingFor = ""
@@ -667,13 +681,17 @@ class NavigationSession(
                 if (!hasRoute) sendRoute()
                 // The watch keeps no departures when it closes.
                 departures.keys.sorted().forEach(::sendDepartures)
+                waysBack.keys.sorted().forEach(::sendWayBack)
                 if (streetSet != null && message.streetsId != streetsId) {
                     // Chunks of this set that reached the watch before its hello need not travel again.
                     sendStreets(heldChunks.toSet())
                 }
             }
             is WatchMessage.Reroute -> if (reroutingId == NONE && follows(message.routeId)) reroute(message)
-            is WatchMessage.Departures -> if (message.routeId == routeId) askDepartures(message.ride, message.from)
+            is WatchMessage.AtStop -> if (message.routeId == routeId) learn(message)
+            is WatchMessage.Departures -> if (message.routeId == routeId) {
+                askDepartures(message.ride, message.from, if (message.more) Transitous.MORE_DEPARTURES else Transitous.DEPARTURES)
+            }
             is WatchMessage.Arrived -> {
                 if (!follows(message.routeId)) return
                 if (mutableState.value.next != null) {
@@ -693,7 +711,7 @@ class NavigationSession(
                     log("watch: an earlier walk's summary, this walk goes on")
                 }
             }
-            is WatchMessage.Here, is WatchMessage.PhoneGps -> Unit
+            is WatchMessage.Here, is WatchMessage.PhoneGps, is WatchMessage.Feel -> Unit
         }
     }
 
@@ -776,7 +794,7 @@ class NavigationSession(
                 router.route(request.position, place.position, request.heading, mode).timedFor(mode, speedFor(mode))
             }
             if (!follows(request.routeId)) return
-            val route = withContext(Dispatchers.Default) { named(found, currentGrid) }
+            val route = withContext(Dispatchers.Default) { named(found, currentGrid, trip) }
             log("reroute: ${describe(route)} in ${since(waitingSince)} s")
             if (!follows(request.routeId)) return
             watchRoute = Protocol.watchRoute(route, currentGrid)
@@ -827,21 +845,45 @@ class NavigationSession(
      */
     private fun loadDepartures() {
         departures.clear()
+        waysBack.clear()
+        boarded = null
         departuresJob?.cancel()
         asking.clear()
         val rides = mutableState.value.trip?.rides.orEmpty()
         if (rides.isEmpty()) return
         departuresJob = scope.launch {
-            rides.forEachIndexed { index, ride -> askDepartures(index, ride.start.minusSeconds(EARLY_SECONDS)) }
+            rides.forEachIndexed { index, ride -> askDepartures(index, ride.start.minusSeconds(EARLY_SECONDS), Transitous.MORE_DEPARTURES) }
+            rides.forEachIndexed { index, ride -> askWayBack(index, ride) }
         }
+    }
+
+    /** Asks where the vehicle of ride [index] goes on to and what comes back, for a walker who misses their stop underground. */
+    private suspend fun askWayBack(index: Int, ride: RideLeg) {
+        if (ride.kind != TransitKind.METRO && ride.kind != TransitKind.TRAIN) return
+        val planner = transit ?: return
+        val id = routeId
+        val way = try {
+            planner.wayBack(ride, tripOptions)
+        } catch (e: RouteException) {
+            log("way back: none for ride ${index + 1}, ${e.reason}")
+            null
+        }
+        if (way == null || id != routeId || phase != Phase.NAVIGATING) return
+        waysBack[index] = way
+        sendWayBack(index)
+    }
+
+    private fun sendWayBack(index: Int) {
+        waysBack[index]?.let { watch.send(Protocol.wayBackMessage(routeId, index, it)) }
     }
 
     /**
      * Asks the planner for the vehicles that take the walker where ride
-     * [index] goes, from [from] on, and sends them to the watch. A failure is
-     * left alone: the watch asks again within a minute.
+     * [index] goes, [count] from [from] on, adds them to those it knows and
+     * sends the watch the new ones. A failure is left alone: the watch asks
+     * again within a minute.
      */
-    private suspend fun askDepartures(index: Int, from: Instant) {
+    private suspend fun askDepartures(index: Int, from: Instant, count: Int) {
         val state = mutableState.value
         val ride = state.trip?.rides?.getOrNull(index) ?: return
         val planner = transit ?: return
@@ -849,7 +891,7 @@ class NavigationSession(
         if (ride.tripId == null || !asking.add(index)) return
         val began = clock()
         val found = try {
-            planner.departures(ride, tripOptions, from)
+            planner.departures(ride, tripOptions, from, count)
         } catch (e: RouteException) {
             log("departures: none for ride ${index + 1} after ${since(began)} s, ${e.reason}")
             null
@@ -859,15 +901,34 @@ class NavigationSession(
         }
         if (found == null || id != routeId || phase != Phase.NAVIGATING) return
         log("departures: ${found.size} for ride ${index + 1}, ${found.count { it.realTime }} live, in ${since(began)} s")
-        departures[index] = found
-        sendDepartures(index)
+        // Those that left long ago make room.
+        val known = departures[index].orEmpty().filter { count > Transitous.DEPARTURES || it.start >= from.minusSeconds(EARLY_SECONDS) }
+        departures[index] = Transitous.merged(known, found, from)
+        if (found.size > Transitous.DEPARTURES) {
+            sendDepartures(index, found)
+        } else {
+            val route = mutableState.value.route ?: return
+            route.rides.getOrNull(index)?.let { watch.send(Protocol.departuresMessage(id, index, route, it, found.map(lineTimes::timed), from)) }
+        }
     }
 
-    private fun sendDepartures(index: Int) {
-        val found = departures[index] ?: return
+    /** Notes how long the vehicle took from where the walker got on, for the times of later rides. */
+    private fun learn(message: WatchMessage.AtStop) {
+        if (message.stop < 0) {
+            boarded = message
+            return
+        }
+        val from = boarded?.takeIf { it.ride == message.ride && it.key == message.key } ?: return
+        val ride = departures[message.ride]?.firstOrNull { Protocol.key(it.tripId) == message.key } ?: return
+        lineTimes.learn(ride, message.stop, (message.at - from.at).toInt())
+    }
+
+    private fun sendDepartures(index: Int) = sendDepartures(index, departures[index].orEmpty())
+
+    private fun sendDepartures(index: Int, list: List<RideLeg>) {
         val route = mutableState.value.route ?: return
         val ride = route.rides.getOrNull(index) ?: return
-        watch.send(Protocol.departuresMessage(routeId, index, route, ride, found))
+        Protocol.departuresMessages(routeId, index, route, ride, list.map(lineTimes::timed)).forEach { watch.send(it) }
     }
 
     /**
@@ -917,7 +978,8 @@ class NavigationSession(
                         val set = StreetEncoder.encode(data.ways, currentGrid, onGrid, radius, turns, mode, cover)
                         // Only a track needs the ways themselves, for its junctions.
                         val ways = if (forTrack) data.ways.map { way -> way.points.map(currentGrid::toPoint) } else emptyList()
-                        Download(cover, set, StreetNames.onGrid(data.names, currentGrid), ways)
+                        val stations = mutableState.value.trip?.let(StationGuide::stations).orEmpty()
+                        Download(cover, set, StreetNames.onGrid(data.names, currentGrid), ways, entrancesAt(stations))
                     }
                 } catch (e: StreetsException) {
                     null
@@ -932,6 +994,7 @@ class NavigationSession(
                 streetsCover = result.cover
                 streetSet = result.set
                 streetNames = result.names
+                entrances = result.entrances
                 streetWays = result.ways
                 streetsId = nextId()
                 heldChunks.clear()
@@ -954,6 +1017,13 @@ class NavigationSession(
         }
     }
 
+    /** The entrances by name, which a trip can do without. */
+    private suspend fun entrancesAt(stations: List<LatLon>): List<Entrance> = try {
+        streetSource.entrances(stations)
+    } catch (e: StreetsException) {
+        emptyList()
+    }
+
     /**
      * Names the current route's unnamed turns from the street names. During a
      * walk the watch gets the named route under the same id, which changes
@@ -963,7 +1033,8 @@ class NavigationSession(
         track?.let { if (!it.refined) refineTrack(it) }
         val route = mutableState.value.route ?: return
         val currentGrid = grid ?: return
-        val named = withContext(Dispatchers.Default) { named(route, currentGrid) }
+        val trip = mutableState.value.trip
+        val named = withContext(Dispatchers.Default) { named(route, currentGrid, trip) }
         if (named == route || mutableState.value.route !== route) return
         watchRoute = Protocol.watchRoute(named, currentGrid)
         mutableState.update { it.copy(route = named) }
@@ -999,10 +1070,12 @@ class NavigationSession(
         }
     }
 
-    private fun named(route: WalkRoute, grid: Grid): WalkRoute {
-        if (streetNames.isEmpty()) return route
-        val turns = StreetNames.name(route.points.map(grid::toPoint), route.turns, streetNames)
-        return if (turns == route.turns) route else route.copy(turns = turns)
+    /** [route] with what the last download names: its turns and, on a [trip], its stations. */
+    private fun named(route: WalkRoute, grid: Grid, trip: Trip?): WalkRoute {
+        val guided = if (trip == null) route else StationGuide.complete(route, trip, entrances)
+        if (streetNames.isEmpty()) return guided
+        val turns = StreetNames.name(guided.points.map(grid::toPoint), guided.turns, streetNames)
+        return if (turns == guided.turns) guided else guided.copy(turns = turns)
     }
 
     /** True when the street set reaches every part of the route walked or ridden by bike. */
@@ -1108,6 +1181,7 @@ class NavigationSession(
         streetsCover = emptyList()
         streetNames = emptyList()
         streetWays = emptyList()
+        entrances = emptyList()
         track = null
         heldChunks.clear()
         reroutingId = NONE
@@ -1116,6 +1190,8 @@ class NavigationSession(
         departuresJob?.cancel()
         departuresJob = null
         departures.clear()
+        waysBack.clear()
+        boarded = null
         asking.clear()
         reopenJob?.cancel()
         reopenJob = null
@@ -1147,6 +1223,7 @@ class NavigationSession(
         val set: StreetEncoder.StreetSet,
         val names: List<StreetNames.Line>,
         val ways: List<List<Point>>,
+        val entrances: List<Entrance>,
     )
 
     private companion object {

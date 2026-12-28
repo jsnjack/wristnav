@@ -196,4 +196,28 @@ class SendQueueTest {
         queue.retry(queue.retire()!!)
         assertEquals(listOf(Protocol.free(false, 2)), queue.messages())
     }
+
+    @Test
+    fun aLongListOfDeparturesGoesInParts() {
+        fun deps(from: Int, to: Int, ride: Int = 0) = mapOf("t" to "deps", "id" to 1, "ride" to ride, "from" to from, "to" to to)
+        val queue = SendQueue()
+        val parts = listOf(deps(1600, 2000), deps(800, 1500), deps(0, 700))
+        parts.forEach { queue.add(it) }
+        assertEquals(parts, queue.messages())
+        // The minute's update replaces the part up to its time, not the later ones or another ride's.
+        queue.add(deps(0, 700, ride = 1))
+        queue.add(deps(60, 760))
+        assertEquals(listOf(deps(1600, 2000), deps(800, 1500), deps(0, 700, ride = 1), deps(60, 760)), queue.messages())
+        // One that failed goes again before the newer that overlaps it, and not at all when that covers it.
+        queue.retry(SendQueue.Item(deps(500, 1200)))
+        assertEquals(deps(500, 1200), queue.messages().first())
+        val size = queue.size
+        queue.retry(SendQueue.Item(deps(100, 700)))
+        assertEquals(size, queue.size)
+        queue.add(mapOf("t" to "miss", "id" to 1, "ride" to 0))
+        queue.add(mapOf("t" to "miss", "id" to 1, "ride" to 0))
+        assertEquals(1, queue.messages().count { it["t"] == "miss" })
+        queue.add(mapOf("t" to "stop"))
+        assertEquals(listOf("stop"), queue.messages().map { it["t"] })
+    }
 }

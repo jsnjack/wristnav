@@ -73,7 +73,7 @@ class ProtocolTest {
         assertArrayEquals(byteArrayOf(0, 0, 0, 0, 0, 0, 0, 200.toByte(), 0, 200.toByte(), 0, 200.toByte()), bytes)
         assertEquals(listOf(listOf(1, 2, "Lindenstraat"), listOf(2, 8, "")), message["turns"])
         assertEquals("Café De Haven, a very long name ", message["dest"])
-        assertEquals(listOf(30, 10, 50, 0, 0, 0, 0, 125), message["cfg"])
+        assertEquals(listOf(30, 10, 50, 0, 0, 0, 0, 125, 0), message["cfg"])
     }
 
     /** A roundabout turn adds its exit and 1 when traffic goes round clockwise; others stay three long. */
@@ -224,10 +224,21 @@ class ProtocolTest {
     }
 
     @Test
+    fun readsWhatTheWatchFeltAndWhereTheVehicleWas() {
+        assertEquals(WatchMessage.AtStop(3, 0, 77, -1, 1_800_000_000), Protocol.parse(mapOf("t" to "at", "id" to 3, "ride" to 0, "key" to 77, "stop" to -1, "at" to 1_800_000_000)))
+        val feel = mapOf("t" to "feel", "rs" to 5, "ride" to 1, "at" to 9, "p" to 101325, "d" to "AAEC", "ev" to listOf(listOf(9, 1, 2), listOf("x")))
+        assertEquals(WatchMessage.Feel(5, 1, 9, 101325, "AAEC", listOf(listOf(9L, 1L, 2L))), Protocol.parse(feel))
+        // Only samples reach the log.
+        assertNull(Protocol.parse(feel + ("d" to "\"text\"")))
+        assertNull(Protocol.parse(feel - "d"))
+        assertEquals(1, SettingsValues(feelTrial = true).session(TravelMode.TRANSIT).watch.toList()[8])
+    }
+
+    @Test
     fun aRideGetsItsOwnAlertAndOffRouteTime() {
         val values = SettingsValues()
-        assertEquals(listOf(30, 10, 50, 1, 0, 0, 0, 125), values.session(TravelMode.WALK).watch.toList())
-        assertEquals(listOf(30, 5, 120, 1, 1, 0, 0, 417), values.session(TravelMode.CYCLE).watch.toList())
+        assertEquals(listOf(30, 10, 50, 1, 0, 0, 0, 125, 0), values.session(TravelMode.WALK).watch.toList())
+        assertEquals(listOf(30, 5, 120, 1, 1, 0, 0, 417, 0), values.session(TravelMode.CYCLE).watch.toList())
         // The walker's own speed from History, in centimetres per second.
         assertEquals(516, values.session(TravelMode.CYCLE, 5.156).watch.toList()[7])
     }
@@ -235,7 +246,7 @@ class ProtocolTest {
     @Test
     fun legacySatelliteSlotStaysZeroWithoutShiftingColourOrSpeed() {
         val values = SettingsValues(watchColours = WatchColours.LIGHT)
-        assertEquals(listOf(1, 0, 2, 516), values.session(TravelMode.CYCLE, 5.156).watch.toList().drop(4))
+        assertEquals(listOf(1, 0, 2, 516, 0), values.session(TravelMode.CYCLE, 5.156).watch.toList().drop(4))
     }
 
     @Test

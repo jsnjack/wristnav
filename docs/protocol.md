@@ -31,8 +31,9 @@ carries the track on into it.
 
 | `t` | Keys | Meaning |
 |-----|------|---------|
-| `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg`, `legs` | A route to follow from now on. |
-| `deps` | `id`, `ride`, `stops`, `list` | The vehicles that take the walker where a ride of route `id` goes (since 0.26). |
+| `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg`, `legs`, `ways` | A route to follow from now on. |
+| `deps` | `id`, `ride`, `stops`, `list`, `from`, `to` | The vehicles that take the walker where a ride of route `id` goes (since 0.26; `from` and `to` since 0.46). |
+| `miss` | `id`, `ride`, `stop`, `list` | For a walker who misses their stop: the vehicle's next `stop`, and `[line, headsign, platform, departs]` of each ride back from there (since 0.46). |
 | `streets` | `sid`, `seq`, `of`, `n`, `data` | One chunk of a street set. |
 | `stop` | | Navigation ended on the phone. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
@@ -43,9 +44,9 @@ carries the track on into it.
 
 - `id`: the route id; `sid`: the street set it is drawn with (−1 when none yet).
   A route with the id the watch follows, the same number of points and the
-  same number of turns changes only the turn names there: the phone sends
-  one when it found street names after sending the route (docs/routing.md),
-  and a copy leaves guidance alone. A watch app before 0.12 takes it as a
+  same number of turns changes only the turn names, `ways` and train parts
+  there: the phone sends one when it found street names and entrances after
+  sending the route (docs/routing.md), and a copy leaves guidance alone. A watch app before 0.12 takes it as a
   new route, which shows "Route received" and gives the next alert again.
 - `pts`: base64 of int16 pairs `x, y`, one per route point. The phone
   simplifies the route to at most 800 points (Douglas–Peucker, from 1.5 m up),
@@ -61,7 +62,7 @@ carries the track on into it.
 - `dest`: the destination name, cut to 32 characters.
 - `legs`: only on a public transport trip, the rides along the route, in
   order: `[board, alight, line, headsign, colour, platform, departs, arrives,
-  stops, key, board name, kind]`. `board` and `alight` are point indices, where a turn 9 and a
+  stops, key, board name, kind, part]`. `board` and `alight` are point indices, where a turn 9 and a
   turn 10 stand; the points between them are the vehicle's line. `line`
   ("52") is cut to 8 characters, `headsign` ("Noord") to 32. `colour` is the
   line's colour as `0xRRGGBB`, −1 for none; `platform` is "" when unknown.
@@ -72,9 +73,18 @@ carries the track on into it.
   gave none; `board name` is the stop to get on at; `kind` is 0 bus, 1 metro,
   2 tram, 3 train, 4 ferry or 5 other (`TransitKind.code`). Those three came
   in 0.26; without them the watch shows the planned vehicle alone and asks
-  for no departures. The simplification keeps every point `legs` names. Legs came
+  for no departures. `part` is where to board for the way out at the walker's
+  stop: 1 front, 2 middle, 3 rear, 0 unknown (since 0.46). The simplification keeps every point `legs` names. Legs came
   in 0.15; an older watch app ignores them, shows turns 9 and 10 as straight
   on and calls a ride off route, and the phone warns that the versions differ.
+- `ways`: only with `legs`, one entry more than those (since 0.46): the way
+  through the station on the walk before each ride and after the last one,
+  `[seconds, [[action, name, metres], …]]`, or `[]` where the phone knows
+  none ([routing.md](routing.md#inside-stations)). `seconds` is the planner's
+  time for the whole walk, `metres` the distance to this step from the last.
+  Actions: 0 go through (`name` is the passage), 1 stairs up, 2 stairs down,
+  3 stairs, 4 lift up, 5 lift down, 6 up, 7 down (`name` is the floor
+  reached), 8 entrance, 9 exit, 10 platform (`StationAction`).
 - `deps`: `ride` is the ride's place in `legs`, from 0. `list` has one entry a
   vehicle, by time: `[key, kind, line, headsign, colour, platform, departs,
   live, pattern, times]`, its fields as in `legs`, and `live` 1 when the
@@ -83,11 +93,16 @@ carries the track on into it.
   `stops`, which lists those stops once for all vehicles that share them:
   `[name, part]`, where `part` is how far along the ride the stop lies, in
   thousandths of the ride's length (1000 for the walker's own), because the
-  watch knows only the planned vehicle's line. A list replaces the one before.
+  watch knows only the planned vehicle's line. The list replaces the watch's
+  departures from `from` to `to` (seconds since 1970) and leaves the earlier
+  and the later ones; without those two it replaces them all. One message has
+  at most 8 vehicles, which the watch can read in one call, so a longer list
+  goes in parts, the latest part first: a watch before 0.46 keeps only the last
+  message, which then has the next departures.
   `key` is the planner's trip id as a number (`Protocol.key`), the same in
   every message, so the watch keeps following the vehicle the walker chose.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic
-  reroute 1/0, mode, reserved 0, colours, speed]` from the phone's settings, with
+  reroute 1/0, mode, reserved 0, colours, speed, feel]` from the phone's settings, with
   the off-route seconds and first alert of the route's mode. Mode is 0 on foot
   and 1 by bike; it came in 0.5, and a watch app reads a four-value `cfg` from
   an older phone as a walk. The former "GPS only" flag at `cfg[5]` is reserved.
@@ -99,7 +114,9 @@ carries the track on into it.
   18.5 km/h): the walker's own from History, or the mode's average
   ([navigation.md](navigation.md#your-own-speed)). The watch starts its time
   left there; it came in 0.24, and without it, or at 0 or less, the watch
-  starts at 4.5 or 15 km/h.
+  starts at 4.5 or 15 km/h. Feel is 1 when the walker lets the stops and floors
+  the watch feels count ([navigation.md](navigation.md#inside-stations)); it
+  came in 0.46.
 - `data`: base64 of whole records of the street set, up to 2,400 bytes, so
   each chunk reads on its own. The first chunk of a newer `sid` replaces the
   old set, and the watch draws each chunk, in any order, as soon as it has
@@ -141,11 +158,20 @@ and main streets on top whatever the order.
 |-----|------|---------|
 | `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk`, `trkt`, `gps` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). The oldest summary History does not have yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
-| `deps` | `id`, `ride`, `from` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. |
+| `deps` | `id`, `ride`, `from`, `more` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. With `more` 1 the walker scrolled near the end of the list, and `from` follows its last departure: the phone answers with up to 20 (since 0.46). |
+| `at` | `id`, `ride`, `key`, `stop`, `at` | The vehicle `key` was at stop `stop` of the ride (from 0, −1 where the walker got on) at this second, by the watch's GPS or the walker's word (since 0.46). The phone learns the line's real times from it ([routing.md](routing.md#inside-stations)). |
+| `feel` | `rs`, `ride`, `at`, `p`, `d`, `ev` | Up to a minute of what the watch felt near a station or aboard, for the phone's feel.log (since 0.46, below). |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
 | `here` | `qid`, `fid`, `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
 | `pos` | `on`, `rs`, `loss`, `why` | The watch requests GPS backup with `on` 1 and stops it with 0 (since 0.40). |
 | `stop` | `sum`, `trk`, `trkt`, `gps` | The walker ended the walk on the watch: End walk or Save to Garmin in the pause menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
+
+`feel` holds no position and no name. `d` is base64 of four bytes a second
+from `at` on: the air pressure as int16 pascal from `p` (−32768 for none),
+the shaking in mg (255 at most), and a byte with the ride's phase times 16
+plus the steps in that second. `ev` lists `[second, code, value]`: 1 a stop
+felt, 2 a stop by time or GPS, 3 the walker moved to a step of the way, 4 a
+floor felt (decimetres climbed), 5 the walker or GPS set a stop.
 
 The phone accepts `arrived` and `reroute` for the active route only. It also
 accepts the previous ID while the watch may still hold the same GPX route
@@ -324,7 +350,7 @@ guidance first: a route, `stop` and `locate` go ahead of any street chunks
 still waiting, so a reroute never waits behind a street set. So do `deps`. A
 newer route replaces any route still queued and drops the `deps` of the old
 one, a newer street set replaces older chunks, newer `deps` those of the same
-ride, `stop` drops them all, and a chunk already queued or on its way is not queued
+ride and times, `stop` drops them all, and a chunk already queued or on its way is not queued
 again. Of the `here` answers only the latest waits. The watch ignores chunks of the set it already holds, so a copy is
 never indexed twice. The hello repairs anything lost: the phone resends the route when the watch's `id`
 differs from the current one, and the street set when `sid` differs, but for

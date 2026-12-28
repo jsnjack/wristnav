@@ -24,6 +24,11 @@ module Buzz {
         play([150]);
     }
 
+    //! A light tap: a stop or a floor went by.
+    function tick() as Void {
+        play([60]);
+    }
+
     //! Turns the backlight on, for as long as the watch's own backlight
     //! setting keeps it on, so an alert at night shows a lit screen.
     function light() as Void {

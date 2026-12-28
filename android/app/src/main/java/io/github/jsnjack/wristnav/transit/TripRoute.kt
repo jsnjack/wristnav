@@ -53,6 +53,7 @@ object TripRoute {
             durationSeconds = trip.seconds.toDouble(),
             provider = null,
             rides = rides,
+            ways = StationGuide.ways(trip),
         )
     }
 

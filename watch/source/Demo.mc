@@ -116,35 +116,69 @@ module Demo {
                 [3, RideKind.TRAM, "17", "Centraal Station", 0xFFDD00, "", 550]]));
             moveTo(c, 0.0f, 90.0f);
         } else if (scene == 4) {
-            // Metro 52 underground: no fix, so the times decide.
+            // Metro 52 underground: no fix, so the times decide. The trains
+            // before the walker's stay in the list, also one that left.
             _t0 = c.epochNow();
-            c.onMessage(tripMessage(5, "52", "Noord", 0x00ADEF, "2", "De Pijp", RideKind.METRO, 100,
-                [["Vijzelgracht", 180], ["Rokin", 280], ["Centraal Station", 400], ["Noorderpark", 600]]));
+            var metro = tripMessage(5, "52", "Noord", 0x00ADEF, "2", "De Pijp", RideKind.METRO, 400,
+                [["Vijzelgracht", 480], ["Rokin", 580], ["Centraal Station", 700], ["Noorderpark", 900]]);
+            ((metro["legs"] as Array)[0] as Array).add(TrainPart.FRONT);
+            metro["ways"] = [[240, [[StationAction.ENTRANCE, "Ferdinand Bolstraat", 0], [StationAction.STAIRS_DOWN, "floor -1", 0],
+                [StationAction.STAIRS_DOWN, "floor -2", 31], [StationAction.PLATFORM, "2", 29]]],
+                [200, [[StationAction.THROUGH, "Stationshal", 40], [StationAction.LIFT_UP, "floor 1", 25], [StationAction.EXIT, "Buikslotermeer", 0]]]];
+            c.onMessage(metro);
+            c.onMessage(departures(5, [["Vijzelgracht", 160], ["Rokin", 360], ["Centraal Station", 600], ["Noorderpark", 1000]], [80, 180, 300, 500], [
+                [8, RideKind.METRO, "52", "Noord", 0x00ADEF, "2", -200], [9, RideKind.METRO, "52", "Noord", 0x00ADEF, "2", 100],
+                [1, RideKind.METRO, "52", "Noord", 0x00ADEF, "2", 400], [10, RideKind.METRO, "52", "Noord", 0x00ADEF, "2", 700],
+                [11, RideKind.METRO, "52", "Noord", 0x00ADEF, "2", 1000], [12, RideKind.METRO, "52", "Noord", 0x00ADEF, "2", 1300]]));
+            c.onMessage({"t" => "miss", "id" => 5, "ride" => 0, "stop" => "Noord",
+                "list" => [["52", "Station Zuid", "1", _t0 + 1100], ["52", "Station Zuid", "1", _t0 + 1500]]});
             moveTo(c, 0.0f, 90.0f);
             c.hasFix = false;
-        } else if (scene == 5) {
-            at(c, 130);
-        } else if (scene == 6) {
-            at(c, 220);
+            // The walker lets the first one go.
             c.moveOnRide(1);
+        } else if (scene == 5) {
+            // It left while the walker reads the list.
+            at(c, 170);
+        } else if (scene == 6) {
+            c.nextPage();
+            c.nextPage();
         } else if (scene == 7) {
-            at(c, 510);
+            c.moveOnRide(1);
+            c.moveOnRide(1);
         } else if (scene == 8) {
-            at(c, 590);
-            moveTo(c, 0.0f, 930.0f);
+            c.moveOnRide(1);
         } else if (scene == 9) {
+            c.moveOnRide(1);
+            at(c, 430);
+        } else if (scene == 10) {
+            at(c, 520);
+            c.moveOnRide(1);
+        } else if (scene == 11) {
+            at(c, 810);
+        } else if (scene == 12) {
+            at(c, 890);
+            c.atStop(3);
+        } else if (scene == 13) {
+            c.missedStop();
+        } else if (scene == 14) {
+            c.backAtStop();
+        } else if (scene == 15) {
+            c.moveOnRide(1);
+        } else if (scene == 16) {
+            c.moveOnRide(1);
+        } else if (scene == 17) {
             c.showData = true;
             moveTo(c, 60.0f, 1000.0f);
-        } else if (scene == 10) {
+        } else if (scene == 18) {
             // The phone's Stop: the recording carries on as a free walk.
             c.onMessage({"t" => "stop"});
             var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
             var degrees = grid.toDegrees(60.0f, 1020.0f);
             c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
-        } else if (scene == 11) {
+        } else if (scene == 19) {
             // The phone's answer to "here": the street and the area.
             c.onMessage({"t" => "here", "st" => "Prins Hendrikkade", "ar" => "Centrum", "lm" => []});
-        } else if (scene == 12) {
+        } else if (scene == 20) {
             c.finishWalk(false);
         } else {
             return false;

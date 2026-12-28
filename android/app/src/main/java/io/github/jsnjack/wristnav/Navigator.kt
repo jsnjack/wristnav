@@ -16,6 +16,7 @@ import io.github.jsnjack.wristnav.history.HistoryBook
 import io.github.jsnjack.wristnav.history.HistoryRecorder
 import io.github.jsnjack.wristnav.history.Journey
 import io.github.jsnjack.wristnav.history.OwnSpeeds
+import io.github.jsnjack.wristnav.nav.FeelLog
 import io.github.jsnjack.wristnav.nav.GpsLog
 import io.github.jsnjack.wristnav.nav.ModePlans
 import io.github.jsnjack.wristnav.nav.ModeTimes
@@ -45,6 +46,7 @@ import io.github.jsnjack.wristnav.streets.TileStreets
 import io.github.jsnjack.wristnav.track.Gpx
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.track.TrackException
+import io.github.jsnjack.wristnav.transit.LineTimes
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitWhen
 import io.github.jsnjack.wristnav.transit.TransitousPlanner
@@ -198,6 +200,20 @@ class Navigator(private val context: Context) {
     /** The map sketches behind the journeys in History's list, from the same tiles. */
     val sketches: Sketches = TileSketches(tiles, File(context.cacheDir, "sketches"))
 
+    private val feelLog = FeelLog(
+        { context.getExternalFilesDir(null)?.let { File(it, FeelLog.NAME) } }, scope,
+        warning = { Log.w(WatchLink.TAG, it) },
+    )
+
+    /** One write at a time, so the last one stays. */
+    private val lineTimesIo = Dispatchers.IO.limitedParallelism(1)
+    private val lineTimesFile = File(context.filesDir, "line-times.txt")
+    private val lineTimes = LineTimes(runCatching { lineTimesFile.readText() }.getOrDefault("")) { text ->
+        scope.launch(lineTimesIo) {
+            runCatching { lineTimesFile.writeText(text) }.onFailure { Log.w(WatchLink.TAG, "line times not kept (${it.javaClass.simpleName})") }
+        }
+    }
+
     private val session = NavigationSession(
         router = plans,
         streetSource = tiles,
@@ -210,6 +226,7 @@ class Navigator(private val context: Context) {
         transit = plans,
         history = HistoryRecorder(history, scope, freeNames, gpsLog::walk) { Log.i(WatchLink.TAG, it) },
         explorer = explorer,
+        lineTimes = lineTimes,
     )
 
     /** The app is on the screen ([shown], [hidden]). */
@@ -321,6 +338,8 @@ class Navigator(private val context: Context) {
                     "power restriction ${powerSaving.stopsGps.value}, precise ${location.hasExactPermission()}, " +
                     "provider ${location.providerEnabled()}, service $serviceHasLocation, visible $onScreen", message.recording)
                 phoneGps.asked(message.wanted)
+            } else if (message is WatchMessage.Feel) {
+                feelLog.add(message)
             } else {
                 scope.launch { session.onWatchMessage(message) }
             }

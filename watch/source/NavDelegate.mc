@@ -2,10 +2,10 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 //! Buttons, as in the watch's own activities: UP and DOWN zoom, or scroll
-//! the timetable and the stops on the ride page, BACK switches between the
-//! map and the data page, and START pauses and shows Resume, End walk and
-//! Save to Garmin (showPauseMenu); on board it shows "I got off" and "Not on
-//! board" instead of Resume (showRideMenu). Recording starts
+//! the timetable, the stops on the ride page and the steps of the way through
+//! a station, BACK goes round the pages (NavController.nextPage), and START pauses and shows Resume, End walk and
+//! Save to Garmin (showPauseMenu); at a stop, on board and in a station it
+//! shows what the walker knows better (showRideMenu). Recording starts
 //! with the route (NavController.startRecording). Ending the walk shows its
 //! summary, which any button closes, and the app with it. On the arrival
 //! page BACK returns to the map. Without a route BACK leaves the app, and
@@ -61,7 +61,7 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (_c.showsArrival()) {
             _c.dismissArrival();
         } else {
-            _c.showData = !_c.showData;
+            _c.nextPage();
         }
         WatchUi.requestUpdate();
         return true;
@@ -75,8 +75,10 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         if (leftSummary()) {
             return true;
         }
-        if (_c.guidance.ridePhase >= RidePhase.ABOARD) {
-            // The recording rests during the ride, so there is nothing to pause.
+        if (_c.guidance.ridePhase >= RidePhase.ABOARD || _c.missed != null
+                || (_c.recorder.isRecording() && (_c.guidance.ridePhase == RidePhase.WAITING || _c.missable() != null))) {
+            // The recording rests during the ride, so there is nothing to
+            // pause; at a stop and in a station the menu offers it.
             showRideMenu(_c);
         } else if (_c.recorder.isRecording()) {
             pause();
@@ -118,17 +120,65 @@ function showPauseMenu(c as NavController) as Void {
     pushEndMenu(c, menu, word);
 }
 
-//! The menu on board public transport, for when the watch, following the
-//! timetable without GPS, has it wrong: "I got off" goes on with the walk,
-//! "Not on board" shows the timetable again.
+//! The menu at a stop, on board and in a station, where the walker knows
+//! better than a watch without GPS. At the stop "I'm on board" starts the
+//! ride. On board "We are at..." sets the stop, "I got off" goes on with the
+//! walk and "Not on board" shows the timetable again. "Missed my stop" shows
+//! the way back, until "I'm back at" the stop or "Walk from here".
 function showRideMenu(c as NavController) as Void {
     var ride = c.guidance.currentRide();
-    var title = ride == null ? "" : ride.current.headsign.length() > 0
+    var missed = c.missed;
+    var aboard = c.guidance.ridePhase >= RidePhase.ABOARD;
+    var title = ride == null || missed != null ? "Station" : ride.current.headsign.length() > 0
         ? ride.current.line + " to " + ride.current.headsign : ride.current.line;
     var menu = new WatchUi.Menu2({:title => title});
-    menu.addItem(new WatchUi.MenuItem("I got off", null, :gotOff, null));
-    menu.addItem(new WatchUi.MenuItem("Not on board", null, :notAboard, null));
+    if (missed != null) {
+        menu.addItem(new WatchUi.MenuItem("I'm back at", missed.exitName(), :back, null));
+        menu.addItem(new WatchUi.MenuItem("Walk from here", null, :walkOn, null));
+    } else if (aboard) {
+        menu.addItem(new WatchUi.MenuItem("We are at...", "Set the stop", :atStop, null));
+        menu.addItem(new WatchUi.MenuItem("I got off", null, :gotOff, null));
+        menu.addItem(new WatchUi.MenuItem("Not on board", null, :notAboard, null));
+    } else if (ride != null) {
+        menu.addItem(new WatchUi.MenuItem("I'm on board", null, :gotOn, null));
+    }
+    if (c.missable() != null) {
+        menu.addItem(new WatchUi.MenuItem("Missed my stop", "Show the way back", :missed, null));
+    }
+    if (c.recorder.isRecording()) {
+        menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, null));
+    }
     pushEndMenu(c, menu, c.activityWord());
+}
+
+//! The stops of the ride, the next one chosen first, for "We are at...".
+function showStopMenu(c as NavController) as Void {
+    var ride = c.guidance.currentRide();
+    if (ride == null) {
+        return;
+    }
+    var menu = new WatchUi.Menu2({:title => "We are at"});
+    var names = ride.current.stopNames;
+    for (var i = 0; i < names.size(); i++) {
+        menu.addItem(new WatchUi.MenuItem(names[i], i == names.size() - 1 ? "Get off here" : null, i, null));
+    }
+    menu.setFocus(c.guidance.rideStopsPassed);
+    WatchUi.pushView(menu, new StopMenuDelegate(c), WatchUi.SLIDE_UP);
+}
+
+//! Sets the stop chosen in the stop menu.
+class StopMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _c as NavController;
+
+    function initialize(controller as NavController) {
+        Menu2InputDelegate.initialize();
+        _c = controller;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        _c.atStop(item.getId() as Number);
+    }
 }
 
 //! The free menu on the waiting page: a ride or a walk recorded without a
@@ -184,6 +234,19 @@ class PauseMenuDelegate extends WatchUi.Menu2InputDelegate {
             _c.gotOff();
         } else if (id == :notAboard) {
             _c.notAboard();
+        } else if (id == :gotOn) {
+            _c.gotOn();
+        } else if (id == :atStop) {
+            showStopMenu(_c);
+        } else if (id == :missed) {
+            _c.missedStop();
+        } else if (id == :back) {
+            _c.backAtStop();
+        } else if (id == :walkOn) {
+            _c.walkFromHere();
+        } else if (id == :pause) {
+            _c.pauseRecording();
+            showPauseMenu(_c);
         } else if (id == :end) {
             _c.finishWalk(false);
         } else if (id == :garmin) {

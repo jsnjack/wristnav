@@ -6,13 +6,16 @@ import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.geo.Point
 import io.github.jsnjack.wristnav.geo.Simplify
 import io.github.jsnjack.wristnav.route.Ride
+import io.github.jsnjack.wristnav.route.StationWay
 import io.github.jsnjack.wristnav.route.TravelMode
 import io.github.jsnjack.wristnav.route.Turn
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.transit.RideLeg
 import io.github.jsnjack.wristnav.transit.TransitKind
+import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.TripRoute
+import io.github.jsnjack.wristnav.transit.WayBack
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
@@ -35,6 +38,8 @@ data class WatchConfig(
      * (history.Estimate). A watch app before 0.24 starts at 4.5 or 15 km/h.
      */
     val speed: Double = mode.speed,
+    /** The ninth value: stops and floors the watch feels move its pages, on trial (docs/navigation.md, "Inside stations"). */
+    val feel: Boolean = false,
 ) {
     fun toList(): List<Int> = listOf(
         offRouteMetres,
@@ -45,6 +50,7 @@ data class WatchConfig(
         0, // Reserved. Older watches need zero here to keep all satellite systems.
         colours.code,
         (speed * 100).roundToInt(),
+        if (feel) 1 else 0,
     )
 }
 
@@ -92,9 +98,20 @@ sealed interface WatchMessage {
     /**
      * The walker comes to ride [ride] of the route, waits for it or is on it:
      * the watch asks for its departures from [from] on, with live times
-     * (since 0.26).
+     * (since 0.26). With [more] the walker scrolled to the end of the list
+     * and wants the later ones.
      */
-    data class Departures(val routeId: Int, val ride: Int, val from: Instant) : WatchMessage
+    data class Departures(val routeId: Int, val ride: Int, val from: Instant, val more: Boolean = false) : WatchMessage
+
+    /**
+     * The vehicle of ride [ride], [key] in the departures, was at stop
+     * [stop] of the ride (-1 where the walker got on) at [at], by the watch's
+     * GPS or the walker's word.
+     */
+    data class AtStop(val routeId: Int, val ride: Int, val key: Int, val stop: Int, val at: Long) : WatchMessage
+
+    /** Up to a minute of what the watch felt near a station or aboard, for [io.github.jsnjack.wristnav.nav.FeelLog]. */
+    data class Feel(val recording: Long, val ride: Int, val at: Long, val pressure: Int, val samples: String, val events: List<List<Long>>) : WatchMessage
 
     /**
      * Navigation was stopped on the watch: the walk ended there, with its
@@ -204,8 +221,13 @@ enum class NoPosition(val code: Int) {
 /** The route reaches farther from its start than the watch's int16 grid holds (about 32 km). */
 class TooFarException : Exception("route leaves the watch grid")
 
-/** A route on the watch grid, simplified, with the turns and rides re-indexed to match. */
-data class WatchRoute(val points: List<Pair<Int, Int>>, val turns: List<Turn>, val rides: List<Ride> = emptyList())
+/** A route on the watch grid, simplified, with the turns and rides re-indexed to match, and the ways through its stations. */
+data class WatchRoute(
+    val points: List<Pair<Int, Int>>,
+    val turns: List<Turn>,
+    val rides: List<Ride> = emptyList(),
+    val ways: List<StationWay?> = emptyList(),
+)
 
 object Protocol {
     /** The watch matches the walker against every segment, so fewer points keep it quick. */
@@ -219,6 +241,10 @@ object Protocol {
 
     /** A line's or a platform's name longer than this is cut. */
     const val MAX_LINE = 8
+    /** The longest "d" and the most events of a "feel" message: a little over a minute. */
+    private const val MAX_FEEL = 400
+    private const val MAX_EVENTS = 40
+    private val BASE64 = (('A'..'Z') + ('a'..'z') + ('0'..'9') + listOf('+', '/', '=')).toSet()
 
     private const val GRID_LIMIT = 32_000.0
     private val TOLERANCES = listOf(1.5, 3.0, 6.0, 12.0, 25.0)
@@ -239,6 +265,7 @@ object Protocol {
             points = kept.map { points[it].x.roundToInt() to points[it].y.roundToInt() },
             turns = route.turns.map { it.copy(index = newIndex.getValue(it.index), name = it.name.take(MAX_NAME)) },
             rides = route.rides.map { it.reindexed(newIndex::getValue) },
+            ways = route.ways,
         )
     }
 
@@ -277,15 +304,24 @@ object Protocol {
             },
             "dest" to destination.take(MAX_NAME),
             "cfg" to config.toList(),
-        ) + if (route.rides.isEmpty()) emptyMap() else mapOf("legs" to route.rides.map(::rideEntry))
+        ) + if (route.rides.isEmpty()) {
+            emptyMap()
+        } else {
+            mapOf("legs" to route.rides.map(::rideEntry), "ways" to route.ways.map(::wayEntry))
+        }
     }
+
+    /** One walk's way through its stations: `[seconds, [[action, name, metres], …]]`, empty when there is none to tell. */
+    private fun wayEntry(way: StationWay?): List<Any> =
+        if (way == null) emptyList() else listOf(way.seconds, way.steps.map { listOf(it.action.code, it.name.take(MAX_NAME), it.metres) })
 
     /**
      * One ride for the watch: `[board, alight, line, headsign, colour,
-     * platform, departs, arrives, stops, key, board name, kind]` with point
+     * platform, departs, arrives, stops, key, board name, kind, part]` with point
      * indices, the line's colour as 0xRRGGBB (−1 for none), the platform (""
      * for none), times in seconds since 1970, the stops as `[index, name,
-     * arrives]`, and the key that names the vehicle in [departuresMessage].
+     * arrives]`, the key that names the vehicle in [departuresMessage], and
+     * the part of the train to board (0 for unknown).
      */
     private fun rideEntry(ride: Ride): List<Any> = listOf(
         ride.board,
@@ -300,6 +336,7 @@ object Protocol {
         key(ride.tripId),
         ride.boardName.take(MAX_NAME),
         ride.kind.code,
+        ride.part?.code ?: 0,
     )
 
     /**
@@ -314,9 +351,10 @@ object Protocol {
      * [route]: `[key, kind, line, headsign, colour, platform, departs, live
      * 1/0, pattern, times]` each, with times in seconds since 1970. "stops"
      * holds the patterns, the stops vehicles make up to the walker's as
-     * `[name, thousandths of the ride]`, once for all that share one.
+     * `[name, thousandths of the ride]`, once for all that share one. They
+     * replace the watch's own from [since] (else the first) to the last.
      */
-    fun departuresMessage(id: Int, index: Int, route: WalkRoute, ride: Ride, departures: List<RideLeg>): Map<String, Any> {
+    fun departuresMessage(id: Int, index: Int, route: WalkRoute, ride: Ride, departures: List<RideLeg>, since: Instant? = null): Map<String, Any> {
         val patterns = LinkedHashMap<List<String>, Int>()
         val stops = ArrayList<List<List<Any>>>()
         val list = departures.map { leg ->
@@ -338,8 +376,34 @@ object Protocol {
                 leg.stops.map { TripRoute.arrival(it, leg).epochSecond.toInt() } + leg.end.epochSecond.toInt(),
             )
         }
-        return mapOf("t" to "deps", "id" to id, "ride" to index, "stops" to stops, "list" to list)
+        return mapOf(
+            "t" to "deps", "id" to id, "ride" to index, "stops" to stops, "list" to list,
+            "from" to (since ?: departures.firstOrNull()?.start ?: Instant.EPOCH).epochSecond.toInt(),
+            "to" to (departures.lastOrNull()?.start ?: Instant.EPOCH).epochSecond.toInt(),
+        )
     }
+
+    /**
+     * [departures] in messages small enough for the watch to read each in one
+     * go, the later ones first: a watch app that only keeps the last message
+     * then has the next departures.
+     */
+    fun departuresMessages(id: Int, index: Int, route: WalkRoute, ride: Ride, departures: List<RideLeg>): List<Map<String, Any>> =
+        departures.chunked(Transitous.DEPARTURES).map { departuresMessage(id, index, route, ride, it) }.reversed()
+
+    /**
+     * For a walker who missed their stop on ride [index] of route [id]: the
+     * next stop and `[line, headsign, platform, departs]` of each ride back.
+     */
+    fun wayBackMessage(id: Int, index: Int, way: WayBack): Map<String, Any> = mapOf(
+        "t" to "miss",
+        "id" to id,
+        "ride" to index,
+        "stop" to way.next.take(MAX_NAME),
+        "list" to way.back.map {
+            listOf(it.line.take(MAX_LINE), it.headsign.take(MAX_NAME), it.from.platform.orEmpty().take(MAX_LINE), it.start.epochSecond.toInt())
+        },
+    )
 
     /**
      * Splits a street set into messages of whole records, in the set's order,
@@ -450,9 +514,20 @@ object Protocol {
             "arrived" -> WatchMessage.Arrived(int("id") ?: -1)
             "deps" -> {
                 val from = (map["from"] as? Number)?.toLong() ?: return null
-                WatchMessage.Departures(int("id") ?: -1, int("ride") ?: return null, Instant.ofEpochSecond(from))
+                WatchMessage.Departures(int("id") ?: -1, int("ride") ?: return null, Instant.ofEpochSecond(from), int("more") == 1)
             }
             "stop" -> WatchMessage.Stop(summary(map))
+            "at" -> WatchMessage.AtStop(
+                int("id") ?: -1, int("ride") ?: return null, int("key") ?: return null, int("stop") ?: return null,
+                (map["at"] as? Number)?.toLong() ?: return null,
+            )
+            "feel" -> WatchMessage.Feel(
+                (map["rs"] as? Number)?.toLong() ?: 0, int("ride") ?: 0, (map["at"] as? Number)?.toLong() ?: return null, int("p") ?: -1,
+                (map["d"] as? String)?.takeIf { text -> text.length <= MAX_FEEL && text.all { it in BASE64 } } ?: return null,
+                (map["ev"] as? List<*>).orEmpty().take(MAX_EVENTS).mapNotNull { event ->
+                    (event as? List<*>)?.mapNotNull { (it as? Number)?.toLong() }?.takeIf { it.size == 3 }
+                },
+            )
             "pos" -> WatchMessage.PhoneGps(
                 int("on") == 1, (map["rs"] as? Number)?.toLong()?.takeIf { it > 0 },
                 int("loss")?.takeIf { it >= 0 }, int("why")?.takeIf { it in 0..4 },

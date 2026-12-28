@@ -265,12 +265,13 @@ fix and once a second:
 | Phase | From | The watch |
 |-------|------|-----------|
 | WAITING | 40 m before the stop; 300 m when GPS is lost on the way, as on the stairs to a metro | the timetable of that stop (below) |
-| ABOARD | the vehicle is 50 m past the stop; without a fix on the line, 20 s after its departure time | the stops left with their times, the walker's own always in the last row on green, and "3 stops · 6 min"; the recording pauses |
+| ABOARD | the vehicle is 50 m past the stop; without a fix on the line, 20 s after its departure time, or up to 35 s later while the walker still walks; or "I'm on board" | the stops left with their times, the walker's own always in the last row on green, and "3 stops · 6 min"; the recording pauses |
 | NEXT_OFF | the vehicle left the stop before the walker's (50 m past it, or 20 s after its time) | two buzzes and the light; "Get off at the next stop", its name and time ("about" without GPS), and how far the vehicle is on the way there |
 | GET_OFF | 100 m before the walker's stop, or 20 s before its time | three buzzes and the light; "Get off now" only when GPS shows the stop near, else the NEXT_OFF page stays |
 
 The ride ends when the walker is 40 m along the walk after the stop, or
-without GPS 2 minutes after the arrival time; the map returns and the
+without GPS 2 minutes after the arrival time, or as soon as it has passed and
+the walker has taken 25 steps in half a minute; the way out of the station or the map shows and the
 recording goes on, so the walk in Garmin Connect has no stretch at 30 km/h.
 A position on the route always decides; only without one (no fix for
 10 s, as underground, or a fix more than the off-route distance from the
@@ -285,7 +286,14 @@ time. The row on green is the one the watch follows: its times decide when
 the walker is aboard and when to get off. The watch picks the one that
 arrives first of those the walker can still catch at their speed
 (`Ride.choose`). UP and DOWN choose another, which then stays
-(`Ride.take`). A departure leaves the list a minute after its time. With
+(`Ride.take`). The departure before the followed one always stays in the row above
+it, and every later one the phone knows follows below. A departure can be
+chosen until a minute after its time; then it stays for ten minutes in grey
+as "left 10:52" (`Ride.listed`), so a walker who comes down to the platform sees
+which one just went. The phone sends 20 departures at first, about two hours
+of a metro line, and 20 more each time the walker scrolls within three of the
+end (`NavController.askMoreDepartures`); the watch keeps 40. When the platform
+of the followed departure changes, the watch buzzes and says "Now platform 7". With
 live times the rows move with the vehicles; a departure without them keeps
 the timetable's. In Transitous, metro 52 had live times for the departures of
 the next 20 minutes and not for later ones (17 December 2026), so asking
@@ -308,6 +316,20 @@ dropped out in the street. "I got off" in the same menu ends the ride where
 the times have it wrong the other way. Once GPS shows which vehicle left with
 the walker, the watch follows that one (`Ride.chooseNearest`).
 
+Without GPS the alerts count from the last place the vehicle was for certain
+(`Guidance.shift`), not from the timetable alone. "I'm on board" in START's
+menu says when it left, "We are at..." which stop it is at, and GPS above
+ground does the same by itself; from then on every stop's time moves by the
+same seconds, and the pages show those times. Each such stop also goes to the
+phone, which learns how long the line really takes
+([routing.md](routing.md#inside-stations)).
+
+"Missed my stop" in the menu shows where to get off and what goes back, with
+its platform and time, as the phone sent it before the walker went
+underground. The page stays, also above ground, until the walker chooses
+"I'm back at" the stop or "Walk from here", or GPS finds them back on the
+route.
+
 On board, UP and DOWN scroll the stops; 15 s after the last press the list
 returns to the next stop (`NavController.moveOnRide`).
 
@@ -321,6 +343,45 @@ the last ride and then at
 the walker's speed; the arc on the data page shows the part of the route
 behind the walker, since the recording leaves out the rides. The walked
 path leaves out the rides too.
+
+### Inside stations
+
+GPS does not reach a platform, so the watch shows the way through the station
+as steps (`MapView.drawStation`, `Station.mc`): the entrance, stairs or lift
+with the floor they lead to, a named passage, the platform with the part of
+the train to board, or the exit. A page has one step: what to do, how far, what
+comes after, and "4 min left · 3 min walk" for the departure followed, in the
+warning colour with the next departure when the walk takes longer. UP and DOWN
+move between the steps, and DOWN past the last one leaves for the timetable or
+the map. BACK goes round the timetable or map, the data page and the way
+through the station (`NavController.nextPage`). At the first stop the timetable
+comes first; after a ride the way out or to the next platform comes by itself.
+The metres count down with the walker's steps, 0.7 m each.
+
+The steps come from the phone, which leaves out what the map does not know
+for certain ([routing.md](routing.md#inside-stations)). When the train leaves
+from another platform than planned, only that platform stays, since the
+stairs led to the old one. The page says "stairs" for stairs and escalators
+alike.
+
+In a station the walker is *held* (`Guidance.held`): a stray fix there gives no
+turn alert, no "off route" and no reroute. That ends when GPS has held for
+10 s on the route, or 30 s anywhere.
+
+**What the watch feels** (`Feel.mc`). From 300 m before a metro or train stop
+until the walker is outside, the watch reads its step counter, air pressure and
+accelerometer once a second (the accelerometer at 25 Hz). The steps count in
+guidance, as above. From the pressure, about 12 Pa a metre, it notices a
+floor climbed once the height holds still for 4 s. From the shaking it
+notices a stop: 8 s of calm after at least 25 s of movement. Both are on
+trial: they only go to the phone's `feel.log`, next to the stops by time and
+by the walker's word, unless **Feel stops and floors (trial)** is on in the
+phone's settings. Then a floor moves the page on, and a felt stop sets the
+times when it is within 90 s of one stop and of no other; the watch taps
+lightly for each. The method comes from research with phones in other
+cities' metros, so nothing is known yet about a wrist in Amsterdam. `make
+feel-log` compares them: trust it when the floors are right and at least 9 of
+10 stops were felt.
 
 ## GPS
 

@@ -141,6 +141,10 @@ class Ride {
     //! A departure stays in the list this long after its time: the timetable
     //! has whole minutes, and vehicles run late.
     const GONE_SECONDS = 60;
+    //! Those that left are shown this much longer, but can no longer be chosen.
+    const LISTED_SECONDS = 600;
+    //! The most departures kept: a metro line's next four hours or so.
+    const MAX_DEPARTURES = 40;
 
     public var board as Number;
     public var alight as Number;
@@ -160,6 +164,11 @@ class Ride {
     //! The walker said at this time that they were not on board: only a
     //! later departure counts (Guidance.notAboard).
     public var notBefore as Number = 0;
+
+    //! The part of the train to board for the way out (TrainPart).
+    public var part as Number = TrainPart.UNKNOWN;
+    //! For a walker who misses the stop; null when the phone sent none.
+    public var wayBack as WayBack? = null;
 
     //! Metres from the start of the route to each stop of current.
     public var stopAlong as Array<Float> = [] as Array<Float>;
@@ -189,6 +198,9 @@ class Ride {
             d.key = entry[9] as Number;
             boardName = entry[10] as String;
             d.kind = entry[11] as Number;
+        }
+        if (entry.size() >= 13 && entry[12] instanceof Number) {
+            part = entry[12] as Number;
         }
         plannedKey = d.key;
         departures.add(d);
@@ -247,6 +259,31 @@ class Ride {
         }
     }
 
+    //! Takes departures that replace those from one time to another; the
+    //! earlier and the later ones stay (docs/protocol.md, "deps").
+    function mergeDepartures(list as Array<Departure>, from as Number, to as Number, keep as Boolean) as Void {
+        var all = [] as Array<Departure>;
+        for (var i = 0; i < departures.size(); i++) {
+            var d = departures[i];
+            var replaced = d.departs >= from && d.departs <= to;
+            for (var j = 0; j < list.size() && !replaced; j++) {
+                replaced = list[j].key == d.key;
+            }
+            if (!replaced) {
+                all.add(d);
+            }
+        }
+        all.addAll(list);
+        setDepartures(all, keep);
+        // The oldest go first, but never the one followed.
+        while (departures.size() > MAX_DEPARTURES && departures[0] != current) {
+            departures = departures.slice(1, null);
+        }
+        if (departures.size() > MAX_DEPARTURES) {
+            departures = departures.slice(0, MAX_DEPARTURES);
+        }
+    }
+
     private function insert(sorted as Array<Departure>, d as Departure) as Void {
         sorted.add(d);
         var i = sorted.size() - 1;
@@ -272,6 +309,23 @@ class Ride {
             }
         }
         return list;
+    }
+
+    //! The departures for the timetable: also those that left in the last
+    //! minutes, so the walker sees what came before theirs.
+    function listed(epoch as Number) as Array<Departure> {
+        var list = [] as Array<Departure>;
+        for (var i = 0; i < departures.size(); i++) {
+            if (epoch < departures[i].departs + LISTED_SECONDS) {
+                list.add(departures[i]);
+            }
+        }
+        return list;
+    }
+
+    //! True for metros and trains, whose stops lie in stations.
+    function inStation() as Boolean {
+        return current.kind == RideKind.METRO || current.kind == RideKind.TRAIN;
     }
 
     //! Follows the departure that gets to the walker's stop first among those
@@ -363,6 +417,9 @@ class Route {
     public var destination as String;
     //! The rides on public transport along the route, in order; none for a walk or a bike ride.
     public var rides as Array<Ride> = [] as Array<Ride>;
+    //! The way through the station on the walk before each ride and after the
+    //! last one; null where the phone knows none.
+    public var ways as Array<StationWay?> = [] as Array<StationWay?>;
 
     //! Builds a route from grid points and [point index, turn code, street name]
     //! triples; a roundabout turn adds [exit, 1 when clockwise].
@@ -432,6 +489,13 @@ class Route {
                 if (Ride.isValid(entry)) {
                     route.rides.add(new Ride(entry as Array, route.cum));
                 }
+            }
+        }
+        var ways = message["ways"];
+        // A dropped ride would shift the ways: then none counts.
+        if (ways instanceof Array && ways.size() == route.rides.size() + 1) {
+            for (var i = 0; i < ways.size(); i++) {
+                route.ways.add(StationWay.fromEntry(ways[i] as Object?));
             }
         }
         return route;

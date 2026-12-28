@@ -84,18 +84,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Section(stringResource(R.string.section_watch)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.auto_reroute), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            stringResource(R.string.auto_reroute_help),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.padding(start = 12.dp))
-                    Switch(checked = values.autoReroute, onCheckedChange = { on -> onChange { it.copy(autoReroute = on) } })
-                }
+                SwitchRow(R.string.auto_reroute, R.string.auto_reroute_help, values.autoReroute) { on -> onChange { it.copy(autoReroute = on) } }
                 HorizontalDivider(color = MaterialTheme.colorScheme.divider)
                 PhoneGpsRow(phoneGpsReady, allTheTime, onPhoneGps)
                 HorizontalDivider(color = MaterialTheme.colorScheme.divider)
@@ -107,6 +96,7 @@ fun SettingsScreen(
                 Choice(stringResource(R.string.off_route_distance), listOf(20, 30, 50), values.offRouteMetres, "m") { v ->
                     onChange { it.copy(offRouteMetres = v) }
                 }
+                SwitchRow(R.string.feel_trial, R.string.feel_trial_help, values.feelTrial) { on -> onChange { it.copy(feelTrial = on) } }
                 Text(
                     stringResource(R.string.settings_apply),
                     style = MaterialTheme.typography.bodySmall,
@@ -184,6 +174,23 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+/** A setting that is on or off, with a line on what it does. */
+@Composable
+private fun SwitchRow(title: Int, help: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(help),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.padding(start = 12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

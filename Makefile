@@ -49,7 +49,7 @@ INSTALL_PAGE := jsnjack/android-apps
 
 .NOTPARALLEL:
 .PHONY: lock check vet build watch demo apk test test-watch test-android lint lint-android android-check \
-        screenshots phone-screenshots phone-maps route-check install install-watch logs gps-log release-preflight release-apk release publish-apk \
+        screenshots phone-screenshots phone-maps route-check install install-watch logs gps-log feel-log release-preflight release-apk release publish-apk \
         agents-size standards clean version need-sdk need-key need-podman
 
 check: vet build test lint agents-size
@@ -170,7 +170,7 @@ route-check: version
 # apart, in bin/shots.
 screenshots: $(DEMO_PRG) | need-podman
 	rm -rf $(SHOTS)
-	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 52 5 >/dev/null
+	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 60 5 >/dev/null
 	@echo "==> screenshots in $(SHOTS)"
 
 install: apk
@@ -185,6 +185,10 @@ logs:
 
 # What GPS did on the last walks and rides, on the watch and the phone; the
 # phone keeps it, so the watch need not be connected.
+# What the watch felt in stations and aboard, compared with the real stops.
+feel-log:
+	@adb exec-out cat /sdcard/Android/data/io.github.jsnjack.wristnav/files/feel.log | python3 scripts/feel-log.py
+
 gps-log:
 	@adb exec-out cat /sdcard/Android/data/io.github.jsnjack.wristnav/files/gps.log
 

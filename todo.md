@@ -74,9 +74,16 @@ before the walk, then save `adb logcat -d -s Wristnav` and copy
   check that the departures match the signs in the station, when "aboard",
   "next stop" and "get off" came without GPS against the real vehicle, that
   a late one takes the boarding back, and that History lists the lines ridden.
-- [ ] After a ride ends inside a station: on 2026-12-17 "turn now" and
-  "missed turn" buzzed within a second of each other, and a reroute followed
-  while changing (WRISTNAV.TXT, 09:31:06 to 09:32:12).
+- [ ] Stations and rides without GPS, built 2026-12-28 (docs/navigation.md,
+  "Inside stations"), on a real trip by metro 52 with a change: do the stairs,
+  floors, entrance and "board at the front" match the station; does "I'm on
+  board" bring "next stop" and "get off" within 20 s of the real stops; does
+  nothing buzz while changing (on 2026-12-17 "turn now", "missed turn" and a
+  reroute did).
+- [ ] What the watch feels, on trial: after five metro rides run `make
+  feel-log`. Let it count by default only when the floors are right and at
+  least 9 of 10 stops were felt. Check the battery use of those rides too.
+- [ ] With enough recordings: tell the tunnels apart by their pressure curves.
 - [ ] Public transport, later: check-in and check-out reminders, trips beyond
   32 km.
 - [ ] History, built 2026-12-10, on a test walk and ride (docs/navigation.md,

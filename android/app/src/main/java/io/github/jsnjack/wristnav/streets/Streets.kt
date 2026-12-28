@@ -103,4 +103,12 @@ fun interface StreetSource {
         val each = lines.map { fetch(it, radiusMetres) }
         return StreetData(each.flatMap { it.ways }, each.flatMap { it.names })
     }
+
+    /** The named metro and station entrances near [stops]; none where the source has no such thing. */
+    suspend fun entrances(stops: List<LatLon>): List<Entrance> = emptyList()
+}
+
+/** A station's entrance, as its sign names it. */
+data class Entrance(val name: String, val at: LatLon) {
+    override fun toString() = "Entrance"
 }

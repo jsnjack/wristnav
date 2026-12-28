@@ -40,6 +40,8 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     NavController.mc       owns all state: GPS, phone messages, guidance, reroute and departure requests, storage, the walk's summary
     Guidance.mc            route matching, turn alerts, off-route and arrival, rides on public transport (pure logic)
     Route.mc Streets.mc    decode the phone's messages (Route.mc also chooses among a ride's departures); Codec.mc base64 and int16, Geo.mc the grid
+    Station.mc             the way through a station step by step, and the way back after a missed stop
+    Feel.mc                steps, floors and stops by the watch's sensors where GPS is gone (on trial)
     Track.mc               the walked path with its times, thinned to 400 points
     MapView.mc Draw.mc     the map page, data page, free ride and waiting page; arrows, flag, icons
     NavDelegate.mc         buttons and the pause menu
@@ -54,7 +56,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order), Turns (which turns buzz)
-    transit/               Transitous (public transport trips, departures and options), TripRoute (a trip as one route with rides)
+    transit/               Transitous (public transport trips, departures and options), TripRoute (a trip as one route with rides), StationGuide (stairs, floors, entrance, part of the train), LineTimes (learned seconds between stops)
     search/SavedPlaces.kt  favourites, recent destinations, saved routes (start, destination, mode)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
@@ -63,7 +65,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     watch/Protocol.kt      every message to and from the watch, with recording diagnostics in RideDiagnostics.kt
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
-    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); GpsLog (gps.log); HistoryLog
+    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); GpsLog (gps.log); FeelLog (feel.log); HistoryLog
     history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Speeds, Heatmap, Estimate, Sketch (the map behind a journey in the list), FreeNames (a free ride named by where it went); the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi, Sketches (drawn and kept), SavedRoutesUi
@@ -73,6 +75,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     NavigationService.kt   connectedDevice and location foreground service and its notification
     WatchCompanion.kt      the watch as Android's companion device; WatchCompanionService starts the app when it connects
   app/src/main/resources/brouter/  the BRouter ride profile the phone uploads
+  app/src/main/resources/stations/  Dutch metro platforms, made by scripts/metro-platforms.py
 scripts/                   headless-gui.sh (from standards), install-watch.sh, sim/ (simulator container)
 docs/                      protocol, navigation, routing, streets, sharing, simulator, prototypes.html
 ```
@@ -95,6 +98,7 @@ make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav
 make gps-log        # what GPS did on the last walks and rides, watch and phone; read it first on a GPS complaint
+make feel-log       # what the watch felt in stations (trial) against the real stops
 make release        # validate, GitHub release (APK + PRG), then the APK on the install page
 make publish-apk    # put the signed APK on the install page again (retry)
 make standards      # refresh AGENTS.*.md and scripts/headless-gui.sh
@@ -149,6 +153,8 @@ and the APK to the install page (`make publish-apk` retries that step).
   Makefile writes and the jungles read (so build the watch through make). The
   watch sends it in its hello and the phone warns when it differs: the phone
   updates from the install page, the watch only by `make install-watch`.
+- **No wrong directions in stations.** `StationGuide` says only what the map
+  proves; where floors do not add up it leaves the platform or exit alone.
 - **Ids are unique across walks** (`Settings.nextId`), so a watch that kept an
   old route never mistakes it for the current one.
 - **The watch decides when to reroute.** Off-route detection, the request

@@ -176,6 +176,30 @@ class TransitousTest {
     }
 
     @Test
+    fun aLaterAnswerReplacesOnlyItsOwnTimes() {
+        val ride = made(0, 20, 0, 0).rides.single()
+        fun at(minute: Int, id: String = "run $minute") = ride.copy(tripId = id, start = t(minute * 60L), end = t(minute * 60L + 600))
+        fun minutes(rides: List<RideLeg>) = rides.map { (it.start.epochSecond - t(0).epochSecond) / 60 }
+        val known = listOf(at(0), at(5), at(10), at(15), at(20))
+        assertEquals(listOf(0L, 5L, 15L, 20L), minutes(Transitous.merged(known, listOf(at(5), at(15)), t(300))))
+        // One that runs late moves, and shows once.
+        assertEquals(listOf(0L, 7L, 10L, 15L, 20L), minutes(Transitous.merged(known, listOf(at(7, "run 5"), at(10)), t(300))))
+        assertEquals(known, Transitous.merged(known, emptyList(), t(300)))
+    }
+
+    @Test
+    fun theStopAfterTheWalkersIsWhereTheyTurnBack() {
+        fun place(name: String) = "{\"name\":\"$name\",\"stopId\":\"id $name\",\"lat\":52.37,\"lon\":4.89,\"arrival\":\"2026-12-28T20:00:00Z\",\"departure\":\"2026-12-28T20:00:00Z\"}"
+        val body = "{\"legs\":[{\"mode\":\"SUBWAY\",\"startTime\":\"2026-12-28T20:00:00Z\",\"endTime\":\"2026-12-28T20:20:00Z\",\"routeShortName\":\"52\"," +
+            "\"from\":${place("Zuid")},\"to\":${place("Noord")},\"intermediateStops\":[${place("De Pijp")},${place("Rokin")}],\"legGeometry\":{\"points\":\"\",\"precision\":6}}]}"
+        fun after(name: String) = Transitous.stopAfter(body, Stop(name, LatLon(52.37, 4.89), id = "id $name"))?.name
+        assertEquals("Rokin", after("De Pijp"))
+        assertEquals("Noord", after("Rokin"))
+        assertNull(after("Noord"))
+        assertNull(after("Elsewhere"))
+    }
+
+    @Test
     fun departuresAreEveryLineAndPlatformOnceByTime() {
         val planned = Transitous.parse(resource("transitous-departures.json")).trips[2].rides.single()
         assertEquals("IC27", planned.line)

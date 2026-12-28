@@ -22,6 +22,7 @@ import io.github.jsnjack.wristnav.transit.TransitPlanner
 import io.github.jsnjack.wristnav.transit.TransitPreference
 import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.TripPage
+import io.github.jsnjack.wristnav.transit.WayBack
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -50,10 +51,16 @@ class TransitSessionTest {
         val asked = ArrayList<Pair<String, Instant>>()
         var departures: (RideLeg) -> List<RideLeg> = { listOf(it) }
 
-        override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant): List<RideLeg> {
+        val counts = ArrayList<Int>()
+        var wayBack: WayBack? = null
+
+        override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant, count: Int): List<RideLeg> {
             asked.add(ride.line to after)
+            counts.add(count)
             return departures(ride)
         }
+
+        override suspend fun wayBack(ride: RideLeg, options: TransitOptions): WayBack? = wayBack
 
         override suspend fun plan(from: LatLon, to: LatLon, options: TransitOptions, cursor: String?): TripPage {
             requests.add(Triple(from, options, cursor))
@@ -175,6 +182,7 @@ class TransitSessionTest {
         session.onWatchMessage(WatchMessage.Departures(id, 1, from))
         assertEquals(trip.rides[1].line to from, planner.asked.last())
         assertEquals(2, (sent().last()["list"] as List<*>).size)
+        assertEquals(listOf(20, 20, 8, 8), planner.counts)
 
         // A request for another route or a ride that is not there is ignored.
         val count = planner.asked.size
@@ -187,6 +195,57 @@ class TransitSessionTest {
         session.onWatchMessage(WatchMessage.Hello(id, -1))
         assertEquals(listOf(0, 1), sent().drop(before).map { it["ride"] })
         assertEquals(count, planner.asked.size)
+    }
+
+    /** A metro every five minutes with the planner's own trip id each. */
+    private fun every5(ride: RideLeg, minutes: IntRange) = minutes.step(5).map {
+        ride.copy(tripId = "metro $it", start = ride.start.plusSeconds(it * 60L), end = ride.end.plusSeconds(it * 60L))
+    }
+
+    @Test
+    fun theWatchGetsTheTrainsBeforeTheWalkersAndEveryLaterOne() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val trip = metro.trips.first().let { trip -> trip.copy(legs = trip.legs.map { if (it is RideLeg) it.copy(tripId = "metro 0") else it }) }
+        val planner = FakePlanner(TripPage(listOf(trip)))
+        planner.departures = { every5(it, -10..85) }
+        planner.wayBack = WayBack("Noord", every5(trip.rides.single(), 10..20))
+        val watch = Watch()
+        val session = session(scope, planner, watch = watch)
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions())
+        session.chooseTrip(trip)
+        session.send()
+        session.departuresJob!!.join()
+        val leaves = trip.rides.single().start.epochSecond.toInt()
+        fun minutes(message: Map<String, Any>) = (message["list"] as List<*>).map { ((it as List<*>)[6] as Int - leaves) / 60 }
+        val sent = watch.sent.filter { it["t"] == "deps" }
+        // Twenty in messages of eight, the next ones last, each saying which times it covers.
+        assertEquals(listOf(4, 8, 8), sent.map { minutes(it).size })
+        assertEquals((-10..85 step 5).toList(), sent.reversed().flatMap(::minutes))
+        assertEquals(listOf(leaves - 600, leaves + 25 * 60), listOf(sent.last()["from"], sent.last()["to"]))
+
+        // For a walker who misses the stop: where to get off, and what goes back.
+        val miss = watch.sent.single { it["t"] == "miss" }
+        assertEquals(listOf(0, "Noord"), listOf(miss["ride"], miss["stop"]))
+        assertEquals(3, (miss["list"] as List<*>).size)
+
+        // The metro in 10 minutes is cancelled: the update covers its time, so it goes; the later ones stay.
+        val id = watch.sent.first { it["t"] == "route" }["id"] as Int
+        val from = trip.rides.single().start
+        planner.departures = { every5(it, 0..35).filter { ride -> ride.tripId != "metro 10" } }
+        session.onWatchMessage(WatchMessage.Departures(id, 0, from))
+        val update = watch.sent.last()
+        assertEquals(listOf(0, 5, 15, 20, 25, 30, 35), minutes(update))
+        assertEquals(listOf(leaves, leaves + 35 * 60), listOf(update["from"], update["to"]))
+        val before = watch.sent.size
+        session.onWatchMessage(WatchMessage.Hello(id, -1))
+        val held = watch.sent.drop(before).filter { it["t"] == "deps" }.reversed().flatMap(::minutes)
+        assertEquals((-10..85 step 5).filter { it != 10 }, held)
+
+        // The end of the list on the watch asks for more.
+        planner.departures = { every5(it, 90..100) }
+        session.onWatchMessage(WatchMessage.Departures(id, 0, from.plusSeconds(86 * 60), more = true))
+        assertEquals(20, planner.counts.last())
+        assertEquals(listOf(90, 95, 100), minutes(watch.sent.last()))
     }
 
     @Test

@@ -5,7 +5,8 @@ package io.github.jsnjack.wristnav.watch
  * and slowly (docs/protocol.md, "Delivery"). Guidance goes first: a route,
  * "stop" and "locate" pass any street chunks still waiting, so a reroute
  * never waits behind a street set. A newer route or street set replaces the
- * older one still waiting, and newer departures of a ride the older ones;
+ * older one still waiting, and newer departures of a ride the older ones of
+ * the same times, for a long list goes in parts;
  * "stop" drops them all, and a street chunk that is already waiting or on its
  * way is not queued twice. Only the latest "here" answer, position and GPS
  * status wait. A GPS status and a fix can both be useful on the same ride.
@@ -60,9 +61,9 @@ class SendQueue {
         onDelivered: () -> Unit = {},
     ) {
         when (message["t"]) {
-            "route" -> items.removeAll { it.message["t"] == "route" || (it.message["t"] == "deps" && it.message["id"] != message["id"]) }
-            "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" || it.message["t"] == "deps" }
-            "deps" -> items.removeAll { sameRide(message, it.message) }
+            "route" -> items.removeAll { it.message["t"] == "route" || (ofARide(it.message) && it.message["id"] != message["id"]) }
+            "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" || ofARide(it.message) }
+            "deps", "miss" -> items.removeAll { replaces(message, it.message) }
             "here", "free" -> items.removeAll { it.message["t"] == message["t"] }
             "pos" -> {
                 val old = items.indexOfFirst { samePositionKind(message, it.message) }
@@ -87,8 +88,8 @@ class SendQueue {
             "streets" -> items.any {
                 it.message["t"] == "stop" || (it.message["t"] == "streets" && it.message["sid"] != message["sid"])
             }
-            "deps" -> items.any {
-                it.message["t"] == "stop" || it.message["t"] == "route" || sameRide(message, it.message)
+            "deps", "miss" -> items.any {
+                it.message["t"] == "stop" || it.message["t"] == "route" || replaces(it.message, message, whole = true)
             }
             "here", "free" -> items.any { it.message["t"] == message["t"] }
             "pos" -> items.any { samePositionKind(message, it.message) }
@@ -116,7 +117,21 @@ class SendQueue {
     private fun samePositionKind(a: Map<String, Any>, b: Map<String, Any>) =
         b["t"] == "pos" && ("st" in a) == ("st" in b)
 
-    private fun sameRide(a: Map<String, Any>, b: Map<String, Any>) = b["t"] == "deps" && a["id"] == b["id"] && a["ride"] == b["ride"]
+    /** Departures and the way back: they mean something only with their route. */
+    private fun ofARide(message: Map<String, Any>) = message["t"] == "deps" || message["t"] == "miss"
+
+    /**
+     * [new] makes [old] useless: the same ride's, and for departures up to the
+     * same time or later without a gap between, for the first ones have left
+     * by then; with [whole] only when it has every time of [old].
+     */
+    private fun replaces(new: Map<String, Any>, old: Map<String, Any>, whole: Boolean = false): Boolean {
+        if (new["t"] != old["t"] || !ofARide(new) || new["id"] != old["id"] || new["ride"] != old["ride"]) return false
+        val from = new["from"] as? Int ?: return true
+        val to = new["to"] as? Int ?: return true
+        val oldTo = old["to"] as? Int ?: return true
+        return to >= oldTo && from <= if (whole) old["from"] as? Int ?: oldTo else oldTo
+    }
 
     private fun sameChunk(a: Map<String, Any>, b: Map<String, Any>?) =
         b != null && b["t"] == "streets" && a["sid"] == b["sid"] && a["seq"] == b["seq"]

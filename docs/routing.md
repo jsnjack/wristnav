@@ -449,7 +449,7 @@ time, and a ride's mode, line, headsign, agency, colour, trip id, stops with
 their ids, times and the platform (`track`). Stop names lose the town the Dutch feed
 puts first ("Amsterdam, Vijzelgracht" becomes "Vijzelgracht"). A walk the
 planner finds quicker (`direct`) comes first. A walk's steps are raw (mostly
-"continue", no street names), so they are not used; `TripRoute.of` turns
+"continue"), so only the way through stations uses them (below); `TripRoute.of` turns
 the trip into one route instead: every leg's line end to end, turns at the
 walks' bends as on a GPX track (`TrackRoute.bends`, named from the tiles),
 a turn 9 at each boarding stop and 10 at each stop to get off at, and the
@@ -460,22 +460,71 @@ parts), so a long ride does not use up the watch's street budget.
 The departures the watch lists at a stop (`Transitous.departures`) come from
 the same request: `fromPlace` and `toPlace` are the stop ids of where the
 walker gets on and off, which stand for every platform of the station,
-`maxTransfers=0`, eight trips from a time on (`DEPARTURES`), the walker's
+`maxTransfers=0`, eight trips from a time on (`DEPARTURES`; 20 at first and
+when the walker scrolls to the end, `MORE_DEPARTURES`), the walker's
 modes and wheelchair option, and `detailedLegs=false`, since the watch has
 the line already. It answers in about 0.2 s and holds no position. Cancelled
 vehicles and trips that start with a walk to another stop are left out. Two
 feeds can list the same train ("ICE" and "ICE 123" at the same times and
 platform), so one of them stays, the planned one first. A trip with two
 rides of 20 minutes makes about 80 of these requests, within the light use the
-terms ask for.
+terms ask for. An answer replaces the departures of its own time span and
+leaves the earlier and later ones (`Transitous.merged`).
+
+For each ride by metro or train the phone also asks once for the vehicle's
+whole run (`/api/v6/trip`) and for the departures from the stop after the
+walker's back to it (`TransitousPlanner.wayBack`), so the watch can help
+underground when the walker misses the stop.
 
 A reroute plans again from the walker, leaving now, and takes the trip
 that arrives first. A trip is on the walk's grid like any route, so one
 whose points reach more than 32 km from its start is TOO_FAR.
 
+### Inside stations
+
+`StationGuide` reads the way through each metro and train station from the
+planner's walk, whose steps carry OpenStreetMap's floors, stairs, lifts and
+passage names. The plan request has `useRoutedTransfers=true`, so a change is
+timed by that way; by default the planner took the operator's fixed time, 2
+minutes for the 600 m from the tram to a train at Amsterdam Centraal.
+
+Wrong directions are worse than none, so a way counts only when it adds up:
+
+- The floors must join up from the street or platform to the platform's own
+  floor. More than four changes of floor are the planner lost in the station
+  (Amsterdam Centraal gave twelve), and being on another floor at the start in
+  the street is its mistake too (Rotterdam Beurs).
+- A map way's floors may run against the walker, so the walker's own floor
+  decides up or down. Level 0 without stairs means "not tagged".
+- Stairs without floors show as "Take the stairs", without up or down, and off
+  a train only within 70 m of the stop.
+- Otherwise only the platform or "Way out" stays, and the walker follows the
+  signs.
+
+Entrance names come from the map tiles the phone has anyway (the `poi` layer's
+station entrances, `TileStreets.entrances`): the one within 20 m of the
+stairs, unless another is about as close. The route goes first, and again with
+the same id once the tiles are in.
+
+The part of the train to board (`partToBoard`) needs the platform's ends, which
+the tiles lack. The app ships those of the 149 Dutch metro platforms in
+OpenStreetMap (`stations/metro-platforms.txt`, 5 KB), made once by
+`scripts/metro-platforms.py`; run it again when a station opens. It is told only
+for a metro, where the way out is known in full and begins with stairs, on a
+platform of 85 to 150 m, about a train's length. De Pijp, Ganzenhoef,
+Isolatorweg, Lelylaan and Venserpolder have no platform outline there.
+
+**Learned times** (`LineTimes`). Timetables have whole minutes. When the watch
+reports where a vehicle was for certain (`at`, [protocol.md](protocol.md)), the
+phone keeps the seconds from the walker's stop to that one, the last nine for
+each line and pair of stops, and after three rides sends their median in place
+of the timetable's time. Live times win, and anything over 90 s off the
+timetable is a delay, not the line. They stay in the app's private files.
+
 The fixtures in `src/test/resources/routes` are real answers from all three
 servers for a walk from Dam Square to Amsterdam Centraal, trimmed to the
 fields the app reads, and Transitous's answers for the Rijksmuseum to
 Noorderpark (metro 52, tram 1, bus 36), for Dam to Centraal, which a walk
-wins, and for the trains from Amsterdam Centraal to Utrecht Centraal. When a server changes its format, capture a new answer for the same
+wins, for the trains from Amsterdam Centraal to Utrecht Centraal, and for the
+stations of 28 December 2026 (`transitous-stations.json`). When a server changes its format, capture a new answer for the same
 walk and compare.

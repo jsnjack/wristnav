@@ -35,7 +35,10 @@ interface TransitPlanner {
      * live times where there are any: other lines and platforms too, as the
      * [options] allow. Empty when nothing goes; throws as [plan] does.
      */
-    suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant): List<RideLeg>
+    suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant, count: Int = Transitous.DEPARTURES): List<RideLeg>
+
+    /** The way back to the walker's stop for one who misses it on [ride]; null when it is the vehicle's last stop. */
+    suspend fun wayBack(ride: RideLeg, options: TransitOptions): WayBack? = null
 }
 
 /**
@@ -52,8 +55,15 @@ class TransitousPlanner(private val http: Http) : TransitPlanner {
         return Transitous.sorted(page, options)
     }
 
-    override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant): List<RideLeg> =
-        Transitous.departures(get(Transitous.departuresUrl(ride, options, after)), ride)
+    override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant, count: Int): List<RideLeg> =
+        Transitous.departures(get(Transitous.departuresUrl(ride, options, after, count)), ride)
+
+    override suspend fun wayBack(ride: RideLeg, options: TransitOptions): WayBack? {
+        val trip = ride.tripId ?: return null
+        val next = Transitous.stopAfter(get(Transitous.tripUrl(trip)), ride.to) ?: return null
+        val back = ride.copy(from = next, to = ride.to, stops = emptyList(), start = ride.end, tripId = null)
+        return WayBack(next.name, departures(back, options, ride.end, Transitous.DEPARTURES)).takeIf { it.back.isNotEmpty() }
+    }
 
     /** The body of a good answer; the rest are [RouteException]s. */
     private suspend fun get(url: String): String {
@@ -73,12 +83,16 @@ class TransitousPlanner(private val http: Http) : TransitPlanner {
 
 object Transitous {
     private const val BASE = "https://api.transitous.org/api/v6/plan"
+    private const val TRIP = "https://api.transitous.org/api/v6/trip"
 
     /** The trips asked for at a time; Google Maps shows about as many. */
     const val TRIPS = 5
 
-    /** The departures asked for at a time: the watch shows four and scrolls. */
+    /** The departures asked for each minute, for their live times; also what one message to the watch holds. */
     const val DEPARTURES = 8
+
+    /** The departures asked for at first, and again when the walker scrolls to the end: two hours of a metro line. */
+    const val MORE_DEPARTURES = 20
 
     /** A change is worth this much longer a trip to avoid: 10 minutes. */
     private const val CHANGE_SECONDS = 600L
@@ -97,6 +111,10 @@ object Transitous {
         // about 10 m, as precise as a walk to a stop needs.
         query.append(String.format(Locale.ROOT, "fromPlace=%.4f,%.4f&toPlace=%.4f,%.4f", from.lat, from.lon, to.lat, to.lon))
         query.append("&numItineraries=$TRIPS&maxItineraries=$TRIPS&detailedLegs=true")
+        // Changes timed by the way through the station. By default the planner
+        // takes the feed's fixed time: 2 minutes for the 600 m from the tram
+        // to a train at Amsterdam Centraal.
+        query.append("&useRoutedTransfers=true")
         options.time?.let { query.append("&time=").append(it) }
         if (options.arriveBy) query.append("&arriveBy=true")
         query.append(limits(options))
@@ -112,9 +130,40 @@ object Transitous {
      * planner's own ids, which stand for every platform of the station, so it
      * carries no position of the walker.
      */
-    fun departuresUrl(ride: RideLeg, options: TransitOptions, after: Instant): String =
+    fun departuresUrl(ride: RideLeg, options: TransitOptions, after: Instant, count: Int = DEPARTURES): String =
         "$BASE?fromPlace=${place(ride.from)}&toPlace=${place(ride.to)}&time=$after&maxTransfers=0" +
-            "&numItineraries=$DEPARTURES&maxItineraries=$DEPARTURES&detailedLegs=false" + limits(options)
+            "&numItineraries=$count&maxItineraries=$count&detailedLegs=false" + limits(options)
+
+    /** The request for every stop of the vehicle's run [tripId]. */
+    fun tripUrl(tripId: String): String = "$TRIP?tripId=${URLEncoder.encode(tripId, Charsets.UTF_8)}&detailedLegs=false"
+
+    /** The stop after [stop] in an answer to [tripUrl]; null when the run ends there or does not call there. */
+    fun stopAfter(body: String, stop: Stop): Stop? {
+        val run = parseLegs(body).firstNotNullOfOrNull { it as? RideLeg } ?: return null
+        val stops = listOf(run.from) + run.stops + run.to
+        var at = stops.indexOfFirst { it.id != null && it.id == stop.id }
+        if (at < 0) at = stops.indexOfFirst { it.name == stop.name }
+        return if (at < 0) null else stops.getOrNull(at + 1)
+    }
+
+    private fun parseLegs(body: String): List<Leg> = try {
+        json.parseToJsonElement(body).jsonObject.array("legs").mapNotNull { leg(it.jsonObject) }
+    } catch (e: RuntimeException) {
+        throw RouteException(RouteException.Reason.SERVICE_DOWN, "unexpected Transitous response", e)
+    }
+
+    /**
+     * [known] departures with the newer answer [found] to a request from
+     * [from] on: it replaces those of its own time span, so a cancelled one
+     * goes, and leaves the earlier and the later ones.
+     */
+    fun merged(known: List<RideLeg>, found: List<RideLeg>, from: Instant): List<RideLeg> {
+        if (found.isEmpty()) return known
+        val until = found.last().start
+        val ids = found.mapNotNull { it.tripId }.toSet()
+        val kept = known.filter { it.tripId !in ids && (it.start < from || it.start > until) }
+        return (kept.filter { old -> found.none { sameVehicle(it, old) } } + found).sortedBy { it.start }
+    }
 
     private fun place(stop: Stop): String = stop.id?.let { URLEncoder.encode(it, Charsets.UTF_8) }
         ?: String.format(Locale.ROOT, "%.4f,%.4f", stop.position.lat, stop.position.lon)
@@ -258,7 +307,7 @@ object Transitous {
         val points = decoded.zipWithNext().filter { (a, b) -> a != b }.map { it.first } + listOfNotNull(decoded.lastOrNull())
         if (mode == "WALK") {
             val line = points.ifEmpty { listOf(from.position, to.position) }
-            return WalkLeg(from, to, line, start, end, leg.number("distance") ?: 0.0)
+            return WalkLeg(from, to, line, start, end, leg.number("distance") ?: 0.0, leg.array("steps").mapNotNull { step(it.jsonObject) })
         }
         val stops = leg.array("intermediateStops").map { stop(it.jsonObject) }
         return RideLeg(
@@ -276,6 +325,24 @@ object Transitous {
             realTime = leg["realTime"]?.jsonPrimitive?.booleanOrNull ?: false,
             tripId = leg.text("tripId"),
             cancelled = leg["cancelled"]?.jsonPrimitive?.booleanOrNull ?: false,
+        )
+    }
+
+    /** One step of a walk; null without a line to place it by. */
+    private fun step(step: JsonObject): WalkStep? {
+        val line = step["polyline"] as? JsonObject ?: return null
+        val points = Polyline.decode(line.text("points") ?: return null, line["precision"]?.jsonPrimitive?.intOrNull ?: 6)
+        if (points.isEmpty()) return null
+        val direction = step.text("relativeDirection")
+        return WalkStep(
+            metres = step.number("distance") ?: 0.0,
+            levelA = step.number("fromLevel") ?: 0.0,
+            levelB = step.number("toLevel") ?: 0.0,
+            name = step.text("streetName").orEmpty(),
+            from = points.first(),
+            to = points.last(),
+            stairs = direction == "STAIRS",
+            lift = direction == "ELEVATOR",
         )
     }
 

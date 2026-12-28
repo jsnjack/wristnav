@@ -66,7 +66,7 @@ class ModePlansTest {
             return page
         }
 
-        override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant): List<RideLeg> = emptyList()
+        override suspend fun departures(ride: RideLeg, options: TransitOptions, after: Instant, count: Int): List<RideLeg> = emptyList()
     }
 
     private suspend fun answer(request: String) {

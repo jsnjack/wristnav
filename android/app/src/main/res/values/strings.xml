@@ -113,6 +113,8 @@
     <string name="section_watch">On the watch</string>
     <string name="auto_reroute">Automatic reroute</string>
     <string name="auto_reroute_help">When you leave the route</string>
+    <string name="feel_trial">Feel stops and floors (trial)</string>
+    <string name="feel_trial_help">Without GPS, the watch counts metro stops and stairs by movement and air pressure. It can be wrong: check the signs.</string>
     <string name="phone_gps">Phone GPS</string>
     <string name="phone_gps_ready">Takes over when the watch loses reliable GPS</string>
     <string name="phone_gps_missing">Open this app to back up the watch when it loses reliable GPS</string>

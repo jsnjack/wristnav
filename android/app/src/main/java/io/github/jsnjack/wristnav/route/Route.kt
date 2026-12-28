@@ -166,6 +166,8 @@ data class WalkRoute(
     val provider: Provider?,
     /** The rides on public transport along it, in order; none for a walk or a bike ride. */
     val rides: List<Ride> = emptyList(),
+    /** The way through the station on each walk: before every ride and after the last; null where there is none to tell. */
+    val ways: List<StationWay?> = emptyList(),
 ) {
     /** The turns a walker acts on, without the arrival. */
     val turnCount: Int
@@ -232,11 +234,42 @@ data class Ride(
     val stops: List<RideStop>,
     val boardName: String = "",
     val tripId: String? = null,
+    /** The part of the train nearest the way out at the walker's stop, to board; null when unknown. */
+    val part: TrainPart? = null,
 ) {
     /** The ride with its point indices changed by [map], as when the route is simplified. */
     fun reindexed(map: (Int) -> Int): Ride =
         copy(board = map(board), alight = map(alight), stops = stops.map { it.copy(index = map(it.index)) })
 }
+
+/** A part of a train, seen the way it goes; [code] is its number for the watch. */
+enum class TrainPart(val code: Int) { FRONT(1), MIDDLE(2), REAR(3) }
+
+/** What to do next inside a station; [code] is its number for the watch (docs/protocol.md, "ways"). */
+enum class StationAction(val code: Int) {
+    /** Along a named passage. */
+    THROUGH(0),
+    STAIRS_UP(1),
+    STAIRS_DOWN(2),
+
+    /** Stairs whose direction the map does not say. */
+    STAIRS(3),
+    LIFT_UP(4),
+    LIFT_DOWN(5),
+
+    /** Another floor, without the map saying how. */
+    UP(6),
+    DOWN(7),
+    ENTRANCE(8),
+    EXIT(9),
+    PLATFORM(10),
+}
+
+/** One instruction inside a station: [name] is the floor, passage, entrance, exit or platform, [metres] the way to it from the last one. */
+data class StationStep(val action: StationAction, val name: String, val metres: Int)
+
+/** The way through a station on one walk of a trip, which takes [seconds] in all, streets included. */
+data class StationWay(val seconds: Int, val steps: List<StationStep>)
 
 /** A stop on a ride, at route point [index], reached at [arrives]. */
 data class RideStop(val index: Int, val name: String, val arrives: Instant)

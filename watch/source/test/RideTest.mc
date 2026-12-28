@@ -123,6 +123,8 @@ function rideIsUndoneWhenGpsShowsTheWalkerBeforeTheStop(logger as Logger) as Boo
     g.update(0.0f, 10.0f, 321);
     Test.assertEqual(g.updateRide(RIDE_T0 + 321, true), GuidanceEvent.NOT_ABOARD);
     Test.assertEqual(g.rideIndex, -1);
+    // In the street turns count at once.
+    Test.assert(!g.held);
     g.update(0.0f, 70.0f, 340);
     return g.updateRide(RIDE_T0 + 340, true) == GuidanceEvent.AT_STOP;
 }
