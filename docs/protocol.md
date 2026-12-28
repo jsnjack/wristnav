@@ -35,7 +35,7 @@ carries the track on into it.
 | `deps` | `id`, `ride`, `stops`, `list`, `from`, `to` | The vehicles that take the walker where a ride of route `id` goes (since 0.26; `from` and `to` since 0.46). |
 | `miss` | `id`, `ride`, `stop`, `list` | For a walker who misses their stop: the vehicle's next `stop`, and `[line, headsign, platform, departs]` of each ride back from there (since 0.46). |
 | `streets` | `sid`, `seq`, `of`, `n`, `data` | One chunk of a street set. |
-| `stop` | | Navigation ended on the phone. |
+| `stop` | `end`, `fid` | Without keys, navigation ends for another plan and the recording carries on. With `end` 1 the walker pressed Stop on the phone (since 0.46): the watch also pauses the recording and shows the pause menu. `fid` names the free ride it is for; the watch ignores the stop of another one. A watch before 0.46 reads every `stop` as the first kind. |
 | `locate` | | "Reroute now": the watch answers with a `reroute` from where it is. |
 | `free` | `ride`, `fid` | Free ride on the phone: start a free ride (`ride` 1) or walk (0) unless the watch records already (since 0.32). |
 | `here` | `qid`, `st`, `ar`, `lm` | What is around a free ride, the answer to the watch's `here` (since 0.32; see [A free ride's surroundings](#a-free-rides-surroundings)). |

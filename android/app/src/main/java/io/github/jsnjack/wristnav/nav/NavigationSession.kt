@@ -126,7 +126,7 @@ interface HistoryLog {
 
     fun arrived(routeId: Int) {}
 
-    /** Stop on the phone, or a new plan that ends the walk; the watch records on. */
+    /** Stop on the phone, or a new plan that ends the walk; the watch's summary comes when its recording ends. */
     fun stopped(routeId: Int) {}
 
     /** The walk ended on the watch, with what it recorded; [saved] runs once History has stored it. */
@@ -205,6 +205,10 @@ class NavigationSession(
     private var boarded: WatchMessage.AtStop? = null
     /** The entrances of the current trip's stations, from the last download. */
     private var entrances: List<Entrance> = emptyList()
+    /** The routes of the walk that Stop ended here: a watch that still follows one missed the "stop". */
+    private val stoppedIds = HashSet<Int>()
+    /** The free ride that Stop ended here while the link had not delivered it. */
+    private var stoppedFree = NONE
     /** When the walk started or the watch last asked for a reroute, and which, for the timing log. */
     private var waitingSince = 0L
     private var waitingFor = ""
@@ -499,6 +503,7 @@ class NavigationSession(
         mutableState.value = NavState(Phase.FREE, mode = if (ride) TravelMode.CYCLE else TravelMode.WALK)
         log("free: asked the watch for a free ${if (ride) "ride" else "walk"}")
         freeId = nextId()
+        stoppedFree = NONE
         freeStarted = Instant.now().epochSecond
         watch.send(Protocol.free(ride, freeId))
         openWatchApp()
@@ -611,6 +616,8 @@ class NavigationSession(
     /** The current route goes to the watch, and into History. */
     private fun begin() {
         mutableState.update { it.copy(phase = Phase.NAVIGATING, problem = null) }
+        stoppedIds.clear()
+        stoppedFree = NONE
         waitFor("the walk started")
         log("send: walk started")
         val state = mutableState.value
@@ -667,7 +674,10 @@ class NavigationSession(
             }
             return
         }
-        if (phase != Phase.NAVIGATING) return
+        if (phase != Phase.NAVIGATING) {
+            if (message is WatchMessage.Hello) repeatStop(message.routeId)
+            return
+        }
         when (message) {
             is WatchMessage.Hello -> {
                 val hasRoute = message.routeId == routeId
@@ -756,21 +766,56 @@ class NavigationSession(
      * and returns its grid for [plan] to reuse; null when nothing was navigating.
      */
     fun endForReplacement(): Grid? {
-        val old = if (phase == Phase.NAVIGATING) grid else null
-        stop()
+        if (phase != Phase.NAVIGATING) {
+            stop()
+            return null
+        }
+        val old = grid
+        stopWatch()
+        finish()
         return old
     }
 
     /** The walk that ended on the watch was a walk, not the ride it was sent as: the arrival card shows its pace. */
     fun endedAsWalk() = mutableState.update { it.copy(mode = TravelMode.WALK, ended = it.ended?.copy(ride = false)) }
 
-    /** Ends navigation on the phone, and on the watch when it was navigating. */
+    /**
+     * Stop on the phone: ends the walk or free ride here and on the watch,
+     * which pauses its recording and asks whether to end it or save it to
+     * Garmin. A watch out of reach hears it again with its next hello
+     * ([repeatStop]).
+     */
     fun stop() {
-        if (phase == Phase.NAVIGATING) stopWatch()
+        when (phase) {
+            Phase.NAVIGATING -> {
+                watch.send(Protocol.end())
+                history.stopped(routeId)
+                stoppedIds.clear()
+                stoppedIds.addAll(walkIds)
+            }
+            Phase.FREE -> {
+                val id = freeId
+                stoppedFree = id
+                watch.send(Protocol.end(id)) { if (stoppedFree == id) stoppedFree = NONE }
+            }
+            else -> Unit
+        }
         finish()
     }
 
-    /** Ends the walk on the watch, whose recording carries on until the walker ends it there. */
+    /** The watch says hello and still follows [routeId], or may still record the free ride, that Stop ended here. */
+    private fun repeatStop(routeId: Int) {
+        if (routeId in stoppedIds) {
+            log("watch: hello with a stopped walk, stopping it again")
+            watch.send(Protocol.end())
+        } else if (stoppedFree != NONE) {
+            log("watch: hello after a stop it may have missed, stopping again")
+            watch.send(Protocol.end(stoppedFree))
+            stoppedFree = NONE
+        }
+    }
+
+    /** Ends the walk on the watch for another that follows; the recording carries on with that. */
     private fun stopWatch() {
         watch.send(Protocol.stop())
         history.stopped(routeId)

@@ -539,6 +539,33 @@ class NavigationSessionTest {
         assertEquals("stop", h.watch.sent.last()["t"])
         assertEquals(Phase.IDLE, h.state.phase)
         assertEquals("stopped ${h.lastRouteId()}", h.history.calls.last())
+        // The watch pauses its recording too, and asks what to do with it.
+        assertEquals(1, h.watch.sent.last()["end"])
+    }
+
+    @Test
+    fun aWatchThatMissedTheStopHearsItWithItsNextHello() = test { scope ->
+        val h = Harness(FakeRouter(Fixtures.lRoute(), Fixtures.lRoute()), scope = scope).planned()
+        h.session.send()
+        val id = h.lastRouteId() as Int
+        h.session.stop()
+        val before = h.watch.sent.size
+        // It heard the stop: nothing more to say.
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1))
+        assertEquals(before, h.watch.sent.size)
+        h.session.onWatchMessage(WatchMessage.Hello(id, -1))
+        assertEquals(mapOf("t" to "stop", "end" to 1), h.watch.sent.last())
+        assertEquals(before + 1, h.watch.sent.size)
+        // A route this phone never stopped is left alone, as after the phone app restarted.
+        h.session.onWatchMessage(WatchMessage.Hello(id + 50, -1))
+        assertEquals(before + 1, h.watch.sent.size)
+        // A new walk replaces the old one instead.
+        h.planned()
+        h.session.send()
+        val again = h.watch.sent.size
+        h.session.onWatchMessage(WatchMessage.Hello(id, -1))
+        val answers = h.watch.types().drop(again)
+        assertTrue("route" in answers && "stop" !in answers)
     }
 
     @Test
@@ -1014,12 +1041,17 @@ class NavigationSessionTest {
     }
 
     @Test
-    fun stopOnThePhoneLeavesTheWatchRecording() = test { scope ->
+    fun stopOnThePhoneStopsAFreeRideOnTheWatch() = test { scope ->
         val h = Harness(FakeRouter(), scope = scope)
         h.session.startFree(TravelMode.WALK)
+        val id = h.watch.sent.single()["fid"]
         h.session.stop()
         assertEquals(Phase.IDLE, h.state.phase)
-        assertEquals(listOf("free"), h.watch.types())
+        assertEquals(mapOf("t" to "stop", "end" to 1, "fid" to id), h.watch.sent.last())
+        // Not delivered yet: once more with the next hello, and only once.
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1))
+        h.session.onWatchMessage(WatchMessage.Hello(-1, -1))
+        assertEquals(listOf("free", "stop", "stop"), h.watch.types())
     }
 
     @Test

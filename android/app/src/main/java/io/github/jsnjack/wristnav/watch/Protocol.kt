@@ -443,7 +443,19 @@ object Protocol {
         else -> 5
     }
 
+    /** Ends navigation on the watch, whose recording carries on for the route that follows. */
     fun stop(): Map<String, Any> = mapOf("t" to "stop")
+
+    /**
+     * Stop on the phone: the watch also pauses its recording and asks
+     * whether to end it. With [freeId] only the recording this phone started
+     * with that id.
+     */
+    fun end(freeId: Int? = null): Map<String, Any> = buildMap {
+        put("t", "stop")
+        put("end", 1)
+        freeId?.let { put("fid", it) }
+    }
 
     /** Starts a free ride ([ride]) or walk on the watch, unless it records already (since 0.32). */
     fun free(ride: Boolean, id: Int? = null): Map<String, Any> = buildMap {

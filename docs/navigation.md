@@ -721,8 +721,12 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
 - **Streets:** the download retries after 15 s, 30 s, 60 s … up to 5 minutes
   while the walk lasts (`retryDelay`).
 - **Stop:** from the phone it sends `stop` to the watch; from the watch it
-  just ends the session. In FREE, Stop sends nothing: the watch records on,
-  and only the phone's part ends.
+  just ends the session. The watch then pauses its recording, buzzes and shows
+  the pause menu, so the walker resumes, ends or saves it there; nothing is
+  thrown away. In FREE it does the same for the free ride of that id. A
+  watch out of reach hears it again with its next hello (`repeatStop`). A new
+  plan during a walk sends the plain `stop`, and the recording carries on into
+  the new walk.
 - **Free ride:** `free` goes to the watch at once and again with each
   hello until the watch's first `here` shows the ride runs, and the phone
   asks the watch to open the app, a second time after 60 s without a hello.

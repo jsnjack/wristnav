@@ -2,6 +2,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Test;
 import Toybox.Time;
+import Toybox.WatchUi;
 
 //! In stations and tunnels: the way through, the longer list of trains, and
 //! rides whose times count from what the walker says or the watch feels.
@@ -280,6 +281,30 @@ function stationShowsTheWayBackAfterAMissedStop(logger as Logger) as Boolean {
     c.missedStop();
     c.walkFromHere();
     return c.missed == null && !g.held;
+}
+
+//! Stop on the phone pauses the recording and asks what to do with it; the
+//! same message again, or one for another free ride, changes nothing.
+(:test)
+function stationStopOnThePhoneStopsTheWatch(logger as Logger) as Boolean {
+    var c = StationFixtures.underground();
+    Test.assert(c.recorder.isRecording());
+    c.onMessage({"t" => "stop", "end" => 1});
+    Test.assert(c.guidance.route == null);
+    Test.assert(c.recorder.hasSession() && !c.recorder.isRecording());
+    WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+    c.onMessage({"t" => "stop", "end" => 1});
+    Test.assert(c.recorder.hasSession() && !c.recorder.isRecording());
+    // The stop of a free ride names it.
+    var free = new NavController();
+    free.onMessage({"t" => "free", "fid" => 5, "ride" => 0});
+    Test.assert(free.recorder.isRecording());
+    free.onMessage({"t" => "stop", "end" => 1, "fid" => 4});
+    Test.assert(free.recorder.isRecording());
+    free.onMessage({"t" => "stop", "end" => 1, "fid" => 5});
+    Test.assert(!free.recorder.isRecording());
+    WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+    return true;
 }
 
 //! A made-up minute on the stairs: 6 m down is a floor, but only once the

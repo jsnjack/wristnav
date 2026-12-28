@@ -2558,6 +2558,35 @@ class NavController {
         _stopsNoted = 0;
     }
 
+    //! Stop on the phone: navigation ends, and the recording pauses with the
+    //! menu that ends it, saves it to Garmin or resumes it, for only the
+    //! walker knows which. A second copy of the message changes nothing.
+    private function stopByPhone() as Void {
+        var active = guidance.route != null || recorder.isRecording();
+        if (guidance.route != null) {
+            stopNavigation(false);
+        }
+        setGps(!ended);
+        if (ended || !active) {
+            return;
+        }
+        showToast("Stopped on the phone");
+        if (!recorder.hasSession()) {
+            return;
+        }
+        if (recorder.isRecording()) {
+            pauseRecording();
+        }
+        Buzz.long();
+        Buzz.light();
+        // The menu that is open now offers what no longer applies.
+        var shown = WatchUi.getCurrentView()[0];
+        if (shown instanceof WatchUi.Menu2) {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        }
+        showPauseMenu(self);
+    }
+
     //! Ends navigation on the watch; onWatch says who ended it, for the log.
     //! The walk's grid goes too, so the waiting page neither grows the track
     //! nor redraws on every fix. The track stays for a walk that replaces
@@ -2990,6 +3019,13 @@ class NavController {
             }
             useHeldFix(millis());
             showToast(sendReroute(_lastFixTime) ? "Rerouting…" : "No GPS fix yet");
+        } else if (type.equals("stop") && message["end"] instanceof Number) {
+            var id = message["fid"];
+            if (id instanceof Number && (!isFree() || _freeId != id)) {
+                Log.line("phone: ignored the stop of another recording");
+                return;
+            }
+            stopByPhone();
         } else if (type.equals("stop")) {
             stopNavigation(false);
             // The waiting page says when GPS is ready for the next walk; the

@@ -79,7 +79,7 @@ before the walk, then save `adb logcat -d -s Wristnav` and copy
   floors, entrance and "board at the front" match the station; does "I'm on
   board" bring "next stop" and "get off" within 20 s of the real stops; does
   nothing buzz while changing (on 2026-12-17 "turn now", "missed turn" and a
-  reroute did).
+  reroute did); does Stop on the phone pause the watch.
 - [ ] What the watch feels, on trial: after five metro rides run `make
   feel-log`. Let it count by default only when the floors are right and at
   least 9 of 10 stops were felt. Check the battery use of those rides too.
