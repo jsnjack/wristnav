@@ -881,11 +881,11 @@ function controllerWarnsWhenBackupAlsoStops(logger as Logger) as Boolean {
     Test.assert(!c.gpsStuck && c.gpsHint() == null);
     c.timerShift += c.PHONE_GPS_LOST_MS;
     c.checkGps(c.millis());
-    Test.assertEqual(c.gpsHint() as String, "Restart the watch");
+    Test.assertEqual(c.gpsHint() as String, "No GPS");
     c.pauseRecording();
     Test.assert(c.gpsHint() == null);
     c.resumeRecording();
-    Test.assertEqual(c.gpsHint() as String, "Restart the watch");
+    Test.assertEqual(c.gpsHint() as String, "No GPS");
     Fixtures.sendPhoneFix(c, 0.001d, 5.0f);
     return c.gpsHint() == null;
 }
@@ -1019,7 +1019,7 @@ function freeRideTextsFit(logger as Logger) as Boolean {
     var bitmap = Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap;
     var dc = bitmap.getDc();
     var view = new MapView(new NavController());
-    var texts = ["Open phone app", "Phone power save", "Restart watch", "Finding GPS…", "Phone GPS", "Walk paused", "No phone", "Sending to phone"];
+    var texts = ["Open phone app", "Phone power save", "No GPS", "Finding GPS…", "Phone GPS", "Walk paused", "No phone", "Sending to phone"];
     for (var i = 0; i < texts.size(); i++) {
         Test.assertMessage(view.barFont(dc, texts[i]) != Graphics.FONT_XTINY, texts[i]);
     }
@@ -1078,7 +1078,7 @@ function controllerCountsTimeAcrossTheTimersRollOver(logger as Logger) as Boolea
     return c.gpsRunning;
 }
 
-//! A last-known position cannot clear the restart warning. A usable fix
+//! A last-known position cannot clear the GPS warning. A usable fix
 //! clears it, and a second long silence brings it back during the ride.
 (:test)
 function controllerWarnsAgainDuringARide(logger as Logger) as Boolean {
@@ -1100,7 +1100,7 @@ function controllerWarnsAgainDuringARide(logger as Logger) as Boolean {
     Test.assert(!c.gpsStuck);
     c.timerShift += c.GPS_STUCK_MS;
     c.checkGps(c.millis());
-    Test.assertEqual(c.gpsHint() as String, "Restart the watch");
+    Test.assertEqual(c.gpsHint() as String, "No GPS");
     return c.gpsStuck;
 }
 

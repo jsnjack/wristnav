@@ -224,8 +224,8 @@ column, hours over minutes, as on the Orbit watch face and in its digits
 over the distance; the timer small at the top; and a bar across the bottom.
 
 The bar (`NavController.freeLine`) shows the first of these that holds: a
-toast; "Open phone app" or "Restart watch", with "No GPS" at the top instead
-of the timer; "Ride paused"; "Finding GPS…", with the GPS ring; the street
+toast; "Open phone app" or "Phone power save", with "No GPS" at the top instead
+of the timer; "No GPS" when the rider can do nothing about it; "Ride paused"; "Finding GPS…", with the GPS ring; the street
 the phone named; "Phone GPS"; the way back to the start in a straight line
 from 50 m on ("810 m to start"); "Free ride". It is green, amber when the
 rider has something to do, and black on a light screen (white on a dark one)
@@ -531,7 +531,8 @@ threads](https://forums.garmin.com/sports-fitness/running-multisport/f/forerunne
   versions would retry after 30 s.
 - **Warn during a ride too.** After 8 minutes since the last usable watch
   fix or the first start, if neither device has a fresh position, the watch
-  buzzes once and says "Restart the watch" (`NavController.checkStuck`).
+  buzzes once and says "No GPS" (`NavController.checkStuck`). Until 0.48 it
+  said "Restart the watch", which is no advice for someone on the way.
   Phone setup and power warnings take priority. A fresh phone fix hides
   the warning. A usable watch fix clears it. The check skips pauses and
   public transport.

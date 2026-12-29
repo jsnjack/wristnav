@@ -245,9 +245,8 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, 112, Graphics.FONT_MEDIUM, "Wristnav", center);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 142, Graphics.FONT_XTINY, _c.version(), center);
-        // A stuck GPS needs a restart of the watch.
         var searching = _c.gpsSearching();
-        var gps = _c.gpsStuck && searching ? "No GPS: restart watch" : searching ? "Finding GPS…" : "GPS ready";
+        var gps = _c.gpsStuck && searching ? _c.NO_GPS : searching ? "Finding GPS…" : "GPS ready";
         var left = CX - (dc.getTextWidthInPixels(gps, Graphics.FONT_XTINY) + 18) / 2;
         dc.setColor(searching ? (_c.gpsStuck ? _warn : _fg) : _accent, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 18, 194, Graphics.FONT_XTINY, gps, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -1638,9 +1637,11 @@ class MapView extends WatchUi.View {
     //! The small line above the columns: the timer, or "No GPS" while
     //! the bar says what to do about it.
     private function drawFreeTop(dc as Dc, text as String) as Void {
-        var stuck = _c.gpsHint() != null;
+        // The bar says it itself when it has nothing to advise.
+        var hint = _c.gpsHint();
+        var stuck = hint != null && !hint.equals(_c.NO_GPS);
         dc.setColor(stuck ? _warn : _muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, FREE_TOP_Y, Graphics.FONT_XTINY, stuck ? "No GPS" : text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(CX, FREE_TOP_Y, Graphics.FONT_XTINY, stuck ? _c.NO_GPS : text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! The free ride's numbers: the speed now, or on a walk the pace, over

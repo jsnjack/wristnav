@@ -125,7 +125,7 @@ What the watch does along the way:
 | The phone sends a new route | "New route +40 m": how much farther you go | the same |
 | You arrive | 1 long buzz, 20 m before the end | 30 m before |
 | The watch has no usable GPS fix for 15 s | "Phone GPS" means the phone is guiding. It stays on until the watch gets three usable fixes in a row. If prompted, open Wristnav on your phone or turn off phone power saving | the same |
-| The watch has no usable fix for 8 minutes and neither device can guide | "Restart the watch" and 1 long buzz (hold LIGHT, then Power Off), unless a phone warning takes priority | the same |
+| The watch has no usable fix for 8 minutes and neither device can guide | "No GPS" and 1 long buzz, unless a phone warning takes priority | the same |
 
 Rerouting needs the phone nearby and online. If you lose it, the watch keeps
 guiding along the old route. Tap **Reroute now** on the phone to ask for a new

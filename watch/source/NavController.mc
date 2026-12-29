@@ -45,6 +45,8 @@ class NavController {
     const GPS_GAP_MS = 30000;
     //! Without a fix for this long, the screen says GPS is lost.
     static const GPS_LOST_MS = 10000;
+    //! The warning when neither the watch nor the phone has a position.
+    const NO_GPS = "No GPS";
     //! Before its first fix, a silent GPS restarts at most this often. A
     //! restart ends the search for satellites, which begins again: with one
     //! every 2 minutes the first fix of 22 December 2026 took 7 minutes, and
@@ -827,7 +829,8 @@ class NavController {
         return guidance.needsPosition() && (!recorder.hasSession() || recorder.isRecording());
     }
 
-    //! What to do about a missing GPS, for the screens, or null.
+    //! What to do about a missing GPS, for the screens, "No GPS" when the
+    //! walker can do nothing, or null. A restart of the watch is no advice.
     function gpsHint() as String? {
         if (!needsGpsWarning()) {
             return null;
@@ -838,7 +841,7 @@ class NavController {
         if (phoneGpsNeedsApp()) {
             return "Open the phone app";
         }
-        return gpsStuck && gpsSearching() ? "Restart the watch" : null;
+        return gpsStuck && gpsSearching() ? NO_GPS : null;
     }
 
     //! Takes the phone's position, or its word that it has none yet ("st" 1),
@@ -1398,7 +1401,7 @@ class NavController {
             return [text, FreeLine.TOAST];
         }
         if (gpsHint() != null) {
-            return [phoneSavesPower() ? "Phone power save" : phoneGpsNeedsApp() ? "Open phone app" : "Restart watch", FreeLine.WARNING];
+            return [phoneSavesPower() ? "Phone power save" : phoneGpsNeedsApp() ? "Open phone app" : NO_GPS, FreeLine.WARNING];
         }
         if (!recorder.isRecording()) {
             return [Format.capital(activityWord()) + " paused", FreeLine.WARNING];
