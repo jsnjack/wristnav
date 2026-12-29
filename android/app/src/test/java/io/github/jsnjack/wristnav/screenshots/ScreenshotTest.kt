@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.click
@@ -318,6 +319,44 @@ class ScreenshotTest {
     fun historyEmpty() = capture("9-history-empty") { History(emptyList()) }
 
     @Test
+    fun historyMonth() = historyPeriod("9-history-month", "Month")
+
+    @Test
+    fun historyYear() = historyPeriod("9-history-year", "Year")
+
+    @Test
+    fun historyAll() = historyPeriod("9-history-all", "All")
+
+    private fun historyPeriod(name: String, period: String) {
+        compose.setContent { Screen { History(journeys()) } }
+        compose.onNodeWithText(period).performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file(name))
+    }
+
+    @Test
+    fun historyEarlierWeeks() {
+        // The week before has one ride; the one before that nothing, and offers the last activity.
+        compose.setContent { Screen { History(journeys()) } }
+        compose.onNodeWithContentDescription("Later").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Earlier").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("9-history-week-before"))
+        compose.onNodeWithContentDescription("Later").performClick()
+        compose.onNodeWithText("This week").assertIsDisplayed()
+    }
+
+    @Test
+    fun historyWeekWithoutActivities() {
+        // On a Monday the week has nothing yet: one tap shows the last activity.
+        compose.setContent { Screen { HistoryScreen(journeys(), LocalDate.parse("2026-12-28"), amsterdam, object : HistoryActions {}, sketches) { model, padding -> TestMap(model, padding) } } }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage(file("9-history-week-empty"))
+        compose.onNodeWithText("Show the last one", substring = true).performClick()
+        compose.onNodeWithText("Amsterdam Centraal").assertExists()
+    }
+
+    @Test
     fun historyMap() {
         // A tap on the heatmap shows it full screen.
         compose.setContent { Screen { History(journeys()) } }
@@ -337,6 +376,7 @@ class ScreenshotTest {
         // Each activity's time moving; the trip's total time. The walk to Centraal has
         // its map sketch; the tiles of the others are missing, as offline.
         compose.setContent { Screen { History(journeys()) } }
+        compose.onNodeWithText("All").performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Station Sloterdijk"))
         compose.waitForIdle()
         compose.onRoot().captureRoboImage(file(name))
@@ -356,7 +396,8 @@ class ScreenshotTest {
         object : Sketches {
             override fun cached(frame: SketchFrame, dark: Boolean) = runBlocking { real.draw(frame, dark) }
 
-            override suspend fun draw(frame: SketchFrame, dark: Boolean) = real.draw(frame, dark)
+            // Not real.draw: suspended with a drawing slot, it would wait for the main thread that cached() blocks.
+            override suspend fun draw(frame: SketchFrame, dark: Boolean) = cached(frame, dark)
         }
     }
 
@@ -775,7 +816,7 @@ private fun TestMap(model: MapModel, padding: PaddingValues) {
     val image = remember(view) {
         File(dir, "${MapViews.name(view)}.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
     }
-    if (image == null) StandInMap(model, padding) else Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+    if (image == null) StandInMap(model, padding) else Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
 
 /**

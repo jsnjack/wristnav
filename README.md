@@ -15,7 +15,7 @@ between. The phone keeps a history of every walk, ride and trip.
 
 | Pick a place | Check the route | Public transport | History |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/phone-start.png" width="180" alt="Phone start screen with favourites, Walk, Cycle and Public transport, saved routes, Free walk and History"> | <img src="docs/screenshots/phone-route.png" width="180" alt="Phone route preview to Amsterdam Centraal: times by foot, bike and public transport, 970 m, 5 turns, Send walk to watch"> | <img src="docs/screenshots/phone-transit.png" width="180" alt="Phone public transport trip to Noorderpark: walk, tram 52 from Vijzelgracht, walk, drawn on the map"> | <img src="docs/screenshots/phone-history.png" width="180" alt="Phone History: a heatmap of the ways walked and this week's time walking, cycling and on public transport"> |
+| <img src="docs/screenshots/phone-start.png" width="180" alt="Phone start screen with favourites, Walk, Cycle and Public transport, saved routes, Free walk and History"> | <img src="docs/screenshots/phone-route.png" width="180" alt="Phone route preview to Amsterdam Centraal: times by foot, bike and public transport, 970 m, 5 turns, Send walk to watch"> | <img src="docs/screenshots/phone-transit.png" width="180" alt="Phone public transport trip to Noorderpark: walk, tram 52 from Vijzelgracht, walk, drawn on the map"> | <img src="docs/screenshots/phone-history.png" width="180" alt="Phone History: this week's time walking, cycling and on public transport, and a map of the ways"> |
 
 The watch screens come from the demo walk in the Connect IQ simulator, and
 the phone screens from the app's screenshot tests over real OpenFreeMap maps.
@@ -189,8 +189,9 @@ takes you back to the track.
 ### History
 
 **History** on the start panel keeps every walk, ride and trip you end on the
-watch. It opens on a heatmap of every way you walked or rode, with your time
-walking, cycling and on public transport by week, month or year. Each
+watch. It opens on the current week: your time walking, cycling and on public
+transport, a map of your ways and the list of them. Switch to a month, a year
+or everything, and use the arrows for earlier ones. Each
 journey shows the route as planned against the way you went, where you
 stopped or left the route, its times, pace, heart rate and a speed chart. From
 there, **Go there** plans the same destination again, **Same way** follows the

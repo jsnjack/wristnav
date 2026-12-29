@@ -1039,19 +1039,22 @@ The totals cover the calendar week (from
 the locale's first day), month or year, and compare with the same days of
 the one before (last week from its first day up to today's weekday).
 
-History opens on a heatmap of every way walked, as Beeline draws its rides
+History shows a heatmap of the period's ways, as Beeline draws its rides
 (`Heatmap`): each part of a way walked is a faint line, green on foot and
 blue by bike (also a walk the watch recorded as a ride), and each ride on
-public transport an orange one along the plan, which the watch does not
+public transport an orange one along the plan (brown on the light theme until
+0.49, too close to the walking green for red-blind eyes), which the watch does not
 record; where lines overlap the street turns solid. In the light theme it
 lies on OpenFreeMap's grey Positron map, so the colours stand out against
 coloured roads and blue water. Only what the watch recorded counts, so a
 journey sent and never walked draws nothing. The map
 opens on the journeys whose middle is within 25 km of the usual middle
 (`Heatmap.FOCUS_METRES`), so a walk on holiday does not zoom it out to half
-a continent. The mode filter applies to the heatmap and to the all-time
-totals under it: how many activities the watch recorded, how far and how
-long (a trip's time aboard included).
+a continent. The mode filter applies to the heatmap and the list.
+
+Until 0.49 the page began with the heatmap and totals of all time and
+listed every journey ever below. A period at a time keeps the current week in
+front and the list short, so it needs no pages.
 
 Since 0.34 each journey in the list shows its way over a sketch of the map
 around it (`Sketch`, `ui/Sketches.kt`): water, parks (with grass and woods)
@@ -1118,7 +1121,7 @@ a time. Without a name History shows "Free ride" or "Free walk".
 
 | Screen | Shows |
 |--------|-------|
-| History | The heatmap across the screen (a tap shows it full screen, where it pans and zooms; BACK returns), then **All time**: activities, km and time, and the speeds that time new walks and rides with how many journeys taught them ("Estimates: walking 4.5 km/h · cycling 18.6 km/h from 5 rides"; see "Your own speed"). **Week**, **Month** or **Year**: the time walking (with km), cycling (with km) and on public transport, the note that a trip's walks count as walking, bars stacked in those three colours (a day each for a week or month, a month each for a year; today's label in the accent colour), and the same days of the period before when it had any. Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters the heatmap, All time and the list; tapped again, all show), then every journey, newest first, under its month with the month's km: the way walked over a sketch of the map around it (the planned route until the watch reports; rides dashed; without the tiles, the way on the mode's colour), its name, mode, day and time, distance and moving time (total time where there is none, as for a trip). ⋮ holds **Delete all**, which asks first |
+| History | **Week**, **Month**, **Year** or **All**, the current week first, with arrows to the ones before and after (`Totals.of`); everything on the page follows it. The stats: activities, km and time; bars stacked in the three colours (a day each for a week or month, a month for a year, a year for all; today's label in the accent colour); the time walking (with km), cycling (with km) and on public transport; and the period before when it had any: the same days while the period still runs, else all of it. All ends with the speeds that time new walks and rides and how many journeys taught them ("Estimates: walking 4.5 km/h · cycling 18.6 km/h from 5 rides"; see "Your own speed"). Then **Activities**: chips Walk, Cycle, Public transport (one chosen filters the map and the list; tapped again, all show); the heatmap of the period's ways (a tap shows it full screen, where it pans and zooms; BACK returns); then its journeys, newest first, by month with the month's km for a year or all: the way walked over a sketch of the map around it (the planned route until the watch reports; rides dashed; without the tiles, the way on the mode's colour), its name, mode, day and time, distance and moving time (total time where there is none, as for a trip). A period without any offers the last one before it, as on a Monday morning. ⋮ holds **Delete all**, which asks first |
 | A journey | The map: the route as planned (magenta, dashed), the way walked (blue), its rides, a red ring where the walker left the route, and an amber dot where they stopped. On the page the map takes no gestures, so a drag scrolls the page; a tap shows it full screen, where it pans and zooms, and BACK returns. Then the day and times; for a trip, a bar of its time walking against its time aboard, with both times; then distance (against the plan, except for a trip), total time, moving time (not for a trip: its split shows its time on foot), avg pace or avg speed, elevation gain, avg and max heart rate, and reroutes when there were any; for a ride at a walking speed, "4.5 km/h is a walking speed" and **Change to walk**, for a walk at a running pace "9.0 km/h is a running pace" and **Change to run**; **Speed**, the chart on a scale of round speeds and clock times, with the estimate's speed dashed and the top speed in its corner, or the time and speed of a moment tapped or dragged to; the timeline (sent, new destinations, "Stopped for 4 min" for each stop, arrival with its estimate, and how the walk ended; reroutes show only on the map and in the numbers); **Go there** (plans from here to the destination), **Same way** (plans the way walked as a track; not for a trip) and **GPX** (shares the way walked). ⋮ holds **Rename**, for a walk **Change to run** (**Change to walk** for a run), **Change to walk** (**Change to ride** for a walk; not for a trip), for a walk sent as a ride or the other way round, which moves its time to walking or cycling and asks first only when it was saved to Garmin, since Garmin Connect keeps its own copy; and **Delete**, which asks first and notes that Garmin Connect keeps what was saved there |
 
 During a walk Go there and Same way wait like a share: the phone asks

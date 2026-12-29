@@ -44,6 +44,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -185,14 +187,14 @@ interface HistoryActions {
 
 /** The time on foot, by bike and aboard public transport: one colour each, in the totals and the bars. */
 private val WalkingColor @Composable get() = MaterialTheme.colorScheme.primary
-private val TransitColor @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFFA85400) else Color(0xFFE37400)
+private val TransitColor @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFFE8710A) else Color(0xFFE37400)
 
 /**
- * History (docs/navigation.md, "History"): the heatmap of every way walked
- * with the all-time totals, the time walking, cycling and on public
- * transport this week, month or year, with a bar a day (a month for a
- * year), then every activity, newest first, by month. The mode filter
- * applies to the heatmap and the list. A tap on the heatmap shows it full
+ * History (docs/navigation.md, "History"), a period at a time, the current
+ * week first: its time walking, cycling and on public transport with a bar
+ * a day, then the map of its ways and its activities, newest first. Arrows
+ * lead to the weeks, months or years before; All shows everything. The mode
+ * filter applies to the map and the list. A tap on the map shows it full
  * screen. [map] draws the map into the space it is given; [sketches] the
  * map behind each journey in the list, which without it shows the way alone.
  */
@@ -207,13 +209,25 @@ fun HistoryScreen(
     map: @Composable (MapModel, PaddingValues) -> Unit,
 ) {
     var period by rememberSaveable { mutableStateOf(Period.WEEK) }
+    // A day in the period shown, as LocalDate.toEpochDay; null follows today.
+    var shownDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var filter by rememberSaveable { mutableStateOf<JourneyFilter?>(null) }
     var fullMap by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val locale = locale()
-    val shown = journeys.filter { journey -> filter?.matches(journey) ?: true }
+    val firstDay = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
+    val day = shownDay?.let(LocalDate::ofEpochDay)?.takeIf { it < today } ?: today
+    val totals = remember(journeys, today, period, day, firstDay) { Totals.of(journeys, period, today, zone, firstDay, day) }
+    val chosen = remember(journeys, filter) { journeys.filter { journey -> filter?.matches(journey) ?: true } }
+    val shown = remember(chosen, totals, zone) { chosen.filter { it.began.atZone(zone).toLocalDate() in totals } }
+    fun show(date: LocalDate) {
+        shownDay = date.toEpochDay().takeIf { date < today }
+    }
+    // The newest activity before the period, for an empty one: on Monday the week has none yet.
+    val before = remember(chosen, totals, zone) { chosen.map { it.began.atZone(zone).toLocalDate() }.filter { it < totals.start }.maxOrNull() }
+    val earlier = remember(journeys, totals, zone) { journeys.any { it.began.atZone(zone).toLocalDate() < totals.start } }
     val colours = HeatColours(WalkingColor.toArgb(), CyclingColor.toArgb(), TransitColor.toArgb())
-    val heat = remember(journeys, filter, colours) { heatModel(shown, colours) }
+    val heat = remember(shown, colours) { heatModel(shown, colours) }
     val speeds = remember(journeys) { Estimate.speeds(journeys) }
     if (fullMap && heat != null) {
         BackHandler { fullMap = false }
@@ -237,8 +251,6 @@ fun HistoryScreen(
             )
         },
     ) { padding ->
-        val firstDay = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
-        val totals = remember(journeys, today, period, firstDay) { Totals.of(journeys, period, today, zone, firstDay) }
         val months = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMyyyy"), locale)
         val side = Modifier.padding(horizontal = 16.dp)
         LazyColumn(
@@ -246,11 +258,15 @@ fun HistoryScreen(
             contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (heat != null) {
-                item(key = "heatmap") { AllTime(heat, shown, speeds, map, side) { fullMap = true } }
+            item(key = "period") {
+                PeriodCard(
+                    totals, speeds, today, locale, side,
+                    onPeriod = { period = it },
+                    onEarlier = if (earlier) ({ show(totals.start.minusDays(1)) }) else null,
+                    onLater = if (today !in totals) ({ show(totals.end.plusDays(1)) }) else null,
+                )
             }
-            item { PeriodCard(totals, today, locale, side) { period = it } }
-            item {
+            item(key = "activities") {
                 Text(
                     stringResource(R.string.history_activities),
                     style = MaterialTheme.typography.titleMedium,
@@ -258,19 +274,30 @@ fun HistoryScreen(
                     modifier = side.padding(top = 20.dp),
                 )
             }
-            item { Filters(filter) { filter = it } }
+            item(key = "filters") { Filters(filter) { filter = it } }
+            if (heat != null) {
+                item(key = "heatmap") { MapPreview(heat, map, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(200.dp)) { fullMap = true } }
+            }
             if (shown.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.history_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = side.padding(vertical = 16.dp),
-                    )
+                item(key = "empty") {
+                    Column(side.padding(vertical = 12.dp)) {
+                        Text(
+                            stringResource(if (before == null) R.string.history_empty else R.string.history_empty_period),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (before != null) {
+                            OutlinedButton(onClick = { show(before) }, modifier = Modifier.padding(top = 8.dp)) {
+                                Text(stringResource(R.string.history_show_last, shortDate(before, locale)))
+                            }
+                        }
+                    }
                 }
             }
+            // A year's and all activities stand by month; a week or month needs no headings.
+            val headed = period == Period.YEAR || period == Period.ALL
             shown.groupBy { YearMonth.from(it.began.atZone(zone)) }.forEach { (month, list) ->
-                item(key = "month-$month") {
+                if (headed) item(key = "month-$month") {
                     Row(side.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
                         Text(
                             months.format(month).uppercase(locale),
@@ -314,103 +341,115 @@ private fun heatModel(journeys: List<Journey>, colours: HeatColours): MapModel? 
     return MapModel(heat = heat, heatFocus = Heatmap.focus(lines))
 }
 
-/**
- * All time: the heatmap of every way walked, ridden and taken on public
- * transport, in History's three colours, across the screen as on a
- * journey's page; then how many activities, how far and how long, and the
- * speeds that time new walks and rides, with how many journeys taught them
- * ([Estimate.speeds]). A tap on the map calls [onOpen].
- */
+/** The speeds that time new walks and rides, with how many journeys taught them ([Estimate.speeds]). */
 @Composable
-private fun AllTime(heat: MapModel, journeys: List<Journey>, speeds: OwnSpeeds, map: @Composable (MapModel, PaddingValues) -> Unit, side: Modifier, onOpen: () -> Unit) {
-    val recorded = journeys.mapNotNull { it.recorded }
-    Column(Modifier.padding(bottom = 12.dp)) {
-        MapPreview(heat, map, Modifier.fillMaxWidth().height(240.dp), onOpen)
-        Text(
-            stringResource(R.string.history_all_time),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = side.padding(top = 14.dp),
-        )
-        Text(
-            pluralStringResource(
-                R.plurals.history_all_time_totals,
-                recorded.size,
-                recorded.size,
-                Units.distance(recorded.sumOf { it.distanceMetres }),
-                time(recorded.sumOf { it.timerSeconds + it.aboardSeconds }),
-            ),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = side.padding(top = 2.dp),
-        )
-        val locale = locale()
-        fun kmh(speed: OwnSpeed) = String.format(locale, "%.1f", speed.kmh)
-        val walk = speeds.walk.let {
-            if (it.learned) pluralStringResource(R.plurals.history_estimate_walks, it.journeys, kmh(it), it.journeys) else stringResource(R.string.history_estimate_walk, kmh(it))
-        }
-        val ride = speeds.ride.let {
-            if (it.learned) pluralStringResource(R.plurals.history_estimate_rides, it.journeys, kmh(it), it.journeys) else stringResource(R.string.history_estimate_ride, kmh(it))
-        }
-        Text(
-            stringResource(R.string.history_estimates, walk, ride),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = side.padding(top = 2.dp),
-        )
+private fun estimates(speeds: OwnSpeeds, locale: Locale): String {
+    fun kmh(speed: OwnSpeed) = String.format(locale, "%.1f", speed.kmh)
+    val walk = speeds.walk.let {
+        if (it.learned) pluralStringResource(R.plurals.history_estimate_walks, it.journeys, kmh(it), it.journeys) else stringResource(R.string.history_estimate_walk, kmh(it))
     }
+    val ride = speeds.ride.let {
+        if (it.learned) pluralStringResource(R.plurals.history_estimate_rides, it.journeys, kmh(it), it.journeys) else stringResource(R.string.history_estimate_ride, kmh(it))
+    }
+    return stringResource(R.string.history_estimates, walk, ride)
 }
 
 /**
- * The time on foot, by bike and aboard public transport over a week, month
- * or year, with the distances, a bar a day (a month for a year), and the
- * same days of the period before when it had any.
+ * The period's stats: which one, with arrows to the one before and after
+ * (null where there is none), how many activities, how far and how long, a
+ * bar a day (a month for a year, a year for all), the time on foot, by bike
+ * and aboard public transport, and the period before when it had any. All
+ * ends with the speeds learned.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PeriodCard(totals: Totals, today: LocalDate, locale: Locale, modifier: Modifier, onPeriod: (Period) -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                val names = listOf(R.string.history_period_week, R.string.history_period_month, R.string.history_period_year)
-                Period.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = option == totals.period,
-                        onClick = { onPeriod(option) },
-                        shape = SegmentedButtonDefaults.itemShape(index, Period.entries.size),
-                        icon = {},
-                    ) { Text(stringResource(names[index])) }
-                }
+private fun PeriodCard(
+    totals: Totals,
+    speeds: OwnSpeeds,
+    today: LocalDate,
+    locale: Locale,
+    modifier: Modifier,
+    onPeriod: (Period) -> Unit,
+    onEarlier: (() -> Unit)?,
+    onLater: (() -> Unit)?,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val names = listOf(R.string.history_period_week, R.string.history_period_month, R.string.history_period_year, R.string.history_period_all)
+            Period.entries.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = option == totals.period,
+                    onClick = { onPeriod(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, Period.entries.size),
+                    icon = {},
+                ) { Text(stringResource(names[index])) }
             }
-            val title = when (totals.period) {
-                Period.WEEK -> stringResource(R.string.history_week)
-                Period.MONTH -> DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMyyyy"), locale).format(totals.start)
-                Period.YEAR -> totals.start.year.toString()
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-            Total(AppIcons.Walk, WalkingColor, stringResource(R.string.history_walking), time(totals.walkingSeconds) + " · " + Units.distance(totals.walkingMetres))
-            Total(AppIcons.Bike, CyclingColor, stringResource(R.string.history_cycling), time(totals.cyclingSeconds) + " · " + Units.distance(totals.cyclingMetres))
-            Total(AppIcons.Bus, TransitColor, stringResource(R.string.history_transit), time(totals.transitSeconds))
-            Text(
-                stringResource(R.string.history_trip_walks),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Bars(totals, today, locale)
-            if (totals.previousSeconds > 0) {
-                val before = when (totals.period) {
-                    Period.WEEK -> R.string.history_before_week
-                    Period.MONTH -> R.string.history_before_month
-                    Period.YEAR -> R.string.history_before_year
-                }
+        }
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PeriodTitle(totals, today, locale, onEarlier, onLater)
                 Text(
-                    stringResource(before, time(totals.previousSeconds)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    pluralStringResource(R.plurals.history_all_time_totals, totals.activities, totals.activities, Units.distance(totals.metres), time(totals.seconds)),
+                    style = MaterialTheme.typography.titleMedium,
                 )
+                // One year alone is no comparison.
+                if (totals.period != Period.ALL || totals.bars.size > 1) Bars(totals, today, locale)
+                Total(AppIcons.Walk, WalkingColor, stringResource(R.string.history_walking), time(totals.walkingSeconds) + " · " + Units.distance(totals.walkingMetres))
+                Total(AppIcons.Bike, CyclingColor, stringResource(R.string.history_cycling), time(totals.cyclingSeconds) + " · " + Units.distance(totals.cyclingMetres))
+                Total(AppIcons.Bus, TransitColor, stringResource(R.string.history_transit), time(totals.transitSeconds))
+                val notes = buildList {
+                    if (totals.transitSeconds > 0) add(stringResource(R.string.history_trip_walks))
+                    if (totals.previousSeconds > 0) {
+                        val runs = today in totals
+                        val before = when (totals.period) {
+                            Period.WEEK -> if (runs) R.string.history_before_week else R.string.history_before_whole_week
+                            Period.MONTH -> if (runs) R.string.history_before_month else R.string.history_before_whole_month
+                            else -> if (runs) R.string.history_before_year else R.string.history_before_whole_year
+                        }
+                        add(stringResource(before, time(totals.previousSeconds)))
+                    }
+                    if (totals.period == Period.ALL) add(estimates(speeds, locale))
+                }
+                for (note in notes) {
+                    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
 }
+
+/** "This week" over its days, "December 2026", "2026" or "All time", between the arrows. */
+@Composable
+private fun PeriodTitle(totals: Totals, today: LocalDate, locale: Locale, onEarlier: (() -> Unit)?, onLater: (() -> Unit)?) {
+    val days = shortDate(totals.start, locale) + " – " + shortDate(totals.end, locale)
+    val title = when (totals.period) {
+        Period.WEEK -> if (today in totals) stringResource(R.string.history_week) else days
+        Period.MONTH -> DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMyyyy"), locale).format(totals.start)
+        Period.YEAR -> totals.start.year.toString()
+        Period.ALL -> stringResource(R.string.history_all_time)
+    }
+    val under = if (totals.period != Period.WEEK) null else if (today in totals) days else totals.start.year.toString()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (totals.period != Period.ALL) {
+            IconButton(onClick = { onEarlier?.invoke() }, enabled = onEarlier != null) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.history_earlier))
+            }
+        }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            if (under != null) Text(under, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (totals.period != Period.ALL) {
+            IconButton(onClick = { onLater?.invoke() }, enabled = onLater != null) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.history_later))
+            }
+        }
+    }
+}
+
+/** "7 Dec" in the phone's language. */
+private fun shortDate(date: LocalDate, locale: Locale): String =
+    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale).format(date)
 
 @Composable
 private fun Total(icon: ImageVector, color: Color, label: String, value: String) {
@@ -424,8 +463,8 @@ private fun Total(icon: ImageVector, color: Color, label: String, value: String)
 
 /**
  * The bars, each its time on foot, by bike and aboard stacked against the
- * busiest bar, labelled by weekday, every seventh day of a month, or month;
- * today's label in the accent colour.
+ * busiest bar, labelled by weekday, every seventh day of a month, month or
+ * year; today's label in the accent colour.
  */
 @Composable
 private fun Bars(totals: Totals, today: LocalDate, locale: Locale) {
@@ -438,14 +477,20 @@ private fun Bars(totals: Totals, today: LocalDate, locale: Locale) {
         Period.WEEK -> 8.dp
         Period.MONTH -> 2.dp
         Period.YEAR -> 4.dp
+        Period.ALL -> 8.dp
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
         for (bar in bars) {
-            val current = if (totals.period == Period.YEAR) bar.start.month == today.month else bar.start == today
+            val current = when (totals.period) {
+                Period.YEAR -> YearMonth.from(bar.start) == YearMonth.from(today)
+                Period.ALL -> bar.start.year == today.year
+                else -> bar.start == today
+            }
             val label = when (totals.period) {
                 Period.WEEK -> bar.start.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).take(2)
                 Period.MONTH -> bar.start.dayOfMonth.takeIf { (it - 1) % 7 == 0 }?.toString().orEmpty()
                 Period.YEAR -> bar.start.month.getDisplayName(TextStyle.NARROW, locale)
+                Period.ALL -> bar.start.year.toString()
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Canvas(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(3.dp)).background(track)) {

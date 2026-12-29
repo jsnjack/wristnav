@@ -858,6 +858,36 @@ class HistoryTest {
     }
 
     @Test
+    fun earlierPeriodsCompareWithTheWholePeriodBeforeThem() {
+        val zone = ZoneOffset.UTC
+        val today = LocalDate.parse("2026-12-10")
+        val journeys = listOf(
+            recorded(1, "2026-12-10", TravelMode.WALK, 30, 2000.0),
+            recorded(2, "2026-12-06", TravelMode.WALK, 60, 5000.0),
+            recorded(3, "2026-11-30", TravelMode.CYCLE, 25, 7000.0),
+            // The Sunday before: a running week would leave it out on a Thursday.
+            recorded(4, "2026-11-29", TravelMode.WALK, 40, 3000.0),
+            recorded(5, "2025-03-15", TravelMode.CYCLE, 70, 20000.0),
+        )
+        val before = Totals.of(journeys, Period.WEEK, today, zone, day = LocalDate.parse("2026-12-06"))
+        assertEquals(LocalDate.parse("2026-11-30"), before.start)
+        assertTrue(LocalDate.parse("2026-12-06") in before)
+        assertFalse(today in before)
+        assertEquals(2, before.activities)
+        assertEquals(12000.0, before.metres, 0.0)
+        assertEquals(40 * 60L, before.previousSeconds)
+        val november = Totals.of(journeys, Period.MONTH, today, zone, day = LocalDate.parse("2026-11-30"))
+        assertEquals(65 * 60L, november.seconds)
+
+        // Everything, a bar a year.
+        val all = Totals.of(journeys, Period.ALL, today, zone)
+        assertEquals(5, all.activities)
+        assertEquals(listOf(70 * 60L, 155 * 60L), all.bars.map { it.seconds })
+        assertEquals(0L, all.previousSeconds)
+        assertEquals(1, Totals.of(emptyList(), Period.ALL, today, zone).bars.size)
+    }
+
+    @Test
     fun aRestoredWalkWithTheSameRouteIdStaysApart() = runBlocking {
         // Restored from backup on a new phone, whose route ids began again.
         val old = Journey(1, t0.minusSeconds(30 * 86_400L), TravelMode.WALK, station, routeIds = listOf(5))
