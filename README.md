@@ -139,8 +139,12 @@ route at any time, and **Stop** to end the navigation.
 | BACK | the next page: the map, on a trip the departures or stops, and the data page (arrival time, distance and time left, activity timer); before a route arrives, exit |
 | START | the menu: Pause or Resume, End walk or Save to Garmin; on a trip by public transport also I'm on board, I took another, Other ways, I got off and more; before a route arrives, Free ride or Free walk. Nothing changes until you choose |
 
-A thin line at the edge of the screen marks each button that does something on
-the page.
+When you probably need a button, it lights up green with a word: **Trains** near a
+station, **I'm on board** when your train leaves, **I got off** at your stop, and
+**Resume** while paused. For START, press it twice.
+
+A small phone left of the time means that the phone's GPS guides you, and a
+crossed-out pin that there is no GPS.
 
 ### Free ride
 

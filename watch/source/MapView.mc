@@ -197,7 +197,7 @@ class MapView extends WatchUi.View {
         } else {
             drawMap(dc);
         }
-        Buttons.draw(dc, _c.buttonNames(), _c.namesShown(), page == RideDiagnostics.TIMETABLE && _c.showsList(), _muted, _bg);
+        drawButtons(dc, page);
         // The heartbeat logs what frames cost on the watch itself.
         _c.pageFrame(page, began);
     }
@@ -228,6 +228,51 @@ class MapView extends WatchUi.View {
             _clockText = clockAt(epoch);
         }
         return _clockText;
+    }
+
+    //! The button the walker probably needs now, and the names of the others
+    //! while they show.
+    private function drawButtons(dc as Dc, page as Number) as Void {
+        var lit = _c.suggestion();
+        if (_c.namesShown()) {
+            Buttons.draw(dc, _c.buttonNames(), lit != null ? lit[0] : -1, page == RideDiagnostics.TIMETABLE && _c.showsList(), _muted, _bg);
+        }
+        if (lit == null) {
+            return;
+        }
+        if (lit[0] == Buttons.BACK) {
+            // In the scale bar's place, above the panel.
+            Buttons.light(dc, Buttons.BACK, lit[1], 173, _accent, _bg);
+        } else if (page == RideDiagnostics.TIMETABLE && _c.guidance.ridePhase < RidePhase.ABOARD && !_c.isPaused()) {
+            Buttons.lightNamed(dc, lit[1], 231, _accent, _bg, _bg);
+        } else if (page == RideDiagnostics.DATA) {
+            // Over the next turn, which the map shows. The strip is dark in both palettes.
+            Buttons.lightNamed(dc, lit[1], 36, 0x55FF55, Graphics.COLOR_BLACK, COLOR_PANEL);
+        } else if (_c.currentToast() == null && (page != RideDiagnostics.MAP || _c.gpsHint() == null)) {
+            // A message on the map needs the room.
+            Buttons.light(dc, Buttons.START, lit[1], 73, _accent, _bg);
+        }
+    }
+
+    //! Left of a time of this width in the middle at y, only when the watch's
+    //! own GPS does not guide: a phone while the phone's does, or a crossed
+    //! pin without any. The map, a free ride and a ride by the timetable say
+    //! the latter in words.
+    private function drawSource(dc as Dc, y as Number, width as Number, inWords as Boolean) as Void {
+        var x = CX - width / 2 - 13;
+        if (_c.gpsSearching()) {
+            if (!inWords) {
+                Draw.noGps(dc, x, y, _fg, _bg);
+            }
+        } else if (_c.fromPhone && _c.hasFreshFix()) {
+            Draw.phone(dc, x, y, true, _fg);
+        }
+    }
+
+    //! The time of day, with whose GPS guides if not the watch's (drawSource).
+    private function drawClockAndSource(dc as Dc, y as Number, inWords as Boolean) as Void {
+        drawClock(dc, y, Graphics.FONT_MEDIUM);
+        drawSource(dc, y, dc.getTextWidthInPixels(timeNow(), Graphics.FONT_MEDIUM), inWords);
     }
 
     //! The time of day at the top of a page without a map.
@@ -365,7 +410,7 @@ class MapView extends WatchUi.View {
     //! The top of every page in a station or aboard: the time of day, and
     //! the phone's icon without it, when the times are the last it sent.
     private function drawRideTop(dc as Dc) as Void {
-        drawClock(dc, CLOCK_Y, Graphics.FONT_MEDIUM);
+        drawClockAndSource(dc, CLOCK_Y, _c.guidance.ridePhase >= RidePhase.ABOARD && _c.guidance.rideByClock);
         if (!_c.isPhoneConnected()) {
             Draw.phone(dc, CX + 50, CLOCK_Y, false, _fg);
         }
@@ -980,7 +1025,10 @@ class MapView extends WatchUi.View {
             drawWayBack(dc);
         }
         drawWalker(dc);
-        drawScaleBar(dc);
+        var lit = _c.suggestion();
+        if (lit == null || lit[0] != Buttons.BACK) {
+            drawScaleBar(dc);
+        }
         drawTopLine(dc, offRoute, connected);
         if (_c.gpsSearching()) {
             // After the top line, whose strip would hide the ring.
@@ -1488,7 +1536,8 @@ class MapView extends WatchUi.View {
         }
         dc.setColor(_bg, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 0, 260, TOP_HEIGHT);
-        drawClock(dc, CLOCK_Y, Graphics.FONT_MEDIUM);
+        drawClockAndSource(dc, CLOCK_Y, true);
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         var labelWidth = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
         var width = labelWidth + dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 12;
         var left = CX - width / 2 + 6;
@@ -1498,10 +1547,6 @@ class MapView extends WatchUi.View {
         if (!connected) {
             var px = CX - width / 2 - 10;
             Draw.phone(dc, px, TOP_LINE_Y, false, _fg);
-        }
-        if (_c.recorder.hasSession() && !_c.recorder.isRecording()) {
-            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(CX + width / 2 + 8, TOP_LINE_Y, 5);
         }
     }
 
@@ -1569,7 +1614,7 @@ class MapView extends WatchUi.View {
         drawField(dc, 180, 60, "LEFT km", (left / 1000.0f).format(left < 9995.0f ? "%.2f" : "%.1f"));
         drawField(dc, 80, 138, "LEFT min", minutes.format("%d"));
         drawField(dc, 180, 138, _c.isPaused() ? "PAUSED" : "TIMER", timer);
-        drawClock(dc, 228, Graphics.FONT_MEDIUM);
+        drawClockAndSource(dc, 228, false);
     }
 
     //! A free ride or walk: the recording's numbers left of the time of day
@@ -1642,6 +1687,9 @@ class MapView extends WatchUi.View {
         var stuck = hint != null && !hint.equals(_c.NO_GPS);
         dc.setColor(stuck ? _warn : _muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, FREE_TOP_Y, Graphics.FONT_XTINY, stuck ? _c.NO_GPS : text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (!_c.ended) {
+            drawSource(dc, FREE_TOP_Y, dc.getTextWidthInPixels(text, Graphics.FONT_XTINY), true);
+        }
     }
 
     //! The free ride's numbers: the speed now, or on a walk the pace, over
@@ -1654,7 +1702,8 @@ class MapView extends WatchUi.View {
             speed = _c.currentSpeed();
         }
         var metres = _c.recordedMetres();
-        drawFreeTop(dc, Format.clock(info != null && info.timerTime != null ? info.timerTime as Number : 0));
+        var timer = Format.clock(info != null && info.timerTime != null ? info.timerTime as Number : 0);
+        drawFreeTop(dc, _c.isPaused() ? "Paused · " + timer : timer);
         // A pace is wider, and smaller it does not read as the time of day.
         drawValue(dc, 78, ride ? Format.speed(speed) : Format.pace(speed), ride ? "km/h" : "min/km",
             ride ? Graphics.FONT_NUMBER_MEDIUM : Graphics.FONT_NUMBER_MILD);

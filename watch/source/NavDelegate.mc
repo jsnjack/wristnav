@@ -161,8 +161,16 @@ function showRideMenu(c as NavController) as Void {
         menu.addItem(new WatchUi.MenuItem("I'm back at", missed.exitName(), :back, null));
         menu.addItem(new WatchUi.MenuItem("Walk from here", null, :walkOn, null));
     } else if (aboard) {
+        // The lit button's word comes first (NavController.suggestion).
+        var off = new WatchUi.MenuItem("I got off", null, :gotOff, null);
+        var near = c.guidance.ridePhase >= RidePhase.NEXT_OFF;
+        if (near) {
+            menu.addItem(off);
+        }
         menu.addItem(new WatchUi.MenuItem("We are at...", "Set the stop", :atStop, null));
-        menu.addItem(new WatchUi.MenuItem("I got off", null, :gotOff, null));
+        if (!near) {
+            menu.addItem(off);
+        }
         menu.addItem(new WatchUi.MenuItem("Not on board", null, :notAboard, null));
     } else if (ride != null) {
         menu.addItem(new WatchUi.MenuItem("I'm on board", c.vehicle(ride.current) + c.platformText(ride.current), :gotOn, null));

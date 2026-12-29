@@ -93,7 +93,10 @@ From 0.26 to 0.38.2 the map showed neither the arrival nor the time left,
 which riders missed; the minutes left are on the data page. The
 time of day stands on every page, in the watch's 12 or 24 hour format, and
 redraws when the minute changes. Beside it a phone icon shows only when the
-phone is out of reach, and a grey dot only while the recording is paused. The
+phone is out of reach. Left of the time one sign shows only when the watch's own
+GPS does not guide (`MapView.drawSource`): a phone while the phone's GPS does,
+or a crossed-out pin without any GPS, except where the page says that in words, as the map does.
+No dot shows the recording: a red one would look like an error. The
 first route's toast names what the recording counts as ("Route received:
 walk" or "Route received: ride", `NavController.recordsRide`), so a walk sent
 as a ride shows at the start.
@@ -159,11 +162,26 @@ left it paused.
 
 On the summary page any button closes the app.
 
-A thin grey line at the edge marks each button that works on the page
-(`Buttons.draw`, from `NavController.buttonNames`, so mark and action cannot
-differ). It is much smaller than Garmin's own mark on purpose. The names beside the
-lines cover a part of the page, so they come by themselves only the first three times
-a button opens that kind of page, counted in storage, and never over a
+**The button needed now** lights up green beside its place, with a word
+(`NavController.suggestion`, `Buttons.light`); otherwise the screen says nothing about
+buttons:
+
+| Moment | Button | Word |
+|--------|--------|------|
+| on the map within 1 km of a stop | BACK | what it opens: Trains, Trams, Metros, Buses, or Station for the way through it |
+| at the stop, from a minute before the departure followed until it is gone | START | I'm on board |
+| from the last stop before the walker's | START | I got off |
+| the recording is paused | START | Resume |
+
+START's word is the first line of the menu it opens, so START twice does it, and a
+stray press still changes nothing. On the departures and the data page the lit
+button is named ("START: I'm on board") at the bottom or in the green strip, because there is no
+room beside its place. On the map it waits for a toast to go. The first page, the arrival page and a free ride say
+it in their own lines. Version 0.48 marked every working button with a thin grey
+line instead, which said that a button worked but not what it did.
+
+The names of all buttons cover a part of the page, so they come by themselves only the first three
+times a button opens that kind of page, counted in storage, and never over a
 toast, an alert or a list that opened by itself. While the recording is paused, "Paused"
 stands where a toast would (`NavController.notice`), and over the timer on the data page.
 
@@ -225,7 +243,7 @@ over the distance; the timer small at the top; and a bar across the bottom.
 
 The bar (`NavController.freeLine`) shows the first of these that holds: a
 toast; "Open phone app" or "Phone power save", with "No GPS" at the top instead
-of the timer; "No GPS" when the rider can do nothing about it; "Ride paused"; "Finding GPS…", with the GPS ring; the street
+of the timer; "No GPS" when the rider can do nothing about it; "START: resume" while paused, with "Paused" beside the timer; "Finding GPS…", with the GPS ring; the street
 the phone named; "Phone GPS"; the way back to the start in a straight line
 from 50 m on ("810 m to start"); "Free ride". It is green, amber when the
 rider has something to do, and black on a light screen (white on a dark one)

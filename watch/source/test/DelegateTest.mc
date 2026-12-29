@@ -1,7 +1,9 @@
 import Toybox.Application;
+import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.System;
 import Toybox.Test;
+import Toybox.Time;
 import Toybox.WatchUi;
 
 (:test)
@@ -184,4 +186,68 @@ function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as 
     WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     Application.Storage.deleteValue("free.ride");
     return true;
+}
+
+//! One button lights up only when the walker probably needs it, and START's
+//! word is what its menu begins with: nothing on the way, the last minute
+//! before the train, the walker's stop, and a pause.
+(:test)
+function delegateLightsTheButtonNeededNow(logger as Logger) as Boolean {
+    var bitmap = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get() as Graphics.BufferedBitmap;
+    var c = new NavController();
+    var view = new MapView(c);
+    // The first page says itself what START offers.
+    Test.assert(c.suggestion() == null);
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    Test.assert(c.suggestion() == null);
+    c.pauseRecording();
+    var lit = c.suggestion() as [Number, String];
+    Test.assertEqual(lit[0], Buttons.START);
+    Test.assertEqual(lit[1], "Resume");
+    c.clearExpiredToast(c.millis() / 1000 + 60);
+    view.onUpdate(bitmap.getDc());
+
+    c = StationFixtures.underground();
+    view = new MapView(c);
+    // Departs at 300, and nothing lights up long before.
+    Fixtures.rideTickAt(c, 200);
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.WAITING);
+    Test.assert(c.suggestion() == null);
+    Fixtures.rideTickAt(c, 245);
+    lit = c.suggestion() as [Number, String];
+    Test.assertEqual(lit[0], Buttons.START);
+    Test.assertEqual(lit[1], "I'm on board");
+    view.onUpdate(bitmap.getDc());
+    c.gotOn();
+    c.atStop(0);
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.ABOARD);
+    Test.assert(c.suggestion() == null);
+    // The stop before the walker's.
+    c.atStop(1);
+    // By the timetable, once it has stood there a while.
+    Fixtures.rideTickAt(c, 285);
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.NEXT_OFF);
+    lit = c.suggestion() as [Number, String];
+    Test.assertEqual(lit[1], "I got off");
+    view.onUpdate(bitmap.getDc());
+    c.gotOff();
+    return c.suggestion() == null;
+}
+
+//! On the map near a stop BACK lights up with what it opens; on the page it
+//! opened nothing does.
+(:test)
+function delegateLightsBackNearAStop(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.clockShift = RIDE_T0 - Time.now().value();
+    c.onMessage(Fixtures.tripMessage(RIDE_T0));
+    Test.assert(!c.showsRide() && !c.showData);
+    var lit = c.suggestion() as [Number, String];
+    Test.assertEqual(lit[0], Buttons.BACK);
+    Test.assertEqual(lit[1], "Metros");
+    var bitmap = Graphics.createBufferedBitmap({:width => 260, :height => 260}).get() as Graphics.BufferedBitmap;
+    new MapView(c).onUpdate(bitmap.getDc());
+    new NavDelegate(c).onBack();
+    Test.assert(c.showsRide());
+    return c.suggestion() == null;
 }

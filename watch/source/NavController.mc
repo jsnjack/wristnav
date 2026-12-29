@@ -179,6 +179,8 @@ class NavController {
     const OPEN_METRES = 200.0f;
     //! On the map the next departure replaces the arrival time from here.
     const SOON_METRES = 1000.0f;
+    //! "I'm on board" lights up this long before the departure.
+    const LEAVING_SECONDS = 60;
     //! The buttons' names show this long, and by themselves this often on each page.
     const NAMES_SECONDS = 3;
     const NAMES_TIMES = 3;
@@ -232,8 +234,8 @@ class NavController {
     public var ridePage as Boolean = false;
     // Until when the buttons' names show, as now() counts; -1 for not.
     private var _namesUntil as Number = -1;
-    // The names showed at the last look (tick).
-    private var _namesDrawn as Boolean = false;
+    // The names, the lit button's word and the GPS sign at the last look (tick).
+    private var _cuesDrawn as String = "";
     //! The trips "Other ways" offers, [leaves, arrives, lines, platform] each,
     //! and that the walker waits for them.
     public var options as Array<Array> = [] as Array<Array>;
@@ -1404,7 +1406,7 @@ class NavController {
             return [phoneSavesPower() ? "Phone power save" : phoneGpsNeedsApp() ? "Open phone app" : NO_GPS, FreeLine.WARNING];
         }
         if (!recorder.isRecording()) {
-            return [Format.capital(activityWord()) + " paused", FreeLine.WARNING];
+            return ["START: resume", FreeLine.WARNING];
         }
         if (gpsSearching()) {
             return ["Finding GPS…", FreeLine.PLACE];
@@ -1453,7 +1455,7 @@ class NavController {
     }
 
     //! What the page shows in a toast's place: the toast, or that the
-    //! recording is paused, which only a dot told before.
+    //! recording is paused.
     function notice() as String? {
         var text = currentToast();
         return text != null ? text : isPaused() && !ended ? "Paused" : null;
@@ -1985,8 +1987,10 @@ class NavController {
             rememberMap();
             redraw = true;
         }
-        if (namesShown() != _namesDrawn) {
-            _namesDrawn = !_namesDrawn;
+        var lit = suggestion();
+        var cues = (namesShown() ? "n" : "") + (gpsSearching() ? "x" : fromPhone && hasFreshFix() ? "p" : "") + (lit != null ? lit[1] : "");
+        if (!cues.equals(_cuesDrawn)) {
+            _cuesDrawn = cues;
             redraw = true;
         }
         if (!clearExpiredToast(now())) {
@@ -2301,7 +2305,7 @@ class NavController {
         var next = pageAfter();
         var ride = guidance.nextRide();
         var back = next == Page.DATA ? "Numbers" : next == Page.STATION ? "Station" : next == Page.MAP ? "Map"
-            : ride != null && guidance.ridePhase < RidePhase.ABOARD ? "Departures" : "Stops";
+            : ride != null && guidance.ridePhase < RidePhase.ABOARD ? vehicles(ride.current.kind) : "Stops";
         if (showData || missed != null) {
             return [null, null, "Menu", missed != null && showData ? "Way back" : back];
         }
@@ -2312,6 +2316,50 @@ class NavController {
             return guidance.ridePhase < RidePhase.ABOARD ? ["Earlier", "Later", "Menu", back] : ["Stops", "Stops", "Menu", back];
         }
         return ["Zoom in", "Zoom out", "Menu", back];
+    }
+
+    //! "Trains": what the list of departures shows.
+    private function vehicles(kind as Number) as String {
+        switch (kind) {
+            case RideKind.BUS: return "Buses";
+            case RideKind.METRO: return "Metros";
+            case RideKind.TRAM: return "Trams";
+            case RideKind.TRAIN: return "Trains";
+            case RideKind.FERRY: return "Ferries";
+        }
+        return "Departures";
+    }
+
+    //! The button the walker probably needs now, [Buttons.START or
+    //! Buttons.BACK, its word], or null: Resume while paused, "I got off" from
+    //! the last stop before the walker's, "I'm on board" in the last minute
+    //! before the departure followed, and on the map near a stop the page with
+    //! the departures or the way through the station. START's word is the
+    //! first line of the menu it opens. A page that says it itself has none:
+    //! the first, the arrival's and a free ride's.
+    function suggestion() as [Number, String]? {
+        if (ended || guidance.route == null || showsArrival()) {
+            return null;
+        }
+        if (isPaused()) {
+            return [Buttons.START, "Resume"];
+        }
+        var ride = guidance.nextRide();
+        if (ride == null || missed != null) {
+            return null;
+        }
+        if (guidance.ridePhase >= RidePhase.NEXT_OFF) {
+            return [Buttons.START, "I got off"];
+        }
+        var left = ride.current.departs - epochNow();
+        if ((guidance.ridePhase == RidePhase.WAITING || guidance.held) && guidance.ridePhase < RidePhase.ABOARD
+                && left < LEAVING_SECONDS && left > -ride.GONE_SECONDS) {
+            return [Buttons.START, "I'm on board"];
+        }
+        if (nearRide() != null && !showData && !showsStation() && !showsRide()) {
+            return [Buttons.BACK, buttonNames()[Buttons.BACK] as String];
+        }
+        return null;
     }
 
     //! Shows the buttons' names for NAMES_SECONDS, after a toast that shows:

@@ -1019,7 +1019,7 @@ function freeRideTextsFit(logger as Logger) as Boolean {
     var bitmap = Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap;
     var dc = bitmap.getDc();
     var view = new MapView(new NavController());
-    var texts = ["Open phone app", "Phone power save", "No GPS", "Finding GPS…", "Phone GPS", "Walk paused", "No phone", "Sending to phone"];
+    var texts = ["Open phone app", "Phone power save", "No GPS", "Finding GPS…", "Phone GPS", "START: resume", "No phone", "Sending to phone"];
     for (var i = 0; i < texts.size(); i++) {
         Test.assertMessage(view.barFont(dc, texts[i]) != Graphics.FONT_XTINY, texts[i]);
     }
@@ -1508,7 +1508,7 @@ function controllerNamesThePlaceInTheBottomLine(logger as Logger) as Boolean {
     Test.assertEqual(c.freeLine()[0], "Overtoom");
     Test.assertEqual(c.freeLine()[1], FreeLine.PLACE);
     c.pauseRecording();
-    Test.assertEqual(c.freeLine()[0], "Ride paused");
+    Test.assertEqual(c.freeLine()[0], "START: resume");
     Test.assertEqual(c.freeLine()[1], FreeLine.WARNING);
     c.showToast("Now in Oud-West");
     Test.assertEqual(c.freeLine()[0], "Now in Oud-West");

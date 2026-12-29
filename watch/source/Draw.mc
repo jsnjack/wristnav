@@ -240,6 +240,22 @@ module Draw {
         }
     }
 
+    //! No GPS: a map pin crossed out. Not in red, for underground it is no fault.
+    function noGps(dc as Dc, cx as Number, cy as Number, color as Number, back as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawCircle(cx, cy - 2, 4);
+        dc.setPenWidth(1);
+        dc.fillPolygon([[cx - 5, cy], [cx + 5, cy], [cx, cy + 8]]);
+        dc.setColor(back, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(5);
+        dc.drawLine(cx - 7, cy - 7, cx + 7, cy + 7);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        dc.drawLine(cx - 7, cy - 7, cx + 7, cy + 7);
+        dc.setPenWidth(1);
+    }
+
     //! The phone icon in color, crossed out when the phone is not connected.
     function phone(dc as Dc, cx as Number, cy as Number, connected as Boolean, color as Number) as Void {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
