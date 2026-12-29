@@ -20,6 +20,7 @@ import io.github.jsnjack.wristnav.streets.StreetsException
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.track.TrackRoute
 import io.github.jsnjack.wristnav.transit.LineTimes
+import io.github.jsnjack.wristnav.transit.LivePlatforms
 import io.github.jsnjack.wristnav.transit.RideLeg
 import io.github.jsnjack.wristnav.transit.StationGuide
 import io.github.jsnjack.wristnav.transit.TransitKind
@@ -166,6 +167,8 @@ class NavigationSession(
     private val explorer: Explorer? = null,
     /** The seconds between stops, learned from the walker's rides. */
     private val lineTimes: LineTimes = LineTimes(),
+    /** The platforms trains really leave from; null where nothing knows them. */
+    private val platforms: LivePlatforms? = null,
 ) {
     private val mutableState = MutableStateFlow(NavState())
     val state: StateFlow<NavState> = mutableState
@@ -897,6 +900,7 @@ class NavigationSession(
         }
         if (request.routeId != routeId || phase != Phase.NAVIGATING) return
         offered = trips.filter { trip -> trip.rides.none { it.cancelled } }.sortedBy { it.end }.take(Protocol.MAX_OPTIONS)
+            .map { platforms?.applied(it) ?: it }
         log("other ways: ${offered.size} in ${since(began)} s")
         watch.send(Protocol.optionsMessage(routeId, offered))
     }
@@ -996,12 +1000,31 @@ class NavigationSession(
         log("departures: ${found.size} for ride ${index + 1}, ${found.count { it.realTime }} live, in ${since(began)} s")
         // Those that left long ago make room.
         val known = departures[index].orEmpty().filter { count > Transitous.DEPARTURES || it.start >= from.minusSeconds(EARLY_SECONDS) }
-        departures[index] = Transitous.merged(known, found, from)
+        val rides = platforms?.applied(found) ?: found
+        departures[index] = Transitous.merged(known, rides, from)
+        sendFound(index, rides, from)
+        // On board the platform to leave from no longer matters.
+        if (platforms != null && boarded?.ride != index) scope.launch { checkPlatforms(platforms, index, found, rides, from) }
+    }
+
+    /** Reads the real platforms when it is time to, and sends the departures [found] again if one differs from those [sent]. */
+    private suspend fun checkPlatforms(platforms: LivePlatforms, index: Int, found: List<RideLeg>, sent: List<RideLeg>, from: Instant) {
+        val id = routeId
+        if (!platforms.refresh(found) || id != routeId || phase != Phase.NAVIGATING) return
+        val rides = platforms.applied(found)
+        if (rides == sent) return
+        log("platforms: ${rides.zip(sent).count { (a, b) -> a != b }} of ride ${index + 1} changed")
+        departures[index] = Transitous.merged(departures[index].orEmpty(), rides, from)
+        sendFound(index, rides, from)
+    }
+
+    /** Sends an answer of the planner to a request from [from] on. */
+    private fun sendFound(index: Int, found: List<RideLeg>, from: Instant) {
         if (found.size > Transitous.DEPARTURES) {
             sendDepartures(index, found)
         } else {
             val route = mutableState.value.route ?: return
-            route.rides.getOrNull(index)?.let { watch.send(Protocol.departuresMessage(id, index, route, it, found.map(lineTimes::timed), from)) }
+            route.rides.getOrNull(index)?.let { watch.send(Protocol.departuresMessage(routeId, index, route, it, found.map(lineTimes::timed), from)) }
         }
     }
 

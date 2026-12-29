@@ -47,6 +47,8 @@ import io.github.jsnjack.wristnav.track.Gpx
 import io.github.jsnjack.wristnav.track.Track
 import io.github.jsnjack.wristnav.track.TrackException
 import io.github.jsnjack.wristnav.transit.LineTimes
+import io.github.jsnjack.wristnav.transit.LivePlatforms
+import io.github.jsnjack.wristnav.transit.OpenOv
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitWhen
 import io.github.jsnjack.wristnav.transit.TransitousPlanner
@@ -227,6 +229,7 @@ class Navigator(private val context: Context) {
         history = HistoryRecorder(history, scope, freeNames, gpsLog::walk) { Log.i(WatchLink.TAG, it) },
         explorer = explorer,
         lineTimes = lineTimes,
+        platforms = LivePlatforms(OpenOv(http), SystemClock::elapsedRealtime) { Log.i(WatchLink.TAG, it) },
     )
 
     /** The app is on the screen ([shown], [hidden]). */

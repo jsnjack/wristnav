@@ -16,7 +16,10 @@ import io.github.jsnjack.wristnav.streets.StreetData
 import io.github.jsnjack.wristnav.streets.StreetKind
 import io.github.jsnjack.wristnav.streets.StreetSource
 import io.github.jsnjack.wristnav.streets.Way
+import io.github.jsnjack.wristnav.transit.LivePlatforms
+import io.github.jsnjack.wristnav.transit.OpenOv
 import io.github.jsnjack.wristnav.transit.RideLeg
+import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.TransitOptions
 import io.github.jsnjack.wristnav.transit.TransitPlanner
 import io.github.jsnjack.wristnav.transit.TransitPreference
@@ -29,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -113,9 +117,10 @@ class TransitSessionTest {
         streets: FakeStreets = FakeStreets(),
         watch: Watch = Watch(),
         router: Router = noRouter,
+        platforms: LivePlatforms? = null,
     ): NavigationSession {
         var id = 100
-        return NavigationSession(router, streets, watch, scope, { id++ }, transit = planner)
+        return NavigationSession(router, streets, watch, scope, { id++ }, transit = planner, platforms = platforms)
     }
 
     @Test
@@ -305,6 +310,33 @@ class TransitSessionTest {
         session.onWatchMessage(WatchMessage.Options(routes().last()["id"] as Int, here, 0, off = true))
         assertEquals(here, planner.requests.last().first)
         assertEquals(emptyList<Any>(), watch.sent.last()["list"])
+    }
+
+    @Test
+    fun aChangedPlatformGoesToTheWatchAsSoonAsItIsKnown() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val trip = metro.trips.first().let { trip -> trip.copy(legs = trip.legs.map { if (it is RideLeg) it.copy(tripId = "planned") else it }) }
+        val planner = FakePlanner(TripPage(listOf(trip)))
+        // The planner keeps to the planned platform; the feed has another (LivePlatformsTest).
+        planner.departures = { listOf(it.copy(kind = TransitKind.TRAIN, tripId = "20261229_17:40_nl-OpenOV_399192190", from = it.from.copy(id = "nl-OpenOV_2992208", platform = "1"))) }
+        val watch = Watch()
+        val feed = OpenOv.parse(javaClass.getResource("/routes/openov-trains.pb")!!.readBytes())
+        var reads = 0
+        val platforms = LivePlatforms({ reads++; feed }, { 0 }, { trip.rides.first().start.minusSeconds(600) })
+        val session = session(scope, planner, watch = watch, platforms = platforms)
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions())
+        session.chooseTrip(trip)
+        session.send()
+        session.departuresJob!!.join()
+        yield()
+        fun told() = watch.sent.filter { it["t"] == "deps" && it["ride"] == 0 }.map { ((it["list"] as List<*>).single() as List<*>)[5] }
+        assertEquals(listOf("1", "2"), told())
+        // The next answer of the planner does not take it back.
+        val id = watch.sent.last { it["t"] == "route" }["id"] as Int
+        session.onWatchMessage(WatchMessage.Departures(id, 0, trip.rides.first().start.minusSeconds(60)))
+        yield()
+        assertEquals(listOf("1", "2", "2"), told())
+        assertEquals(1, reads)
     }
 
     @Test

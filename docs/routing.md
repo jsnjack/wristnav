@@ -492,6 +492,33 @@ that arrives first. "Other ways" on the watch makes the same request and lets
 the walker choose (`NavigationSession.offerWays`). A trip is on the walk's grid like any route, so one
 whose points reach more than 32 km from its start is TOO_FAR.
 
+### Changed platforms
+
+The planner has live times but never shows that a train leaves from another platform. On
+29 December 2026, 13 of about 300 trains at five stations did. The Dutch feed
+that Transitous reads has them, in an extension of OVapi's that MOTIS does not use
+(field 1003 of a stop's update: 2 the planned platform, 3 the real one, 4 the
+station). So the phone reads that feed itself
+(`transit/LivePlatforms.kt`): `gtfs.openov.nl/gtfs-rt/trainUpdates.pb`, free,
+CC0 and without a key.
+
+The feed has every train of the country in one file of 1.8 MB (compressed),
+so it is read only while a Dutch train the walker can take leaves within 20
+minutes, and at most every 110 seconds: up to about 18 MB for a train ride, and
+nothing for a metro, tram or bus. The planner's departures go to the watch
+first; when the feed then changes a platform they go again.
+
+A train is matched by its day and trip id, which the planner takes from the
+same source (`nl-OpenOV_`), and by the station rather than the stop id, for
+a moved train has the new platform's stop id. A change counts only when the
+feed's planned platform is the planner's too, so a wrong match cannot send the walker
+to a wrong platform.
+
+It is not complete: that evening the IC5, IC6 and IC15 left Utrecht from
+platforms 8 and 9 while the feed kept 11 and 12, and 4 of 6 cancelled trains
+looked normal. Checked live against the railway's own board, 62 of 67 platforms
+were right, 58 without the feed. The board on the station decides.
+
 ### Inside stations
 
 `StationGuide` reads the way through each metro and train station from the

@@ -542,7 +542,7 @@ object VectorTile {
 }
 
 /** Just enough of a protobuf reader for vector tiles. */
-private class Proto(private val data: ByteArray) {
+internal class Proto(private val data: ByteArray) {
     private var pos = 0
 
     fun more() = pos < data.size

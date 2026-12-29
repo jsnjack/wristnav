@@ -305,7 +305,8 @@ as "left 10:52" (`Ride.listed`), so a walker who comes down to the platform sees
 which one just went. The phone sends 20 departures at first, about two hours
 of a metro line, and 20 more each time the walker scrolls within three of the
 end (`NavController.askMoreDepartures`); the watch keeps 40. When the platform
-of the followed departure changes, the watch buzzes and says "Now platform 7". With
+of the followed departure changes, the watch buzzes and says "Now platform 7"; for Dutch trains the phone
+reads the real platforms itself ([routing.md](routing.md#changed-platforms)). With
 live times the rows move with the vehicles; a departure without them keeps
 the timetable's. In Transitous, metro 52 had live times for the departures of
 the next 20 minutes and not for later ones (17 December 2026), so asking

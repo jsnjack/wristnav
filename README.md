@@ -224,7 +224,7 @@ Tap the gear in the search bar. Changes apply from the next route.
 | What | Service |
 |------|---------|
 | Walking and cycling routes | [BRouter](https://brouter.de), and Valhalla and OSRM on the FOSSGIS servers, in the order set in Settings |
-| Public transport | [Transitous](https://transitous.org), with timetables from the operators |
+| Public transport | [Transitous](https://transitous.org), with timetables from the operators, and [OpenOV](https://gtfs.openov.nl) for changed platforms of Dutch trains |
 | Search and place names | Photon by komoot, with Android's geocoder for quick suggestions and Nominatim when Photon fails |
 | The map on the phone and the streets on the watch | [OpenFreeMap](https://openfreemap.org) |
 
@@ -235,7 +235,9 @@ What leaves the phone:
   Transitous gets them rounded to about 10 m. When the watch asks for a new
   route, your position goes to the routing servers, or on a public transport
   trip to Transitous, which the phone also asks about once a minute for the
-  departures between your stops.
+  departures between your stops. Shortly before a Dutch train leaves, the phone
+  downloads OpenOV's list of all trains, which says nothing about yours: up to
+  about 18 MB per train ride.
 - What you type in the search bar goes to Photon with your position (or the
   destination's, when you search for a start) rounded to about 1 km, and to
   Android's geocoder (Google's on most phones) with an area of about 30 km
