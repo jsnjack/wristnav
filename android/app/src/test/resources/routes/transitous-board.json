@@ -1,0 +1,1158 @@
+{
+ "stopTimes": [
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Den Helder",
+   "agencyName": "NS",
+   "tripId": "20261229_16:13_nl-OpenOV_408703737",
+   "routeShortName": "IC28",
+   "displayName": "IC28",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992238",
+    "lat": 52.389182999999996,
+    "lon": 4.8384113,
+    "arrival": "2026-12-29T16:45:00Z",
+    "departure": "2026-12-29T16:45:00Z",
+    "track": "4",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Zaandam",
+     "stopId": "nl-OpenOV_2994267",
+     "lat": 52.43849,
+     "lon": 4.814055399999999,
+     "level": 0.0,
+     "arrival": "2026-12-29T16:52:00Z",
+     "departure": "2026-12-29T16:52:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Castricum",
+     "stopId": "nl-OpenOV_2992451",
+     "lat": 52.545723,
+     "lon": 4.6588563999999995,
+     "arrival": "2026-12-29T17:04:00Z",
+     "departure": "2026-12-29T17:04:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Nijmegen",
+   "agencyName": "NS",
+   "tripId": "20261229_16:34_nl-OpenOV_399192206",
+   "routeShortName": "IC28",
+   "displayName": "IC28",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992239",
+    "lat": 52.389089999999996,
+    "lon": 4.838402,
+    "level": 0.0,
+    "arrival": "2026-12-29T16:46:00Z",
+    "departure": "2026-12-29T16:46:00Z",
+    "track": "5",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992189",
+     "lat": 52.378418,
+     "lon": 4.901213000000001,
+     "level": 1.0,
+     "arrival": "2026-12-29T16:52:00Z",
+     "departure": "2026-12-29T16:55:00Z",
+     "track": "4b",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Amsterdam Amstel",
+     "stopId": "nl-OpenOV_2992155",
+     "lat": 52.34658399999999,
+     "lon": 4.917180999999999,
+     "arrival": "2026-12-29T17:01:00Z",
+     "departure": "2026-12-29T17:02:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Zandvoort aan Zee",
+   "agencyName": "NS",
+   "tripId": "20261229_17:41_nl-OpenOV_401157203",
+   "routeShortName": "S49",
+   "displayName": "S49",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992241",
+    "lat": 52.38887999999999,
+    "lon": 4.83842,
+    "level": 0.0,
+    "arrival": "2026-12-29T16:47:00Z",
+    "departure": "2026-12-29T16:47:00Z",
+    "track": "7",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Halfweg-Zwanenburg",
+     "stopId": "nl-OpenOV_2993209",
+     "lat": 52.385982999999996,
+     "lon": 4.747075,
+     "arrival": "2026-12-29T16:51:00Z",
+     "departure": "2026-12-29T16:51:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Haarlem Spaarnwoude",
+     "stopId": "nl-OpenOV_2993071",
+     "lat": 52.382926999999995,
+     "lon": 4.671587499999999,
+     "arrival": "2026-12-29T16:56:00Z",
+     "departure": "2026-12-29T16:56:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Uitgeest",
+   "agencyName": "NS",
+   "tripId": "20261229_16:24_nl-OpenOV_401165511",
+   "routeShortName": "S75",
+   "displayName": "S75",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992237",
+    "lat": 52.38928599999999,
+    "lon": 4.838417499999999,
+    "level": 0.0,
+    "arrival": "2026-12-29T16:48:00Z",
+    "departure": "2026-12-29T16:48:00Z",
+    "track": "3",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Zaandam",
+     "stopId": "nl-OpenOV_2994268",
+     "lat": 52.438465,
+     "lon": 4.8139296,
+     "level": 0.0,
+     "arrival": "2026-12-29T16:54:00Z",
+     "departure": "2026-12-29T16:54:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Koog aan de Zaan",
+     "stopId": "nl-OpenOV_2993308",
+     "lat": 52.45777,
+     "lon": 4.805773,
+     "arrival": "2026-12-29T16:58:00Z",
+     "departure": "2026-12-29T16:58:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_14:51_nl-OpenOV_399188780",
+   "routeShortName": "IC22",
+   "displayName": "IC22",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992242",
+    "lat": 52.388766999999994,
+    "lon": 4.838412,
+    "arrival": "2026-12-29T16:49:00Z",
+    "departure": "2026-12-29T16:49:00Z",
+    "track": "8",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992185",
+     "lat": 52.378986,
+     "lon": 4.8992925000000005,
+     "level": 1.0,
+     "arrival": "2026-12-29T16:55:00Z",
+     "track": "2a",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Hoofddorp",
+   "agencyName": "NS",
+   "tripId": "20261229_17:43_nl-OpenOV_401165292",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992235",
+    "lat": 52.3884,
+    "lon": 4.838056,
+    "level": 2.0,
+    "arrival": "2026-12-29T16:49:00Z",
+    "departure": "2026-12-29T16:49:00Z",
+    "track": "11",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Lelylaan",
+     "stopId": "nl-OpenOV_2860887",
+     "lat": 52.35785699999999,
+     "lon": 4.833953999999999,
+     "arrival": "2026-12-29T16:53:00Z",
+     "departure": "2026-12-29T16:53:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Schiphol Airport",
+     "stopId": "nl-OpenOV_3065390",
+     "lat": 52.309276999999994,
+     "lon": 4.7617598,
+     "arrival": "2026-12-29T16:59:00Z",
+     "departure": "2026-12-29T17:00:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_17:33_nl-OpenOV_399192630",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992236",
+    "lat": 52.389782,
+    "lon": 4.838131,
+    "arrival": "2026-12-29T16:49:00Z",
+    "departure": "2026-12-29T16:49:00Z",
+    "track": "12",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992173",
+     "lat": 52.379433,
+     "lon": 4.8997645,
+     "level": 1.0,
+     "arrival": "2026-12-29T16:55:00Z",
+     "track": "11a",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Enkhuizen",
+   "agencyName": "NS",
+   "tripId": "20261229_15:19_nl-OpenOV_399182192",
+   "routeShortName": "IC29",
+   "displayName": "IC29",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992237",
+    "lat": 52.38928599999999,
+    "lon": 4.838417499999999,
+    "level": 0.0,
+    "arrival": "2026-12-29T16:54:00Z",
+    "departure": "2026-12-29T16:54:00Z",
+    "track": "3",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Hoorn",
+     "stopId": "nl-OpenOV_4001934",
+     "lat": 52.644997,
+     "lon": 5.054625499999999,
+     "arrival": "2026-12-29T17:21:00Z",
+     "departure": "2026-12-29T17:28:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Hoorn Kersenboogerd",
+     "stopId": "nl-OpenOV_3160152",
+     "lat": 52.653275,
+     "lon": 5.084926599999999,
+     "arrival": "2026-12-29T17:32:00Z",
+     "departure": "2026-12-29T17:32:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Den Haag Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_17:50_nl-OpenOV_401153498",
+   "routeShortName": "IC20",
+   "displayName": "IC20",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992241",
+    "lat": 52.38887999999999,
+    "lon": 4.83842,
+    "level": 0.0,
+    "arrival": "2026-12-29T16:55:00Z",
+    "departure": "2026-12-29T16:55:00Z",
+    "track": "7",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Haarlem",
+     "stopId": "nl-OpenOV_2993064",
+     "lat": 52.388165,
+     "lon": 4.638473,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:05:00Z",
+     "departure": "2026-12-29T17:06:00Z",
+     "track": "6",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Heemstede-Aerdenhout",
+     "stopId": "nl-OpenOV_2992973",
+     "lat": 52.35947399999999,
+     "lon": 4.6066833,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:11:00Z",
+     "departure": "2026-12-29T17:11:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Hoofddorp",
+   "agencyName": "NS",
+   "tripId": "20261229_17:48_nl-OpenOV_399187565",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992235",
+    "lat": 52.3884,
+    "lon": 4.838056,
+    "level": 2.0,
+    "arrival": "2026-12-29T16:54:00Z",
+    "departure": "2026-12-29T16:55:00Z",
+    "track": "11",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Lelylaan",
+     "stopId": "nl-OpenOV_2860887",
+     "lat": 52.35785699999999,
+     "lon": 4.833953999999999,
+     "arrival": "2026-12-29T16:59:00Z",
+     "departure": "2026-12-29T16:59:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Schiphol Airport",
+     "stopId": "nl-OpenOV_3065390",
+     "lat": 52.309276999999994,
+     "lon": 4.7617598,
+     "arrival": "2026-12-29T17:05:00Z",
+     "departure": "2026-12-29T17:08:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Maastricht",
+   "agencyName": "NS",
+   "tripId": "20261229_17:27_nl-OpenOV_399183128",
+   "routeShortName": "IC27",
+   "displayName": "IC27",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992239",
+    "lat": 52.389089999999996,
+    "lon": 4.838402,
+    "level": 0.0,
+    "arrival": "2026-12-29T16:55:00Z",
+    "departure": "2026-12-29T16:56:00Z",
+    "track": "5",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992189",
+     "lat": 52.378418,
+     "lon": 4.901213000000001,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:02:00Z",
+     "departure": "2026-12-29T17:04:00Z",
+     "track": "4b",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Amsterdam Amstel",
+     "stopId": "nl-OpenOV_2992155",
+     "lat": 52.34658399999999,
+     "lon": 4.917180999999999,
+     "arrival": "2026-12-29T17:12:00Z",
+     "departure": "2026-12-29T17:12:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Hoorn Kersenboogerd",
+   "agencyName": "NS",
+   "tripId": "20261229_17:38_nl-OpenOV_399188665",
+   "routeShortName": "S41",
+   "displayName": "S41",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992243",
+    "lat": 52.38826399999999,
+    "lon": 4.835599,
+    "level": 2.0,
+    "arrival": "2026-12-29T16:54:00Z",
+    "departure": "2026-12-29T16:58:00Z",
+    "track": "9",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Zaandam",
+     "stopId": "nl-OpenOV_2994267",
+     "lat": 52.43849,
+     "lon": 4.814055399999999,
+     "level": 0.0,
+     "arrival": "2026-12-29T17:04:00Z",
+     "departure": "2026-12-29T17:04:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Zaandam Kogerveld",
+     "stopId": "nl-OpenOV_2994274",
+     "lat": 52.45671,
+     "lon": 4.8192725,
+     "arrival": "2026-12-29T17:08:00Z",
+     "departure": "2026-12-29T17:08:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Uitgeest",
+   "agencyName": "NS",
+   "tripId": "20261229_17:52_nl-OpenOV_401165062",
+   "routeShortName": "S74",
+   "displayName": "S74",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992238",
+    "lat": 52.389182999999996,
+    "lon": 4.8384113,
+    "arrival": "2026-12-29T16:58:00Z",
+    "departure": "2026-12-29T16:58:00Z",
+    "track": "4",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Zaandam",
+     "stopId": "nl-OpenOV_2994268",
+     "lat": 52.438465,
+     "lon": 4.8139296,
+     "level": 0.0,
+     "arrival": "2026-12-29T17:05:00Z",
+     "departure": "2026-12-29T17:05:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Koog aan de Zaan",
+     "stopId": "nl-OpenOV_2993308",
+     "lat": 52.45777,
+     "lon": 4.805773,
+     "arrival": "2026-12-29T17:08:00Z",
+     "departure": "2026-12-29T17:08:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_17:43_nl-OpenOV_399183643",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992236",
+    "lat": 52.389782,
+    "lon": 4.838131,
+    "arrival": "2026-12-29T16:58:00Z",
+    "departure": "2026-12-29T16:59:00Z",
+    "track": "12",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992197",
+     "lat": 52.379279999999994,
+     "lon": 4.899633400000001,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:05:00Z",
+     "track": "8a",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Hoorn",
+   "agencyName": "NS",
+   "tripId": "20261229_17:55_nl-OpenOV_399187929",
+   "routeShortName": "S48",
+   "displayName": "S48",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992241",
+    "lat": 52.38887999999999,
+    "lon": 4.83842,
+    "level": 0.0,
+    "arrival": "2026-12-29T17:00:00Z",
+    "departure": "2026-12-29T17:00:00Z",
+    "track": "7",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Halfweg-Zwanenburg",
+     "stopId": "nl-OpenOV_2993209",
+     "lat": 52.385982999999996,
+     "lon": 4.747075,
+     "arrival": "2026-12-29T17:06:00Z",
+     "departure": "2026-12-29T17:06:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Haarlem Spaarnwoude",
+     "stopId": "nl-OpenOV_2993071",
+     "lat": 52.382926999999995,
+     "lon": 4.671587499999999,
+     "arrival": "2026-12-29T17:10:00Z",
+     "departure": "2026-12-29T17:10:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_16:36_nl-OpenOV_399182699",
+   "routeShortName": "S48",
+   "displayName": "S48",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992242",
+    "lat": 52.388766999999994,
+    "lon": 4.838412,
+    "arrival": "2026-12-29T17:00:00Z",
+    "departure": "2026-12-29T17:00:00Z",
+    "track": "8",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992168",
+     "lat": 52.37937,
+     "lon": 4.898079999999999,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:05:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_17:33_nl-OpenOV_399211164",
+   "routeShortName": "S74",
+   "displayName": "S74",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992239",
+    "lat": 52.389089999999996,
+    "lon": 4.838402,
+    "level": 0.0,
+    "arrival": "2026-12-29T17:01:00Z",
+    "departure": "2026-12-29T17:01:00Z",
+    "track": "5",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992192",
+     "lat": 52.37847,
+     "lon": 4.901261300000002,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:07:00Z",
+     "track": "5b",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Hoofddorp",
+   "agencyName": "NS",
+   "tripId": "20261229_17:56_nl-OpenOV_399192191",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992235",
+    "lat": 52.3884,
+    "lon": 4.838056,
+    "level": 2.0,
+    "arrival": "2026-12-29T17:01:00Z",
+    "departure": "2026-12-29T17:01:00Z",
+    "track": "11",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Lelylaan",
+     "stopId": "nl-OpenOV_2860887",
+     "lat": 52.35785699999999,
+     "lon": 4.833953999999999,
+     "arrival": "2026-12-29T17:05:00Z",
+     "departure": "2026-12-29T17:05:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Schiphol Airport",
+     "stopId": "nl-OpenOV_3065390",
+     "lat": 52.309276999999994,
+     "lon": 4.7617598,
+     "arrival": "2026-12-29T17:11:00Z",
+     "departure": "2026-12-29T17:13:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_17:47_nl-OpenOV_399193543",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992236",
+    "lat": 52.389782,
+    "lon": 4.838131,
+    "arrival": "2026-12-29T17:04:00Z",
+    "departure": "2026-12-29T17:04:00Z",
+    "track": "12",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992173",
+     "lat": 52.379433,
+     "lon": 4.8997645,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:10:00Z",
+     "track": "11a",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_17:21_nl-OpenOV_399188764",
+   "routeShortName": "IC20",
+   "displayName": "IC20",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992242",
+    "lat": 52.388766999999994,
+    "lon": 4.838412,
+    "arrival": "2026-12-29T17:05:00Z",
+    "departure": "2026-12-29T17:05:00Z",
+    "track": "8",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992185",
+     "lat": 52.378986,
+     "lon": 4.8992925000000005,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:10:00Z",
+     "track": "2a",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Alkmaar",
+   "agencyName": "NS",
+   "tripId": "20261229_15:31_nl-OpenOV_399212340",
+   "routeShortName": "IC27",
+   "displayName": "IC27",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992238",
+    "lat": 52.389182999999996,
+    "lon": 4.8384113,
+    "arrival": "2026-12-29T17:03:00Z",
+    "departure": "2026-12-29T17:05:00Z",
+    "track": "4",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Zaandam",
+     "stopId": "nl-OpenOV_2994268",
+     "lat": 52.438465,
+     "lon": 4.8139296,
+     "level": 0.0,
+     "arrival": "2026-12-29T17:12:00Z",
+     "departure": "2026-12-29T17:12:00Z",
+     "track": "2",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Castricum",
+     "stopId": "nl-OpenOV_2992451",
+     "lat": 52.545723,
+     "lon": 4.6588563999999995,
+     "arrival": "2026-12-29T17:24:00Z",
+     "departure": "2026-12-29T17:24:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Heerlen",
+   "agencyName": "NS",
+   "tripId": "20261229_17:09_nl-OpenOV_399188885",
+   "routeShortName": "IC29",
+   "displayName": "IC29",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992240",
+    "lat": 52.388977,
+    "lon": 4.8384075,
+    "level": 0.0,
+    "arrival": "2026-12-29T17:05:00Z",
+    "departure": "2026-12-29T17:05:00Z",
+    "track": "6",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992189",
+     "lat": 52.378418,
+     "lon": 4.901213000000001,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:11:00Z",
+     "departure": "2026-12-29T17:14:00Z",
+     "track": "4b",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Amsterdam Amstel",
+     "stopId": "nl-OpenOV_2992155",
+     "lat": 52.34658399999999,
+     "lon": 4.917180999999999,
+     "arrival": "2026-12-29T17:22:00Z",
+     "departure": "2026-12-29T17:22:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Hoofddorp",
+   "agencyName": "NS",
+   "tripId": "20261229_17:24_nl-OpenOV_399192677",
+   "routeShortName": "S41",
+   "displayName": "S41",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992234",
+    "lat": 52.388214,
+    "lon": 4.8355403,
+    "level": 2.0,
+    "arrival": "2026-12-29T17:01:00Z",
+    "departure": "2026-12-29T17:06:00Z",
+    "track": "10",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Lelylaan",
+     "stopId": "nl-OpenOV_2860887",
+     "lat": 52.35785699999999,
+     "lon": 4.833953999999999,
+     "arrival": "2026-12-29T17:10:00Z",
+     "departure": "2026-12-29T17:10:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Schiphol Airport",
+     "stopId": "nl-OpenOV_3065390",
+     "lat": 52.309276999999994,
+     "lon": 4.7617598,
+     "arrival": "2026-12-29T17:16:00Z",
+     "departure": "2026-12-29T17:17:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Amsterdam Centraal",
+   "agencyName": "NS",
+   "tripId": "20261229_17:53_nl-OpenOV_399184445",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992236",
+    "lat": 52.389782,
+    "lon": 4.838131,
+    "arrival": "2026-12-29T17:09:00Z",
+    "departure": "2026-12-29T17:10:00Z",
+    "track": "12",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Centraal",
+     "stopId": "nl-OpenOV_2992170",
+     "lat": 52.379386999999994,
+     "lon": 4.8997,
+     "level": 1.0,
+     "arrival": "2026-12-29T17:17:00Z",
+     "track": "10a",
+     "cancelled": false,
+     "pickupType": "NOT_ALLOWED",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  },
+  {
+   "mode": "REGIONAL_RAIL",
+   "realTime": true,
+   "headsign": "Hoofddorp",
+   "agencyName": "NS",
+   "tripId": "20261229_18:05_nl-OpenOV_399183253",
+   "routeShortName": "S81",
+   "displayName": "S81",
+   "cancelled": false,
+   "tripCancelled": false,
+   "place": {
+    "name": "Amsterdam Sloterdijk",
+    "stopId": "nl-OpenOV_2992235",
+    "lat": 52.3884,
+    "lon": 4.838056,
+    "level": 2.0,
+    "arrival": "2026-12-29T17:10:00Z",
+    "departure": "2026-12-29T17:10:00Z",
+    "track": "11",
+    "cancelled": false,
+    "pickupType": "NORMAL",
+    "dropoffType": "NORMAL"
+   },
+   "nextStops": [
+    {
+     "name": "Amsterdam Lelylaan",
+     "stopId": "nl-OpenOV_2860887",
+     "lat": 52.35785699999999,
+     "lon": 4.833953999999999,
+     "arrival": "2026-12-29T17:14:00Z",
+     "departure": "2026-12-29T17:14:00Z",
+     "track": "1",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    },
+    {
+     "name": "Schiphol Airport",
+     "stopId": "nl-OpenOV_3065390",
+     "lat": 52.309276999999994,
+     "lon": 4.7617598,
+     "arrival": "2026-12-29T17:20:00Z",
+     "departure": "2026-12-29T17:23:00Z",
+     "track": "4",
+     "cancelled": false,
+     "pickupType": "NORMAL",
+     "dropoffType": "NORMAL"
+    }
+   ]
+  }
+ ]
+}

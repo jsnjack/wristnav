@@ -33,6 +33,7 @@ carries the track on into it.
 |-----|------|---------|
 | `route` | `id`, `sid`, `lat0`, `lon0`, `pts`, `turns`, `dest`, `cfg`, `legs`, `ways` | A route to follow from now on. |
 | `deps` | `id`, `ride`, `stops`, `list`, `from`, `to` | The vehicles that take the walker where a ride of route `id` goes (since 0.26; `from` and `to` since 0.46). |
+| `opts` | `id`, `list` | The answer to the watch's `opts`: up to 5 trips the walker can take instead, the first to arrive first, `[leaves, arrives, lines, platform]` each (since 0.47). Empty when there are none. |
 | `miss` | `id`, `ride`, `stop`, `list` | For a walker who misses their stop: the vehicle's next `stop`, and `[line, headsign, platform, departs]` of each ride back from there (since 0.46). |
 | `streets` | `sid`, `seq`, `of`, `n`, `data` | One chunk of a street set. |
 | `stop` | `end`, `fid` | Without keys, navigation ends for another plan and the recording carries on. With `end` 1 the walker pressed Stop on the phone (since 0.46): the watch also pauses the recording and shows the pause menu. `fid` names the free ride it is for; the watch ignores the stop of another one. A watch before 0.46 reads every `stop` as the first kind. |
@@ -95,7 +96,8 @@ carries the track on into it.
   thousandths of the ride's length (1000 for the walker's own), because the
   watch knows only the planned vehicle's line. The list replaces the watch's
   departures from `from` to `to` (seconds since 1970) and leaves the earlier
-  and the later ones; without those two it replaces them all. One message has
+  and the later ones; without those two it replaces them all, so vehicles that
+  leave in the same minute always travel in the same message. One message has
   at most 8 vehicles, which the watch can read in one call, so a longer list
   goes in parts, the latest part first: a watch before 0.46 keeps only the last
   message, which then has the next departures.
@@ -159,6 +161,8 @@ and main streets on top whatever the order.
 | `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk`, `trkt`, `gps` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). The oldest summary History does not have yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
 | `deps` | `id`, `ride`, `from`, `more` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. With `more` 1 the walker scrolled near the end of the list, and `from` follows its last departure: the phone answers with up to 20 (since 0.46). |
+| `opts` | `id`, `ride`, `off`, `lat`, `lon` | "Other ways": asks for the trips that leave from the walker now (since 0.47). Without a position, as in a station, they start at the stop of ride `ride`: where it leaves, or with `off` 1 where it ends. |
+| `take` | `id`, `n` | The walker chose trip `n` (from 0) of the last `opts`; the phone answers with a `route` that has a new id, as after `reroute` (since 0.47). |
 | `at` | `id`, `ride`, `key`, `stop`, `at` | The vehicle `key` was at stop `stop` of the ride (from 0, −1 where the walker got on) at this second, by the watch's GPS or the walker's word (since 0.46). The phone learns the line's real times from it ([routing.md](routing.md#inside-stations)). |
 | `feel` | `rs`, `ride`, `at`, `p`, `d`, `ev` | Up to a minute of what the watch felt near a station or aboard, for the phone's feel.log (since 0.46, below). |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |

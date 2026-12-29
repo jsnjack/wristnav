@@ -5,6 +5,7 @@ import Toybox.Math;
 import Toybox.Position;
 import Toybox.System;
 import Toybox.Time;
+import Toybox.Time.Gregorian;
 import Toybox.Timer;
 import Toybox.Weather;
 import Toybox.WatchUi;
@@ -161,6 +162,13 @@ class NavController {
     const MORE_ROWS = 3;
     //! The sensors run from this far before a station's stop.
     const STATION_METRES = 300.0f;
+    //! The departures open by themselves this far before a station's stop,
+    //! which lies at the platform: about where the walker sees the entrance.
+    const OPEN_METRES = 200.0f;
+    //! On the map the next departure replaces the arrival time from here.
+    const SOON_METRES = 1000.0f;
+    //! The phone has this long to answer "Other ways".
+    const OPTIONS_SECONDS = 30;
     //! A step in metres, for the way left to the next stairs.
     const STEP_METRES = 0.7f;
     const SCROLL_SECONDS = 15;
@@ -201,6 +209,18 @@ class NavController {
     public var feel as Feel = new Feel();
     //! The way through the station shows instead of the timetable or the map.
     public var stationPage as Boolean = false;
+    //! The ride's own page shows rather than the map: the departures on the
+    //! way to a stop and at it, and the stops on board. It opens by itself
+    //! near a station and at every stop; BACK leaves and returns.
+    public var ridePage as Boolean = false;
+    //! The trips "Other ways" offers, [leaves, arrives, lines, platform] each,
+    //! and that the walker waits for them.
+    public var options as Array<Array> = [] as Array<Array>;
+    private var _optionsAskedAt as Number = -1;
+    // The ride whose departures opened by themselves on the way to it.
+    private var _openedRide as Number = -1;
+    // The way after a ride with another train than planned (stationWay).
+    private var _otherTrain as Number = -1;
     //! The ride whose stop the walker missed, until they are back there.
     public var missed as Ride? = null;
     //! The phone's trial setting: floors and stops the watch feels count.
@@ -1979,10 +1999,10 @@ class NavController {
         if (guidance.route != null && (showData || showsArrival())) {
             return recorder.isRecording();
         }
-        if (guidance.rideIndex >= 0 || showsStation() || missed != null) {
-            return _rideRefresh >= 0 && epoch >= _rideRefresh;
+        if (_rideRefresh >= 0 && epoch >= _rideRefresh) {
+            return true;
         }
-        return gpsSearching();
+        return !showsRide() && !showsStation() && missed == null && gpsSearching();
     }
 
     //! Schedule the first visible countdown or departure list change.
@@ -2017,15 +2037,26 @@ class NavController {
         followStation(epoch);
         var changed = guidance.chooseDepartures(epoch, travelSpeed());
         askDeparturesIfDue(epoch);
+        if (openRidePage()) {
+            changed = true;
+        }
+        if (_optionsAskedAt >= 0 && epoch - _optionsAskedAt > OPTIONS_SECONDS) {
+            _optionsAskedAt = -1;
+            showToast("No answer");
+            changed = true;
+        }
         if (_scrollUntil >= 0 && now() >= _scrollUntil) {
             stopScrolling();
             changed = true;
         }
-        if (guidance.rideIndex < 0) {
+        if (!showsRide()) {
+            if (changed || event != GuidanceEvent.NONE) {
+                WatchUi.requestUpdate();
+            }
             return;
         }
         var state = guidanceState();
-        var stretch = guidance.ridePhase > RidePhase.ABOARD && !guidance.getOffSure && !scrollsStops()
+        var stretch = guidance.ridePhase >= RidePhase.ABOARD && !guidance.getOffSure && !scrollsStops()
             ? guidance.stretchDone(epoch) : 0;
         if (changed || event != GuidanceEvent.NONE || state != _drawnState || stretch != _shownStretch) {
             _drawnState = state;
@@ -2104,11 +2135,20 @@ class NavController {
         }
         var way = route.ways[guidance.ridesDone];
         var ride = guidance.nextRide();
+        if (way != null && guidance.ridesDone > 0 && _otherTrain != guidance.ridesDone) {
+            // Another train than planned may stop at another platform.
+            _otherTrain = guidance.ridesDone;
+            var last = route.rides[guidance.ridesDone - 1];
+            if (last.current.kind == RideKind.TRAIN && last.current.key != last.plannedKey) {
+                way.onlyPassage();
+            }
+        }
         if (way == null || ride == null) {
             return way;
         }
         var platform = ride.current.platform;
-        if (platform.length() == 0 || platform.equals(way.platform())) {
+        if (platform.length() == 0 || platform.equals(way.platform()) || !ride.inStation()) {
+            // A tram's or bus's stop is outside: the way out holds for each.
             return way;
         }
         var bare = _bareWay;
@@ -2178,18 +2218,161 @@ class NavController {
         }
     }
 
-    //! BACK goes round the pages: the way through the station when there is
-    //! one, the timetable or the map, and the numbers.
+    //! BACK goes round the pages, leaving out what there is not: the map,
+    //! the way through the station, the ride with its departures or stops,
+    //! and the numbers.
     function nextPage() as Void {
-        if (showsStation() && !showData) {
+        if (showData) {
+            // The map comes next; without GPS in a station there is none to follow.
+            var inside = !hasFreshFix() && (guidance.held || guidance.ridePhase != RidePhase.NONE);
+            showData = false;
+            stationPage = inside && stationWay() != null;
+            ridePage = inside && !stationPage && guidance.nextRide() != null;
+            feel.mark();
+        } else if (showsStation()) {
             stationPage = false;
-        } else if (!showData) {
+            ridePage = guidance.nextRide() != null;
+            showData = !ridePage;
+        } else if (showsRide()) {
             showData = true;
         } else {
-            showData = false;
             stationPage = stationWay() != null;
+            ridePage = !stationPage && guidance.nextRide() != null;
+            showData = !stationPage && !ridePage;
             feel.mark();
         }
+    }
+
+    //! True while the page of the ride shows, or comes back after the
+    //! station's steps, the numbers or a missed stop.
+    function showsRide() as Boolean {
+        return ridePage && !guidance.hasArrived && guidance.nextRide() != null;
+    }
+
+    //! The ride whose next departure the map names above it: one whose stop
+    //! is near; null aboard and elsewhere.
+    function nearRide() as Ride? {
+        var ride = guidance.nextRide();
+        return ride == null || guidance.hasArrived || guidance.ridePhase >= RidePhase.ABOARD
+            || ride.boardAlong - guidance.along > SOON_METRES ? null : ride;
+    }
+
+    //! Opens the departures once on the way into a station, before the walker
+    //! has to choose a platform. Returns true when it did.
+    private function openRidePage() as Boolean {
+        var ride = guidance.nextRide();
+        if (ride == null || guidance.ridePhase != RidePhase.NONE || guidance.held || _openedRide == guidance.ridesDone
+                || !ride.inStation() || ride.boardAlong - guidance.along > OPEN_METRES) {
+            return false;
+        }
+        _openedRide = guidance.ridesDone;
+        ridePage = true;
+        Log.line("ride " + (guidance.ridesDone + 1) + ": departures shown before the station");
+        Buzz.short();
+        Buzz.light();
+        return true;
+    }
+
+    //! "Other ways" in the menu: asks the phone for the trips from here. In
+    //! a station, without a position, from the stop the walker is at.
+    function askOptions() as Void {
+        var route = guidance.route;
+        var grid = projection;
+        var link = _link;
+        if (route == null || !isPhoneConnected()) {
+            showToast("No phone");
+            WatchUi.requestUpdate();
+            return;
+        }
+        // After a ride the walker is where it ended until GPS holds again.
+        var off = guidance.ridesDone > 0 && (guidance.held || guidance.ridesDone >= route.rides.size());
+        var message = {"t" => "opts", "id" => route.id, "ride" => off ? guidance.ridesDone - 1 : guidance.ridesDone, "off" => off ? 1 : 0};
+        if (grid != null && hasFreshFix() && !guidance.held) {
+            var degrees = grid.toDegrees(x, y);
+            message["lat"] = degrees[0];
+            message["lon"] = degrees[1];
+        }
+        Log.line("ride: asks for other ways");
+        if (link != null) {
+            link.send(message);
+        }
+        _optionsAskedAt = epochNow();
+        showToast("Looking…");
+        WatchUi.requestUpdate();
+    }
+
+    //! Takes the phone's trips ("opts", docs/protocol.md) and shows them,
+    //! unless the walker has gone on without.
+    private function applyOptions(message as Dictionary) as Void {
+        var route = guidance.route;
+        var list = message["list"];
+        if (route == null || message["id"] != route.id || !(list instanceof Array) || _optionsAskedAt < 0) {
+            Log.line("phone: ignored other ways");
+            return;
+        }
+        _optionsAskedAt = -1;
+        options = [] as Array<Array>;
+        for (var i = 0; i < list.size(); i++) {
+            var e = list[i];
+            if (!(e instanceof Array) || e.size() < 4 || !(e[0] instanceof Number) || !(e[1] instanceof Number)
+                    || !(e[2] instanceof String) || !(e[3] instanceof String)) {
+                // The number in the list is what the phone knows a trip by.
+                options = [] as Array<Array>;
+                break;
+            }
+            options.add(e as Array);
+        }
+        Log.line("ride: " + options.size() + " other ways");
+        if (options.size() == 0) {
+            showToast("No other way found");
+            return;
+        }
+        Buzz.short();
+        Buzz.light();
+        showOptionsMenu(self);
+    }
+
+    //! The walker chose one: the phone sends it as a new route.
+    function takeOption(i as Number) as Void {
+        var route = guidance.route;
+        var link = _link;
+        if (route == null || link == null || !isPhoneConnected()) {
+            showToast("No phone");
+        } else {
+            Log.line("ride: takes other way " + (i + 1));
+            link.send({"t" => "take", "id" => route.id, "n" => i});
+            showToast("Changing the route…");
+        }
+        WatchUi.requestUpdate();
+    }
+
+    //! What to look for in the street or on the sign: "tram 26", "IC22".
+    function vehicle(d as Departure) as String {
+        switch (d.kind) {
+            case RideKind.BUS: return "bus " + d.line;
+            case RideKind.METRO: return "metro " + d.line;
+            case RideKind.TRAM: return "tram " + d.line;
+            case RideKind.FERRY: return "ferry " + d.line;
+        }
+        return d.line;
+    }
+
+    //! ", platf. 8"; empty where the stop has none.
+    function platformText(d as Departure) as String {
+        return d.platform.length() > 0 ? ", platf. " + d.platform : "";
+    }
+
+    //! The time of day at epoch, in the watch's 12 or 24 hour format.
+    function clock(epoch as Number) as String {
+        var info = Gregorian.info(new Time.Moment(epoch), Time.FORMAT_SHORT);
+        return Format.clockAfter((info.hour as Number) * 60 + (info.min as Number), 0, System.getDeviceSettings().is24Hour);
+    }
+
+    //! "I took another": the walker is on this departure.
+    function gotOnThis(departure as Departure) as Void {
+        Log.line("ride: the walker took another one");
+        handleRide(guidance.gotOnThis(departure, epochNow()));
+        WatchUi.requestUpdate();
     }
 
     //! A platform change is worth a buzz: the walker may be at the old one.
@@ -2367,25 +2550,26 @@ class NavController {
         if (showsStation() && !showData) {
             var way = stationWay() as StationWay;
             if (!way.move(step) && step > 0) {
-                // Past the last step: at the platform or outside.
+                // Past the last step: what leaves next, or the map.
                 stationPage = false;
+                ridePage = guidance.nextRide() != null;
             }
             feel.note(epochNow(), Feel.STEP_MOVED, way.at);
             feel.mark();
             return true;
         }
-        var ride = guidance.currentRide();
-        if (ride == null || showData || showsArrival()) {
+        var ride = guidance.nextRide();
+        if (ride == null || showData || missed != null || !showsRide()) {
             return false;
         }
-        if (guidance.ridePhase == RidePhase.WAITING) {
+        if (guidance.ridePhase < RidePhase.ABOARD) {
             ride.take(epochNow(), step);
             askMoreDepartures(ride);
             return true;
         }
         var before = firstStop();
-        // The first press on "Get off at the next stop" only shows the list.
-        if (scrollsStops() || guidance.ridePhase == RidePhase.ABOARD) {
+        // The first press only shows the list of stops.
+        if (scrollsStops()) {
             _stopScroll += step;
             if (firstStop() == before) {
                 _stopScroll -= step;
@@ -2418,6 +2602,8 @@ class NavController {
     function gotOff() as Void {
         Log.line("ride: the walker got off");
         handleRide(guidance.gotOff());
+        // The page of the next ride shows how long the walk there is.
+        guidance.chooseDepartures(epochNow(), travelSpeed());
         WatchUi.requestUpdate();
     }
 
@@ -2553,6 +2739,11 @@ class NavController {
         stationPage = false;
         missed = null;
         _bareWay = null;
+        ridePage = false;
+        options = [] as Array<Array>;
+        _optionsAskedAt = -1;
+        _openedRide = -1;
+        _otherTrain = -1;
         _wasHeld = false;
         _askedAfter = 0;
         _stopsNoted = 0;
@@ -2915,7 +3106,7 @@ class NavController {
         if (toast != null && now() <= _toastUntil) {
             return true;
         }
-        if (guidance.rideIndex >= 0 || showsStation() || missed != null) {
+        if (showsRide() || showsStation() || missed != null) {
             return false;
         }
         if (_deferredMs >= 0) {
@@ -2979,6 +3170,8 @@ class NavController {
             if (!applyDepartures(message)) {
                 return;
             }
+        } else if (type.equals("opts")) {
+            applyOptions(message);
         } else if (type.equals("miss")) {
             applyWayBack(message);
             return;
@@ -3290,7 +3483,7 @@ class NavController {
                     Log.line("streets: set " + set.id + " drawn, " + set.size() + " streets, free "
                         + System.getSystemStats().freeMemory / 1024 + " KB");
                 }
-                if (guidance.route != null && !showData && !showsArrival() && guidance.rideIndex < 0 && !ended) {
+                if (guidance.route != null && !showData && !showsArrival() && !showsRide() && !ended) {
                     WatchUi.requestUpdate();
                 }
             }
@@ -3414,6 +3607,9 @@ class NavController {
             return;
         }
         stopScrolling();
+        if (event != GuidanceEvent.RIDE_ENDED) {
+            ridePage = true;
+        }
         var how = guidance.rideByClock ? "by the timetable" : "by GPS";
         var ride = "ride " + (guidance.rideIndex + 1);
         if (event == GuidanceEvent.AT_STOP) {
@@ -3439,6 +3635,7 @@ class NavController {
                 Log.line("ride: ended, " + how);
                 feel.mark();
                 stationPage = stationWay() != null;
+                ridePage = false;
             }
             endAboard();
             if (_ridePaused) {

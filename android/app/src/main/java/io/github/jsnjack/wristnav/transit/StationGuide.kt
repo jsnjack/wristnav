@@ -38,6 +38,9 @@ object StationGuide {
     /** A named passage is worth a line from this length. */
     private const val PASSAGE_METRES = 15.0
 
+    /** A passage this long shows the way even where the floors around it do not add up. */
+    private const val LONG_PASSAGE_METRES = 40.0
+
     /** An entrance belongs to stairs that start or end this close to it, and closer by [ENTRANCE_CLEAR_METRES] than any other. */
     private const val ENTRANCE_METRES = 20.0
     private const val ENTRANCE_CLEAR_METRES = 10.0
@@ -94,9 +97,24 @@ object StationGuide {
         val details = inside(steps, from, to, listOfNotNull(from?.to?.name, to?.from?.name), entrances)
         val seconds = walks.sumOf { it.seconds }.toInt()
         val metres = steps.sumOf { it.metres }
-        if (details == null) return StationWay(seconds, listOf(StationStep(last.first, last.second, if (to != null && from != null) metres.roundToInt() else 0)))
-        return StationWay(seconds, details)
+        if (details != null) return StationWay(seconds, details)
+        val end = StationStep(last.first, last.second, if (to != null && from != null) metres.roundToInt() else 0)
+        val passage = longPassage(steps, listOfNotNull(from?.to?.name, to?.from?.name)) ?: return StationWay(seconds, listOf(end))
+        return StationWay(seconds, listOf(StationStep(StationAction.THROUGH, passage, 0), end.copy(metres = 0)))
     }
+
+    /**
+     * The one long named passage on the way, such as Amsterdam Centraal's
+     * "Oosttunnel": its name is on the signs, so it helps also where the map
+     * has the floors wrong. Null with none, or with another beside it, however
+     * short: then the planner wandered through the station.
+     */
+    private fun longPassage(steps: List<WalkStep>, stations: List<String>): String? =
+        steps.filter { !it.stairs && (it.levelA != 0.0 || it.levelB != 0.0) && isPassage(it.name, stations) }
+            .groupBy { it.name }
+            .entries.singleOrNull()
+            ?.takeIf { (_, part) -> part.sumOf { it.metres } >= LONG_PASSAGE_METRES }
+            ?.key
 
     /** What the walker meets on the way, [at] metres from its start and past it at [end]. */
     private class Mark(val action: StationAction, val name: String, val at: Double, var end: Double, val from: LatLon, var to: LatLon, val level: Double? = null)

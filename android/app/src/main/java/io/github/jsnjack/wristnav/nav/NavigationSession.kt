@@ -197,6 +197,9 @@ class NavigationSession(
     private var tripOrigin: Grid? = null
     /** The latest departures of each ride of the current route, by its index, for the watch's hello. */
     private val departures = HashMap<Int, List<RideLeg>>()
+    /** The trips "Other ways" on the watch chooses from (Protocol.optionsMessage). */
+    private var offered: List<Trip> = emptyList()
+
     /** The rides whose departures are being asked for. */
     private val asking = HashSet<Int>()
     /** For each ride by metro or train, the way back when the walker misses their stop. */
@@ -698,6 +701,8 @@ class NavigationSession(
                 }
             }
             is WatchMessage.Reroute -> if (reroutingId == NONE && follows(message.routeId)) reroute(message)
+            is WatchMessage.Options -> if (message.routeId == routeId) offerWays(message)
+            is WatchMessage.Take -> if (reroutingId == NONE && follows(message.routeId)) takeWay(message)
             is WatchMessage.AtStop -> if (message.routeId == routeId) learn(message)
             is WatchMessage.Departures -> if (message.routeId == routeId) {
                 askDepartures(message.ride, message.from, if (message.more) Transitous.MORE_DEPARTURES else Transitous.DEPARTURES)
@@ -838,27 +843,7 @@ class NavigationSession(
             } else {
                 router.route(request.position, place.position, request.heading, mode).timedFor(mode, speedFor(mode))
             }
-            if (!follows(request.routeId)) return
-            val route = withContext(Dispatchers.Default) { named(found, currentGrid, trip) }
-            log("reroute: ${describe(route)} in ${since(waitingSince)} s")
-            if (!follows(request.routeId)) return
-            watchRoute = Protocol.watchRoute(route, currentGrid)
-            val replaced = routeId
-            routeId = nextId()
-            refinedFrom = NONE
-            history.rerouted(replaced, routeId, route, request.position)
-            mutableState.update {
-                it.copy(
-                    route = route,
-                    reroutes = it.reroutes + 1,
-                    problem = null,
-                    delivery = it.delivery.copy(route = false),
-                    trip = trip ?: it.trip,
-                )
-            }
-            sendRoute()
-            loadDepartures()
-            if (streetsJob?.isActive != true && !covers(route)) loadStreets()
+            replaceRoute(request.routeId, found, trip, request.position, currentGrid)
         } catch (e: RouteException) {
             log("reroute: no route after ${since(waitingSince)} s, ${e.reason}")
             val problem = if (e.reason == RouteException.Reason.NETWORK) Problem.NO_NETWORK else Problem.REROUTE_FAILED
@@ -868,6 +853,68 @@ class NavigationSession(
             if (follows(request.routeId)) mutableState.update { it.copy(problem = Problem.TOO_FAR) }
         } finally {
             if (reroutingId == request.routeId) reroutingId = NONE
+        }
+    }
+
+    /** Sends the watch [found], made of [trip] on public transport, for route [id] it follows; the walker is at [from]. */
+    private suspend fun replaceRoute(id: Int, found: WalkRoute, trip: Trip?, from: LatLon, grid: Grid) {
+        if (!follows(id)) return
+        val route = withContext(Dispatchers.Default) { named(found, grid, trip) }
+        log("reroute: ${describe(route)} in ${since(waitingSince)} s")
+        if (!follows(id)) return
+        watchRoute = Protocol.watchRoute(route, grid)
+        val replaced = routeId
+        routeId = nextId()
+        refinedFrom = NONE
+        history.rerouted(replaced, routeId, route, from)
+        mutableState.update {
+            it.copy(
+                route = route,
+                reroutes = it.reroutes + 1,
+                problem = null,
+                delivery = it.delivery.copy(route = false),
+                trip = trip ?: it.trip,
+            )
+        }
+        sendRoute()
+        loadDepartures()
+        if (streetsJob?.isActive != true && !covers(route)) loadStreets()
+    }
+
+    /** Answers "Other ways" on the watch with the trips that leave from the walker now, the first to arrive first. */
+    private suspend fun offerWays(request: WatchMessage.Options) {
+        val state = mutableState.value
+        val place = state.place ?: return
+        val planner = transit ?: return
+        val ride = state.trip?.rides?.getOrNull(request.ride)
+        val from = request.position ?: (if (request.off) ride?.to else ride?.from)?.position ?: return
+        val began = clock()
+        val trips = try {
+            planner.plan(from, place.position, tripOptions.copy(time = null, arriveBy = false)).trips
+        } catch (e: RouteException) {
+            log("other ways: none after ${since(began)} s, ${e.reason}")
+            emptyList()
+        }
+        if (request.routeId != routeId || phase != Phase.NAVIGATING) return
+        offered = trips.filter { trip -> trip.rides.none { it.cancelled } }.sortedBy { it.end }.take(Protocol.MAX_OPTIONS)
+        log("other ways: ${offered.size} in ${since(began)} s")
+        watch.send(Protocol.optionsMessage(routeId, offered))
+    }
+
+    /** The walker chose one of the [offered] trips on the watch: it replaces the route. */
+    private suspend fun takeWay(message: WatchMessage.Take) {
+        val trip = offered.getOrNull(message.index) ?: return
+        val currentGrid = grid ?: return
+        reroutingId = message.routeId
+        waitFor("the way chosen on the watch")
+        try {
+            replaceRoute(message.routeId, TripRoute.of(trip), trip, trip.legs.first().points.first(), currentGrid)
+            offered = emptyList()
+        } catch (e: TooFarException) {
+            log("other ways: the route leaves the walk's grid")
+            if (follows(message.routeId)) mutableState.update { it.copy(problem = Problem.TOO_FAR) }
+        } finally {
+            if (reroutingId == message.routeId) reroutingId = NONE
         }
     }
 
@@ -890,6 +937,7 @@ class NavigationSession(
      */
     private fun loadDepartures() {
         departures.clear()
+        offered = emptyList()
         waysBack.clear()
         boarded = null
         departuresJob?.cancel()
@@ -1235,6 +1283,7 @@ class NavigationSession(
         departuresJob?.cancel()
         departuresJob = null
         departures.clear()
+        offered = emptyList()
         waysBack.clear()
         boarded = null
         asking.clear()

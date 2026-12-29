@@ -167,18 +167,56 @@ module Demo {
         } else if (scene == 16) {
             c.moveOnRide(1);
         } else if (scene == 17) {
+            // On the way to Sloterdijk: every train to Centraal, then tram 26.
+            _t0 = c.epochNow();
+            c.onMessage(transferMessage());
+            c.onMessage(departures(6, [["Amsterdam Centraal", 1000]], [360], [
+                [2, RideKind.TRAIN, "IC28", "Nijmegen", 0xFFC917, "5", 60], [3, RideKind.TRAIN, "IC22", "Amsterdam Centraal", 0xFFC917, "8", 240],
+                [4, RideKind.TRAIN, "S81", "Amsterdam Centraal", 0x0063D3, "12", 240], [1, RideKind.TRAIN, "IC27", "Maastricht", 0xFFC917, "5", 660],
+                [5, RideKind.TRAIN, "S48", "Amsterdam Centraal", 0x0063D3, "8", 900]]));
+            var trams = departures(6, [["Rietlandpark", 250], ["Vennepluimstraat", 1000]], [360, 840], [
+                [20, RideKind.TRAM, "26", "IJburg", 0xF19D33, "C1", 1200], [21, RideKind.TRAM, "26", "IJburg", 0xF19D33, "C1", 1560],
+                [22, RideKind.TRAM, "26", "IJburg", 0xF19D33, "C1", 2040], [23, RideKind.TRAM, "26", "IJburg", 0xF19D33, "C1", 2520]]);
+            trams["ride"] = 1;
+            c.onMessage(trams);
+            moveTo(c, 0.0f, 10.0f);
+        } else if (scene == 18) {
+            c.nextPage();
+            // As the BACK button does.
+            WatchUi.requestUpdate();
+        } else if (scene == 19) {
+            at(c, 250);
+            c.gotOnThis((c.guidance.nextRide() as Ride).departures[1]);
+        } else if (scene == 20) {
+            at(c, 640);
+            c.gotOff();
+        } else if (scene == 21) {
+            c.moveOnRide(1);
+        } else if (scene == 22) {
+            c.moveOnRide(1);
+        } else if (scene == 23) {
+            at(c, 1230);
+            c.gotOn();
+        } else if (scene == 24) {
+            showRideMenu(c);
+        } else if (scene == 25) {
+            // It closes the ride menu itself.
+            c.options = [[_t0 + 1500, _t0 + 3300, "26", "C1"], [_t0 + 1620, _t0 + 3600, "IC22 > 26", "8"], [_t0 + 1300, _t0 + 5000, "", ""]] as Array<Array>;
+            showOptionsMenu(c);
+        } else if (scene == 26) {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
             c.showData = true;
             moveTo(c, 60.0f, 1000.0f);
-        } else if (scene == 18) {
+        } else if (scene == 27) {
             // The phone's Stop: the recording carries on as a free walk.
             c.onMessage({"t" => "stop"});
             var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
             var degrees = grid.toDegrees(60.0f, 1020.0f);
             c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
-        } else if (scene == 19) {
+        } else if (scene == 28) {
             // The phone's answer to "here": the street and the area.
             c.onMessage({"t" => "here", "st" => "Prins Hendrikkade", "ar" => "Centrum", "lm" => []});
-        } else if (scene == 20) {
+        } else if (scene == 29) {
             c.finishWalk(false);
         } else {
             return false;
@@ -195,6 +233,18 @@ module Demo {
         var grid = c.projection as Geo.Projection;
         var degrees = grid.toDegrees(x, y);
         c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
+    }
+
+    //! 300 m to the train, 900 m aboard, 500 m to the tram and 800 m on it.
+    function transferMessage() as Dictionary {
+        var message = routeMessage(6, [[0, 0], [0, 300], [0, 1200], [500, 1200], [500, 1500], [500, 2000], [500, 2300]],
+            [[1, TurnCode.BOARD, "IC27"], [2, TurnCode.ALIGHT, ""], [3, TurnCode.BOARD, "26"], [5, TurnCode.ALIGHT, ""], [6, TurnCode.ARRIVE, ""]]);
+        message["legs"] = [
+            [1, 2, "IC27", "Maastricht", 0xFFC917, "5", _t0 + 660, _t0 + 1020, [[2, "Amsterdam Centraal", _t0 + 1020]], 1, "Amsterdam Sloterdijk", RideKind.TRAIN],
+            [3, 5, "26", "IJburg", 0xF19D33, "C1", _t0 + 1200, _t0 + 2040, [[4, "Rietlandpark", _t0 + 1560], [5, "Vennepluimstraat", _t0 + 2040]], 20,
+                "Centraal Station", RideKind.TRAM]];
+        message["ways"] = [[], [420, [[StationAction.THROUGH, "Oosttunnel", 0], [StationAction.EXIT, "", 0]]], []];
+        return message;
     }
 
     //! A trip of 100 m to the stop, 900 m aboard and 240 m on foot; times

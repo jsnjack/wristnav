@@ -80,6 +80,11 @@ before the walk, then save `adb logcat -d -s Wristnav` and copy
   board" bring "next stop" and "get off" within 20 s of the real stops; does
   nothing buzz while changing (on 2026-12-17 "turn now", "missed turn" and a
   reroute did); does Stop on the phone pause the watch.
+- [ ] Trips that do not go to plan, built 2026-12-29 after a trip from
+  Sloterdijk by IC22 and tram 26 (docs/navigation.md, "Public transport"): do
+  the departures open before the station with every train on the signs; are
+  the orange minutes right about what can still be caught; does "To tram 26" lead
+  out of Centraal; do "I took another" and "Other ways" work on the way.
 - [ ] What the watch feels, on trial: after five metro rides run `make
   feel-log`. Let it count by default only when the floors are right and at
   least 9 of 10 stops were felt. Check the battery use of those rides too.

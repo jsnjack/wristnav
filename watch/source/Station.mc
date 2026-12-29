@@ -74,6 +74,28 @@ class StationWay {
         at = 0;
     }
 
+    //! Only what holds from any platform is left, the named passage and the
+    //! end: the walker came with another train than planned, so the stairs
+    //! may be other ones.
+    function onlyPassage() as Void {
+        var last = actions.size() - 1;
+        var kept = [] as Array<Number>;
+        var names = [] as Array<String>;
+        for (var i = 0; i <= last; i++) {
+            if (i == last || actions[i] == StationAction.THROUGH) {
+                kept.add(actions[i]);
+                names.add(self.names[i]);
+            }
+        }
+        actions = kept;
+        self.names = names;
+        metres = [] as Array<Number>;
+        for (var i = 0; i < kept.size(); i++) {
+            metres.add(0);
+        }
+        at = 0;
+    }
+
     //! 1 when the current step goes up a floor, -1 down, 0 otherwise.
     function climb() as Number {
         var action = actions[at];

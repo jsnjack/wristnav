@@ -79,6 +79,13 @@ class StationGuideTest {
     }
 
     @Test
+    fun aLongPassageIsNamedWhereTheFloorsDoNotAddUp() {
+        // Amsterdam Centraal from platform 1 to tram 26: stairs without a floor, then two floors at once.
+        val trip = Transitous.parse(javaClass.getResource("/routes/transitous-sloterdijk-tram.json")!!.readText()).trips.single()
+        assertEquals(listOf("THROUGH Oosttunnel", "EXIT"), StationGuide.ways(trip)[1]!!.told())
+    }
+
+    @Test
     fun aFloorWithoutStairsCountsOnlyWhenItCanBeTrue() {
         val at = LatLon(51.918, 4.481)
         fun step(metres: Double, level: Double, stairsTo: Double? = null) = WalkStep(metres, level, stairsTo ?: level, "", at, at, stairs = stairsTo != null)

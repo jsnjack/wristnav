@@ -249,6 +249,65 @@ class TransitSessionTest {
     }
 
     @Test
+    fun trainsOfOneMinuteGoToTheWatchInOneMessage() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val trip = metro.trips.first().let { trip -> trip.copy(legs = trip.legs.map { if (it is RideLeg) it.copy(tripId = "metro 0") else it }) }
+        val planner = FakePlanner(TripPage(listOf(trip)))
+        // The eighth and the ninth leave together.
+        planner.departures = { every5(it, 0..35) + every5(it, 35..50).map { ride -> ride.copy(tripId = "other ${ride.tripId}", line = "50") } }
+        val watch = Watch()
+        val session = session(scope, planner, watch = watch)
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions())
+        session.chooseTrip(trip)
+        session.send()
+        session.departuresJob!!.join()
+        val sent = watch.sent.filter { it["t"] == "deps" }
+        assertEquals(listOf(5, 7), sent.map { (it["list"] as List<*>).size })
+        assertTrue((sent[0]["from"] as Int) > (sent[1]["to"] as Int))
+    }
+
+    @Test
+    fun otherWaysOnTheWatchListTheTripsFromThereAndTheChosenOneReplacesTheRoute() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val planner = FakePlanner(metro, metro, RouteException(RouteException.Reason.NETWORK, "offline"))
+        val watch = Watch()
+        val session = session(scope, planner, watch = watch)
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions(time = Instant.EPOCH))
+        val trip = metro.trips.first()
+        session.chooseTrip(trip)
+        session.send()
+        fun routes() = watch.sent.filter { it["t"] == "route" }
+        val id = routes().single()["id"] as Int
+
+        // Underground the watch has no position: the trips start at the ride's stop, now.
+        session.onWatchMessage(WatchMessage.Options(id, null, 0, off = false))
+        assertEquals(trip.rides[0].from.position to null, planner.requests.last().let { it.first to it.second.time })
+        val offer = watch.sent.last()
+        assertEquals(listOf("opts", id), listOf(offer["t"], offer["id"]))
+        val list = offer["list"] as List<*>
+        assertEquals(4, list.size)
+        val arrivals = list.map { (it as List<*>)[1] as Int }
+        assertEquals(arrivals.sorted(), arrivals)
+        assertTrue(list.any { (it as List<*>)[2] == "1 > 52" })
+
+        // One that is not there, or for another route, changes nothing.
+        session.onWatchMessage(WatchMessage.Take(id, 4))
+        session.onWatchMessage(WatchMessage.Take(id + 50, 0))
+        assertEquals(1, routes().size)
+        session.onWatchMessage(WatchMessage.Take(id, 1))
+        assertEquals(2, routes().size)
+        assertTrue(routes().last()["id"] != id)
+        assertEquals(arrivals[1], session.state.value.trip!!.end.epochSecond.toInt())
+        assertEquals(1, session.state.value.reroutes)
+
+        // Without the planner the watch hears that there is nothing.
+        val here = LatLon(52.37, 4.9)
+        session.onWatchMessage(WatchMessage.Options(routes().last()["id"] as Int, here, 0, off = true))
+        assertEquals(here, planner.requests.last().first)
+        assertEquals(emptyList<Any>(), watch.sent.last()["list"])
+    }
+
+    @Test
     fun backFromATripShowsTheTripsAgain() = test { scope ->
         val metro = page("transitous-rijks-noorderpark.json")
         val session = session(scope, FakePlanner(metro))

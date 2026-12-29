@@ -457,19 +457,30 @@ rides with their stops on the route's points. The streets come only along
 the walks (`StreetSource.fetchAll`, `StreetEncoder.encode` with the walked
 parts), so a long ride does not use up the watch's street budget.
 
-The departures the watch lists at a stop (`Transitous.departures`) come from
-the same request: `fromPlace` and `toPlace` are the stop ids of where the
-walker gets on and off, which stand for every platform of the station,
-`maxTransfers=0`, eight trips from a time on (`DEPARTURES`; 20 at first and
-when the walker scrolls to the end, `MORE_DEPARTURES`), the walker's
-modes and wheelchair option, and `detailedLegs=false`, since the watch has
-the line already. It answers in about 0.2 s and holds no position. Cancelled
-vehicles and trips that start with a walk to another stop are left out. Two
-feeds can list the same train ("ICE" and "ICE 123" at the same times and
-platform), so one of them stays, the planned one first. A trip with two
-rides of 20 minutes makes about 80 of these requests, within the light use the
-terms ask for. An answer replaces the departures of its own time span and
-leaves the earlier and later ones (`Transitous.merged`).
+The departures the watch lists at a stop come from the stop's own departure
+board (`Transitous.board`, `/api/v6/stoptimes`), which with `fetchStops=true`
+names the stops each vehicle goes on to: those that call at the walker's stop
+(the same id, or its name nearby) stay, from any platform of the station, or
+within 250 m in the street. Until 0.46 they came from a trip search. That
+answers with the best trips only, so it leaves out a train that another one
+matches or overtakes: on 29 December 2026 at Sloterdijk 5 of 13 trains to
+Centraal within 25 minutes were missing, the IC22 the walker took among them.
+
+The board has every vehicle of the station, so the request asks for the ride's
+kind only (buses and trams together, as they share stops) and for seven entries
+per departure wanted (`BOARD_SHARE`): 8 for an update, 20 at first and when
+the walker scrolls to the end (`DEPARTURES`, `MORE_DEPARTURES`). It answers in
+0.1 to 0.3 s with 20 to 100 KB, compressed, and holds no position. A trip search from stop
+to stop (`departuresUrl`, `maxTransfers=0`) fills in what comes after the
+board's end, and does all the work with Wheelchair accessible, which the board
+knows nothing about. Cancelled vehicles are left out. Two feeds can list the
+same train ("ICE" and "ICE 123" at the same times and platform), so one of
+them stays, the planned one first. A trip with two rides of 20 minutes makes
+about 80 of these requests, within the light use the terms ask for. An answer
+replaces the departures of its own time span and leaves the earlier and later
+ones (`Transitous.merged`), so it never ends halfway a minute
+(`wholeMinutes`): the other trains of that minute would vanish. Times go in whole
+seconds, for the planner reads a fraction as another time of day.
 
 For each ride by metro or train the phone also asks once for the vehicle's
 whole run (`/api/v6/trip`) and for the departures from the stop after the
@@ -477,7 +488,8 @@ walker's back to it (`TransitousPlanner.wayBack`), so the watch can help
 underground when the walker misses the stop.
 
 A reroute plans again from the walker, leaving now, and takes the trip
-that arrives first. A trip is on the walk's grid like any route, so one
+that arrives first. "Other ways" on the watch makes the same request and lets
+the walker choose (`NavigationSession.offerWays`). A trip is on the walk's grid like any route, so one
 whose points reach more than 32 km from its start is TOO_FAR.
 
 ### Inside stations
@@ -499,7 +511,9 @@ Wrong directions are worse than none, so a way counts only when it adds up:
 - Stairs without floors show as "Take the stairs", without up or down, and off
   a train only within 70 m of the stop.
 - Otherwise only the platform or "Way out" stays, and the walker follows the
-  signs.
+  signs. The one named passage on the way is told too when it is long
+  (`longPassage`, from 40 m) and there is no other, without stairs or distances: "Oosttunnel" from the trains to tram 26 at Amsterdam
+  Centraal, whose floors do not add up.
 
 Entrance names come from the map tiles the phone has anyway (the `poi` layer's
 station entrances, `TileStreets.entrances`): the one within 20 m of the

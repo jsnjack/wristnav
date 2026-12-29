@@ -170,7 +170,7 @@ route-check: version
 # apart, in bin/shots.
 screenshots: $(DEMO_PRG) | need-podman
 	rm -rf $(SHOTS)
-	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 60 5 >/dev/null
+	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 68 5 >/dev/null
 	@echo "==> screenshots in $(SHOTS)"
 
 install: apk

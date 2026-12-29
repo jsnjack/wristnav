@@ -146,8 +146,8 @@ faint: white on metro 52's blue has 2.6, black 8.2.
 | Button | Action |
 |--------|--------|
 | UP / DOWN | on the ride page the departure before / after, or the stops while aboard (see "Public transport"); elsewhere zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 100 m ahead) and cycling (default 0.75, about 150 m ahead) |
-| BACK | switch between the map and the data page; on the waiting page, exit; during a free ride, switch between the numbers and the map |
-| START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume. Aboard public transport the menu is I got off, Not on board, End walk, Save to Garmin. On the waiting page, the free menu: Free ride, Free walk |
+| BACK | switch between the map and the data page, on a trip by public transport by way of the station's steps and the departures or stops; on the waiting page, exit; during a free ride, switch between the numbers and the map |
+| START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume. On a trip by public transport the menu has more (see "Public transport"). On the waiting page, the free menu: Free ride, Free walk |
 
 The controls follow the watch's own activities. Recording starts when the
 route arrives: a walk (`SPORT_WALKING`) or, on a bike route, a ride
@@ -265,7 +265,7 @@ fix and once a second:
 | Phase | From | The watch |
 |-------|------|-----------|
 | WAITING | 40 m before the stop; 300 m when GPS is lost on the way, as on the stairs to a metro | the timetable of that stop (below) |
-| ABOARD | the vehicle is 50 m past the stop; without a fix on the line, 20 s after its departure time, or up to 35 s later while the walker still walks; or "I'm on board" | the stops left with their times, the walker's own always in the last row on green, and "3 stops · 6 min"; the recording pauses |
+| ABOARD | the vehicle is 50 m past the stop; without a fix on the line, 20 s after its departure time, or up to 35 s later while the walker still walks; or "I'm on board" | the next stop and when, a line with the stops behind and ahead, "Off: Noorderpark", "3 stops · 6 min · 11:12", and what comes after: the next vehicle's departures or the walk (`MapView.drawAboard`); the recording pauses |
 | NEXT_OFF | the vehicle left the stop before the walker's (50 m past it, or 20 s after its time) | two buzzes and the light; "Get off at the next stop", its name and time ("about" without GPS), and how far the vehicle is on the way there |
 | GET_OFF | 100 m before the walker's stop, or 20 s before its time | three buzzes and the light; "Get off now" only when GPS shows the stop near, else the NEXT_OFF page stays |
 
@@ -278,6 +278,17 @@ A position on the route always decides; only without one (no fix for
 line the planner drew) the times of the vehicle the watch follows do, and the
 page says "No GPS · by time".
 
+**Before the stop.** On 29 December 2026 the walker did not know the platform
+until they stood in the station, and had to run. So the ride has a page of
+its own (`NavController.ridePage`), which BACK opens from the start of the
+trip. It opens by itself, with a buzz, 200 m before the stop of a metro or
+train, which lies at the platform, and at every stop. Within 1 km of the stop the map's
+top line names the departure followed instead of the arrival time: "IC22 ·
+platf. 8 · 4 min". Above the list stands how long the walk to the platform
+takes, with a minute more for a station's gates and stairs
+(`Guidance.STATION_SECONDS`), and a departure that leaves sooner than that has
+its minutes in orange: the walker sees at once whether hurrying helps.
+
 The timetable (`MapView.drawDepartures`) lists every vehicle that stops where
 the walker gets off without a change, of any line and from any platform of
 the station: the line's number on its colour, the platform (or, at stops
@@ -285,7 +296,8 @@ without one, the direction) and the minutes until it leaves, four rows at a
 time. The row on green is the one the watch follows: its times decide when
 the walker is aboard and when to get off. The watch picks the one that
 arrives first of those the walker can still catch at their speed
-(`Ride.choose`). UP and DOWN choose another, which then stays
+(`Ride.choose`). Below the rows stands where the chosen one goes and when it
+is at the walker's stop. UP and DOWN choose another, which then stays
 (`Ride.take`). The departure before the followed one always stays in the row above
 it, and every later one the phone knows follows below. A departure can be
 chosen until a minute after its time; then it stays for ten minutes in grey
@@ -330,8 +342,22 @@ underground. The page stays, also above ground, until the walker chooses
 "I'm back at" the stop or "Walk from here", or GPS finds them back on the
 route.
 
-On board, UP and DOWN scroll the stops; 15 s after the last press the list
-returns to the next stop (`NavController.moveOnRide`).
+On board, UP and DOWN show the list of stops and scroll it; 15 s after the
+last press the page returns to the next stop (`NavController.moveOnRide`).
+
+**When it goes another way.** Trips seldom go to plan, so START shows a menu
+until the last ride is over (`showRideMenu`):
+
+- **I'm on board** starts the ride with the departure followed, also when the
+  watch never saw the walker reach the stop. For two minutes a fix that says
+  otherwise does not take it back.
+- **I took another** lists what left in the last ten minutes or leaves in the
+  next five, with line, platform, time and direction; on board it corrects a
+  wrong guess. The next ride then follows from that vehicle's own arrival.
+- **Other ways** asks the phone for the trips that leave from here now, lists
+  up to five with their times, lines and first platform, and makes the chosen
+  one the route. It needs the phone's connection; without an answer in 30 s
+  the watch says so. It is there on foot and at a stop, not on board.
 
 From the stop until the walker gets off, the watch never calls the walker
 off route or past a turn, and asks for no reroute: a vehicle often runs
@@ -352,11 +378,15 @@ with the floor they lead to, a named passage, the platform with the part of
 the train to board, or the exit. A page has one step: what to do, how far, what
 comes after, and "4 min left · 3 min walk" for the departure followed, in the
 warning colour with the next departure when the walk takes longer. UP and DOWN
-move between the steps, and DOWN past the last one leaves for the timetable or
-the map. BACK goes round the timetable or map, the data page and the way
-through the station (`NavController.nextPage`). At the first stop the timetable
+move between the steps, and DOWN past the last one leaves for the departures or
+the map. BACK goes round the map, the way through the station, the departures and
+the data page; without GPS in a station it leaves out the map (`NavController.nextPage`). At the first stop the timetable
 comes first; after a ride the way out or to the next platform comes by itself.
-The metres count down with the walker's steps, 0.7 m each.
+The metres count down with the walker's steps, 0.7 m each. On the way to a
+tram or bus the last step says "To tram 26" with its stop, and every step
+shows the next departures ("26 · 5, 11, 19 min"). After another train than
+planned only a named passage and the exit stay (`StationWay.onlyPassage`),
+for it may have stopped at another platform.
 
 The steps come from the phone, which leaves out what the map does not know
 for certain ([routing.md](routing.md#inside-stations)). When the train leaves

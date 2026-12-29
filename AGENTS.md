@@ -56,7 +56,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
   app/src/main/java/io/github/jsnjack/wristnav/
     geo/                   LatLon, the shared Grid, polyline codec, Douglas–Peucker
     route/                 Router, TravelMode, BRouterRouter, ValhallaRouter, OsrmRouter, FallbackRouter (Provider order), Turns (which turns buzz)
-    transit/               Transitous (public transport trips, departures and options), TripRoute (a trip as one route with rides), StationGuide (stairs, floors, entrance, part of the train), LineTimes (learned seconds between stops)
+    transit/               Transitous (public transport trips, the stops' departure boards and options), TripRoute (a trip as one route with rides), StationGuide (stairs, floors, entrance, part of the train), LineTimes (learned seconds between stops)
     search/SavedPlaces.kt  favourites, recent destinations, saved routes (start, destination, mode)
     search/Photon.kt       place suggestions, near-first search and naming a tapped point (Photon)
     search/PlaceFinder.kt  who answers when Photon fails: Nominatim (search only, never as you type), the geocoder
@@ -154,7 +154,10 @@ and the APK to the install page (`make publish-apk` retries that step).
   watch sends it in its hello and the phone warns when it differs: the phone
   updates from the install page, the watch only by `make install-watch`.
 - **No wrong directions in stations.** `StationGuide` says only what the map
-  proves; where floors do not add up it leaves the platform or exit alone.
+  proves; where floors do not add up it leaves the platform or exit alone, with
+  at most a long passage's name.
+- **Every departure, not the best ones.** The watch's lists come from the stop's
+  departure board; a trip search drops trains that others match or overtake.
 - **Ids are unique across walks** (`Settings.nextId`), so a watch that kept an
   old route never mistakes it for the current one.
 - **The watch decides when to reroute.** Off-route detection, the request

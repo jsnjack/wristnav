@@ -64,7 +64,7 @@ class SendQueue {
             "route" -> items.removeAll { it.message["t"] == "route" || (ofARide(it.message) && it.message["id"] != message["id"]) }
             "stop" -> items.removeAll { it.message["t"] == "route" || it.message["t"] == "streets" || ofARide(it.message) }
             "deps", "miss" -> items.removeAll { replaces(message, it.message) }
-            "here", "free" -> items.removeAll { it.message["t"] == message["t"] }
+            "here", "free", "opts" -> items.removeAll { it.message["t"] == message["t"] }
             "pos" -> {
                 val old = items.indexOfFirst { samePositionKind(message, it.message) }
                 if (old >= 0) items.removeAt(old).onDropped()
@@ -91,7 +91,7 @@ class SendQueue {
             "deps", "miss" -> items.any {
                 it.message["t"] == "stop" || it.message["t"] == "route" || replaces(it.message, message, whole = true)
             }
-            "here", "free" -> items.any { it.message["t"] == message["t"] }
+            "here", "free", "opts" -> items.any { it.message["t"] == message["t"] }
             "pos" -> items.any { samePositionKind(message, it.message) }
             else -> false
         }

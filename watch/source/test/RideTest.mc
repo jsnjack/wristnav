@@ -210,8 +210,8 @@ function rideChoosesADepartureTheWalkerCanCatch(logger as Logger) as Boolean {
     var route = Route.fromMessage(Fixtures.oneStopMessage(RIDE_T0));
     g.setRoute(route);
     var ride = route.rides[0];
-    // 100 m to the stop take 80 s: the first is out of reach, the planned one is not.
-    ride.setDepartures(Fixtures.departuresOf([[9, 900], [5, 30], [6, 120], [7, 300]]), false);
+    // 100 m to the stop take 80 s, and the station a minute: the first is out of reach, the second is not.
+    ride.setDepartures(Fixtures.departuresOf([[9, 900], [5, 120], [6, 150], [7, 300]]), false);
     Test.assertEqual(ride.departures[0].key, 5);
     Test.assert(g.chooseDepartures(RIDE_T0, 1.25f));
     Test.assertEqual(ride.current.key, 6);
@@ -223,7 +223,7 @@ function rideChoosesADepartureTheWalkerCanCatch(logger as Logger) as Boolean {
     Test.assertEqual(ride.current.key, 9);
     Test.assert(!g.chooseDepartures(RIDE_T0 + 2, 1.25f));
     // The phone drops it, cancelled: the watch follows another.
-    ride.setDepartures(Fixtures.departuresOf([[6, 120], [7, 300]]), false);
+    ride.setDepartures(Fixtures.departuresOf([[6, 150], [7, 300]]), false);
     Test.assert(g.chooseDepartures(RIDE_T0 + 3, 1.25f));
     return ride.current.key == 6;
 }

@@ -1,0 +1,826 @@
+{
+ "itineraries": [
+  {
+   "startTime": "2026-12-29T17:00:00Z",
+   "endTime": "2026-12-29T17:26:00Z",
+   "transfers": 1,
+   "legs": [
+    {
+     "mode": "REGIONAL_RAIL",
+     "startTime": "2026-12-29T17:00:00Z",
+     "endTime": "2026-12-29T17:05:00Z",
+     "realTime": true,
+     "headsign": "Amsterdam Centraal",
+     "agencyName": "NS",
+     "tripId": "20261229_16:36_nl-OpenOV_399182699",
+     "routeShortName": "S48",
+     "legGeometry": {
+      "points": "}xp|bBw_ifHaUn_Af@_rGjC_rGz@srGgEcu[f@cvDgEo{AbBgzAnA{h@rDwo@jMkxAjRstArg@_pCnKsb@vLw`@fOkk@fYsoAju@cbDfOcj@vGoUrDoKjMk\\~z@ckBzc@wcA~MgY~Rwj@b[cmArXgpAv[wmAz^{kAj\\olAv[_oAnZsoAns@ktC_XzlC",
+      "precision": 6,
+      "length": 36
+     },
+     "from": {
+      "name": "Amsterdam Sloterdijk",
+      "stopId": "nl-OpenOV_2992242",
+      "lat": 52.388766999999994,
+      "lon": 4.838412,
+      "departure": "2026-12-29T17:00:00Z",
+      "track": "8",
+      "cancelled": false,
+      "pickupType": "NORMAL",
+      "dropoffType": "NORMAL"
+     },
+     "to": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992168",
+      "lat": 52.37937,
+      "lon": 4.898079999999999,
+      "level": 1.0,
+      "arrival": "2026-12-29T17:05:00Z",
+      "track": "1",
+      "cancelled": false,
+      "pickupType": "NOT_ALLOWED",
+      "dropoffType": "NORMAL"
+     },
+     "steps": [],
+     "intermediateStops": []
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-29T17:05:00Z",
+     "endTime": "2026-12-29T17:12:00Z",
+     "realTime": false,
+     "distance": 507.0,
+     "legGeometry": {
+      "points": "em~{bBqp}iHhAkE??v@t@hAfARy@??b@_B??ZkAeA{@??u@g@??Le@??Lc@??f@h@??j]msALe@|EkR??PN??h@d@??v@yC??vA_A??l@n@??x@}C??p@kC??DO??Ty@??b@cB??x@{C??pKoa@??`C_J??g@e@??y@cB??w@u@qAqA??AA??u@s@??oDmD??w@u@??{@{@??oDkD??_B}A??GE??m@o@??mDiD??q@o@??KK??_A}@??qBkB??uAsA??g@e@??}@{@??iBeB??IG??c@c@??eEyD??uCiC??sCgC??rEwR??fAqE??EESWQWS]Sa@Q_@Oc@Mc@Mk@Ge@Ie@Eg@Ck@Cg@?a@?a@@_@@[DYDUvDuN??g@a@??tC{K",
+      "precision": 6,
+      "length": 132
+     },
+     "from": {
+      "name": "Amsterdam Centraal",
+      "stopId": "nl-OpenOV_2992168",
+      "lat": 52.37937,
+      "lon": 4.898079999999999,
+      "level": 1.0,
+      "arrival": "2026-12-29T17:05:00Z",
+      "departure": "2026-12-29T17:05:00Z",
+      "track": "1",
+      "cancelled": false
+     },
+     "to": {
+      "name": "Amsterdam, Centraal Station",
+      "stopId": "nl-OpenOV_3979875",
+      "lat": 52.379005,
+      "lon": 4.903347000000001,
+      "arrival": "2026-12-29T17:12:00Z",
+      "track": "C1"
+     },
+     "steps": [
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 8.0,
+       "fromLevel": 1.0,
+       "toLevel": 1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "em~{bBqp}iHhAkE",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 11.0,
+       "fromLevel": 1.0,
+       "toLevel": 1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "{j~{bB}v}iHv@t@hAfARy@",
+        "precision": 6,
+        "length": 4
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 4.0,
+       "fromLevel": 1.0,
+       "toLevel": 1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "ef~{bByt}iHb@_B",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 7.0,
+       "fromLevel": 1.0,
+       "toLevel": 1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "ae~{bByw}iHZkAeA{@",
+        "precision": 6,
+        "length": 3
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": 1.0,
+       "toLevel": 1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "kf~{bBa|}iHu@g@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 1.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "ah~{bBi}}iHLe@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 2.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "sg~{bBo~}iHLc@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": 1.0,
+       "toLevel": 1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "eg~{bBs_~iHf@h@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 132.0,
+       "fromLevel": 1.0,
+       "toLevel": 1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "}e~{bBi~}iHj]msALe@|EkR",
+        "precision": 6,
+        "length": 4
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 1.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "e`}{bBigajHPN",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "s_}{bByfajHh@d@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "STAIRS",
+       "distance": 6.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "i~|{bBseajHv@yC",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 5.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "q||{bBmjajHvA_A",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "yy|{bBmlajHl@n@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 6.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "kx|{bB}jajHx@}C",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 6.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "qv|{bB{oajHp@kC",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 1.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "_u|{bBgtajHDO",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 2.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "yt|{bBwtajHTy@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 4.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "ct|{bBqvajHb@cB",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 6.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "_s|{bBuyajHx@{C",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 44.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "eq|{bBq~ajHpKoa@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 14.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "sd|{bBaacjH`C_J",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "q`|{bBalcjHg@e@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 5.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "",
+       "polyline": {
+        "points": "ya|{bBgmcjHy@cB",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 9.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "sc|{bBkpcjHw@u@qAqA",
+        "precision": 6,
+        "length": 3
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 0.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "}g|{bBstcjHAA",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "_h|{bButcjHu@s@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 11.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "ui|{bBivcjHoDmD",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 4.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "eo|{bBw{cjHw@u@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 4.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "}p|{bBm}cjH{@{@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 11.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "yr|{bBi_djHoDkD",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 6.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "ix|{bBuddjH_B}A",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 0.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "i{|{bBsgdjHGE",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "q{|{bBygdjHm@o@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 11.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "_}|{bBiidjHmDiD",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "mb}{bBsndjHq@o@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 1.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "_d}{bBcpdjHKK",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 4.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "kd}{bBopdjH_A}@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 7.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "kf}{bBmrdjHqBkB",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 6.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "}i}{bByudjHuAsA",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 3.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "sl}{bBmxdjHg@e@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 4.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "{m}{bBsydjH}@{@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 7.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "yo}{bBo{djHiBeB",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 1.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "cs}{bBu~djHIG",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 2.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "ms}{bB}~djHc@c@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 13.0,
+       "fromLevel": -1.0,
+       "toLevel": -1.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "qt}{bBa`ejHeEyD",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 10.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "Oosttunnel",
+       "polyline": {
+        "points": "wz}{bB{eejHuCiC",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 9.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "m_~{bBejejHsCgC",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 24.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "ad~{bBmnejHrEwR",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 8.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "m}}{bBebfjHfAqE",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 45.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "e{}{bBwhfjHEESWQWS]Sa@Q_@Oc@Mc@Mk@Ge@Ie@Eg@Ck@Cg@?a@?a@@_@@[DYDUvDuN",
+        "precision": 6,
+        "length": 22
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 2.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "oz}{bBolgjHg@a@",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "CONTINUE",
+       "distance": 16.0,
+       "fromLevel": 0.0,
+       "toLevel": 0.0,
+       "streetName": "",
+       "polyline": {
+        "points": "w{}{bBqmgjHtC{K",
+        "precision": 6,
+        "length": 2
+       }
+      }
+     ],
+     "intermediateStops": []
+    },
+    {
+     "mode": "TRAM",
+     "startTime": "2026-12-29T17:12:00Z",
+     "endTime": "2026-12-29T17:26:00Z",
+     "realTime": false,
+     "headsign": "IJburg",
+     "agencyName": "GVB",
+     "tripId": "20261229_18:12_nl-OpenOV_408134441",
+     "routeShortName": "26",
+     "legGeometry": {
+      "points": "yv}{bBezgjHz@rBmG`Vc@vA?vAMz@LvANrBf@vAz@tBr@Zt@x@t@?hBArA]d@y@r@yAzGuYzFiSzFuN~C{KhCwMtEcUf@uBp@oO\\mEnAkQJeHbAwMnPoaCfHeaAzBi]fCe_@L{KVqC?sCLuBl@_Ut@iRr@yWRoDJ_JTqDNoD?[NqDLmERaIRsCnA_a@v@gRt@oPxB_a@fNusBl@}JdMsiBlBwXhNwsBjJ{oAv@yLZmEVsBLyA`@iFRmE\\mEVwAvHufAbQqvBdRixBdH}x@hGkh@~DuYdJue@dJq[lEqO|Uyp@nCeHnD}KbHyXJy@rC_Kr@qCZuBbCcI`BeI`C_JvB_KnAoDj@sCrBcI\\wA`HyXbK_b@fAmEbBgHf@uB^sBd@{@xB{KV?rAgH`CcIxB}JjBgHfBcIfHuYrH{b@fCsZzB{a@JaJnAuXLoD?{@?y@?uBNy@?gG?wAL{@?y@?{@?y@u@yVUuBcGudA{IaaBoEwx@KwAKuBs@wLeKynBiLupBqMyeC?y@My@yRmuDsBei@Nyb@rAoq@vIaoBdEud@pGyn@`CgSNuBLy@?{@Vy@Ly@fCwXvy@stFf@oDp@kFN{@T[^mELwAX]JwAVwALuB\\wA?]VwA\\sCXy@?]Jy@NyAbCqOlIsZdEsNL]f@oDlEuYr@sCb@wAzEwMp@sCp@uBz@oD`@uBt@uBj{@mpB`AsCxBkFr@wAnPi_@vBkFzAoDnDeInBmElBeHlGaV~HkRzNo\\j]ex@`FwMt@wAf@{@r@uBr@wAv@uBb@wA\\wApCgHdO{c@pHiRbAqDvDcI`BkFpCiGrCiGjCeHtAsC|Ymi@dEeI~CiGhBkF~CcIvAmEp@uBjAsCt@uB\\uB|@wAZwAf@uBnD_KnHcUpC_JtEwMbF{LpCgG`AuBnZqs@j`@w}@fNsZtYan@hl@ysAjCgHR]N[bAuBb@yAR[b@{@r@uBjBqDL[V{@neBu_E`R}b@~FwMJ{@d@y@lBoEp@wAp@wA~AqDzUij@xBkFp@wAb]gw@vDaJr@uBdAsCjAqCxBgHJy@nAsCr@sCxBeH|BcIhAoDrE{L`vAcbDLZ",
+      "precision": 6,
+      "length": 278
+     },
+     "from": {
+      "name": "Amsterdam, Centraal Station",
+      "stopId": "nl-OpenOV_3979875",
+      "lat": 52.379005,
+      "lon": 4.903347000000001,
+      "departure": "2026-12-29T17:12:00Z",
+      "track": "C1",
+      "cancelled": false,
+      "pickupType": "NORMAL",
+      "dropoffType": "NOT_ALLOWED"
+     },
+     "to": {
+      "name": "Amsterdam, Vennepluimstraat",
+      "stopId": "nl-OpenOV_3981352",
+      "lat": 52.35769699999999,
+      "lon": 4.99057,
+      "arrival": "2026-12-29T17:26:00Z",
+      "cancelled": false,
+      "pickupType": "NORMAL",
+      "dropoffType": "NORMAL"
+     },
+     "steps": [],
+     "intermediateStops": [
+      {
+       "name": "Amsterdam, muziekgebouw Bimhuis",
+       "stopId": "nl-OpenOV_3979985",
+       "lat": 52.377235,
+       "lon": 4.912898,
+       "arrival": "2026-12-29T17:14:00Z",
+       "departure": "2026-12-29T17:14:00Z",
+       "cancelled": false,
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL"
+      },
+      {
+       "name": "Amsterdam, Kattenburgerstraat",
+       "stopId": "nl-OpenOV_3981389",
+       "lat": 52.376144,
+       "lon": 4.921265000000001,
+       "arrival": "2026-12-29T17:15:00Z",
+       "departure": "2026-12-29T17:15:00Z",
+       "cancelled": false,
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL"
+      },
+      {
+       "name": "Amsterdam, Rietlandpark",
+       "stopId": "nl-OpenOV_3980954",
+       "lat": 52.37296,
+       "lon": 4.934133,
+       "arrival": "2026-12-29T17:17:00Z",
+       "departure": "2026-12-29T17:18:00Z",
+       "cancelled": false,
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL"
+      },
+      {
+       "name": "Amsterdam, Zuiderzeeweg",
+       "stopId": "nl-OpenOV_3980524",
+       "lat": 52.37193,
+       "lon": 4.961852,
+       "arrival": "2026-12-29T17:20:00Z",
+       "departure": "2026-12-29T17:20:00Z",
+       "cancelled": false,
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL"
+      },
+      {
+       "name": "Amsterdam, Bob Haarmslaan",
+       "stopId": "nl-OpenOV_3980406",
+       "lat": 52.368767,
+       "lon": 4.96921,
+       "arrival": "2026-12-29T17:21:00Z",
+       "departure": "2026-12-29T17:22:00Z",
+       "cancelled": false,
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL"
+      },
+      {
+       "name": "Amsterdam, Steigereiland",
+       "stopId": "nl-OpenOV_3979693",
+       "lat": 52.36313200000001,
+       "lon": 4.980127,
+       "arrival": "2026-12-29T17:24:00Z",
+       "departure": "2026-12-29T17:24:00Z",
+       "cancelled": false,
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

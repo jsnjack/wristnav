@@ -143,6 +143,8 @@ class Ride {
     const GONE_SECONDS = 60;
     //! Those that left are shown this much longer, but can no longer be chosen.
     const LISTED_SECONDS = 600;
+    //! One that leaves within this time may stand at the platform already.
+    const SOON_SECONDS = 300;
     //! The most departures kept: a metro line's next four hours or so.
     const MAX_DEPARTURES = 40;
 
@@ -323,6 +325,32 @@ class Ride {
         return list;
     }
 
+    //! The next departures from epoch on, at most count of them, for one line
+    //! of text: only those of the line followed with sameLine.
+    function next(epoch as Number, count as Number, sameLine as Boolean) as Array<Departure> {
+        var list = [] as Array<Departure>;
+        for (var i = 0; i < departures.size() && list.size() < count; i++) {
+            var d = departures[i];
+            if (isComing(d, epoch) && (!sameLine || d.line.equals(current.line))) {
+                list.add(d);
+            }
+        }
+        return list;
+    }
+
+    //! The departures the walker may just have boarded, for "I took another":
+    //! those of the last ten minutes and the next few.
+    function boardable(epoch as Number) as Array<Departure> {
+        var list = [] as Array<Departure>;
+        for (var i = 0; i < departures.size(); i++) {
+            var d = departures[i];
+            if (epoch < d.departs + LISTED_SECONDS && d.departs < epoch + SOON_SECONDS) {
+                list.add(d);
+            }
+        }
+        return list;
+    }
+
     //! True for metros and trains, whose stops lie in stations.
     function inStation() as Boolean {
         return current.kind == RideKind.METRO || current.kind == RideKind.TRAIN;
@@ -345,6 +373,14 @@ class Ride {
                 || ((d.key == plannedKey || d == current) && d.departs + tight >= reach);
             if (isComing(d, epoch) && catchable && (best == null || d.arrives() < best.arrives())) {
                 best = d;
+            }
+        }
+        if (best == null && !isComing(current, epoch)) {
+            // None in reach: rather the last one known than one that left.
+            for (var i = 0; i < departures.size(); i++) {
+                if (isComing(departures[i], epoch)) {
+                    best = departures[i];
+                }
             }
         }
         if (best == null || best == current) {

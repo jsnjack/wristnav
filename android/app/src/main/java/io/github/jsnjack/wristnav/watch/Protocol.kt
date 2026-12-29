@@ -14,6 +14,7 @@ import io.github.jsnjack.wristnav.streets.StreetEncoder
 import io.github.jsnjack.wristnav.transit.RideLeg
 import io.github.jsnjack.wristnav.transit.TransitKind
 import io.github.jsnjack.wristnav.transit.Transitous
+import io.github.jsnjack.wristnav.transit.Trip
 import io.github.jsnjack.wristnav.transit.TripRoute
 import io.github.jsnjack.wristnav.transit.WayBack
 import java.time.Duration
@@ -102,6 +103,18 @@ sealed interface WatchMessage {
      * and wants the later ones.
      */
     data class Departures(val routeId: Int, val ride: Int, val from: Instant, val more: Boolean = false) : WatchMessage
+
+    /**
+     * "Other ways" on the watch: the walker wants the trips that leave from
+     * here now. Without a [position], as underground, they are at the stop of
+     * ride [ride]: where it leaves, or with [off] where it ends.
+     */
+    data class Options(val routeId: Int, val position: LatLon?, val ride: Int, val off: Boolean) : WatchMessage {
+        override fun toString() = "Options(ride=$ride)"
+    }
+
+    /** The walker chose trip [index] of the last [Options] answer. */
+    data class Take(val routeId: Int, val index: Int) : WatchMessage
 
     /**
      * The vehicle of ride [ride], [key] in the departures, was at stop
@@ -389,7 +402,41 @@ object Protocol {
      * then has the next departures.
      */
     fun departuresMessages(id: Int, index: Int, route: WalkRoute, ride: Ride, departures: List<RideLeg>): List<Map<String, Any>> =
-        departures.chunked(Transitous.DEPARTURES).map { departuresMessage(id, index, route, ride, it) }.reversed()
+        parts(departures).map { departuresMessage(id, index, route, ride, it) }.reversed()
+
+    /** [departures] in parts of a message each; those of one minute stay together, for each part replaces its own times. */
+    private fun parts(departures: List<RideLeg>): List<List<RideLeg>> {
+        val parts = ArrayList<List<RideLeg>>()
+        var left = departures
+        while (left.isNotEmpty()) {
+            val part = Transitous.wholeMinutes(left, Transitous.DEPARTURES)
+            parts.add(part)
+            left = left.drop(part.size)
+        }
+        return parts
+    }
+
+    /** How many trips "Other ways" offers. */
+    const val MAX_OPTIONS = 5
+
+    /**
+     * The [trips] the walker can take instead on route [id], for the watch's
+     * menu: `[leaves, arrives, lines, platform]` each, the lines as
+     * "IC22 > 26", empty for a walk all the way. Empty when there are none.
+     */
+    fun optionsMessage(id: Int, trips: List<Trip>): Map<String, Any> = mapOf(
+        "t" to "opts",
+        "id" to id,
+        "list" to trips.map { trip ->
+            val first = trip.rides.firstOrNull()
+            listOf(
+                (first?.start ?: trip.start).epochSecond.toInt(),
+                trip.end.epochSecond.toInt(),
+                trip.rides.joinToString(" > ") { it.line.take(MAX_LINE) }.take(MAX_NAME),
+                first?.from?.platform.orEmpty().take(MAX_LINE),
+            )
+        },
+    )
 
     /**
      * For a walker who missed their stop on ride [index] of route [id]: the
@@ -528,6 +575,13 @@ object Protocol {
                 val from = (map["from"] as? Number)?.toLong() ?: return null
                 WatchMessage.Departures(int("id") ?: -1, int("ride") ?: return null, Instant.ofEpochSecond(from), int("more") == 1)
             }
+            "opts" -> WatchMessage.Options(
+                int("id") ?: -1,
+                double("lat")?.let { lat -> double("lon")?.let { LatLon(lat, it) } }?.takeIf { it.isValid },
+                int("ride") ?: return null,
+                int("off") == 1,
+            )
+            "take" -> WatchMessage.Take(int("id") ?: -1, int("n") ?: return null)
             "stop" -> WatchMessage.Stop(summary(map))
             "at" -> WatchMessage.AtStop(
                 int("id") ?: -1, int("ride") ?: return null, int("key") ?: return null, int("stop") ?: return null,

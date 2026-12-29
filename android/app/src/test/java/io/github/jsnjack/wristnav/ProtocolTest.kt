@@ -137,6 +137,12 @@ class ProtocolTest {
             Protocol.parse(mapOf("t" to "deps", "id" to 5, "ride" to 1, "from" to 1_797_500_000)),
         )
         assertNull(Protocol.parse(mapOf("t" to "deps", "id" to 5, "ride" to 1)))
+        // "Other ways", with a position in the street and without one in a station.
+        assertEquals(WatchMessage.Options(5, LatLon(52.5, 4.5), 1, off = false), Protocol.parse(mapOf("t" to "opts", "id" to 5, "ride" to 1, "off" to 0, "lat" to 52.5, "lon" to 4.5)))
+        assertEquals(WatchMessage.Options(5, null, 0, off = true), Protocol.parse(mapOf("t" to "opts", "id" to 5, "ride" to 0, "off" to 1)))
+        assertFalse(WatchMessage.Options(5, LatLon(52.5, 4.5), 1, off = false).toString().contains("52"))
+        assertEquals(WatchMessage.Take(5, 2), Protocol.parse(mapOf("t" to "take", "id" to 5, "n" to 2)))
+        assertNull(Protocol.parse(mapOf("t" to "take", "id" to 5)))
         assertEquals(WatchMessage.Stop(), Protocol.parse(mapOf("t" to "stop")))
     }
 

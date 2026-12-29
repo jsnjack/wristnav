@@ -214,6 +214,79 @@ class TransitousTest {
         assertEquals(ice.tripId, Transitous.departures(resource("transitous-departures.json"), ice).first().tripId)
     }
 
+    /** Real answers of 2026-12-29: Sloterdijk's departure board, and a trip by its S48 and tram 26. */
+    private val toCentraal get() = Transitous.parse(resource("transitous-sloterdijk-tram.json")).trips.single().rides.first()
+
+    @Test
+    fun theBoardHasTheTrainsThatATripSearchLeavesOut() {
+        val board = Transitous.board(resource("transitous-board.json"), toCentraal)
+        // The search gave IC28, S81, IC27, S48, S74 and IC20 for this time. It
+        // left out the IC22, as quick as the S81 beside it, and those overtaken.
+        assertEquals(
+            listOf("IC28 5", "IC22 8", "S81 12", "IC27 5", "S81 12", "S48 8", "S74 5", "S81 12", "IC20 8", "IC29 6", "S81 12"),
+            board.rides.map { "${it.line} ${it.from.platform}" },
+        )
+        val intercity = board.rides[1]
+        assertEquals(Instant.parse("2026-12-29T16:49:00Z"), intercity.start)
+        assertEquals(Instant.parse("2026-12-29T16:55:00Z"), intercity.end)
+        assertEquals("Amsterdam Centraal", intercity.to.name)
+        assertEquals(TransitKind.TRAIN, intercity.kind)
+        assertTrue(intercity.realTime)
+        // The train the trip was planned with is the same one here.
+        assertTrue(board.rides.any { it.tripId == toCentraal.tripId })
+        assertTrue(board.until!! >= board.rides.last().start)
+    }
+
+    @Test
+    fun aBoardIsReadForTheKindOfVehicleOnly() {
+        val url = Transitous.boardUrl(toCentraal, TransitOptions(), t(0))!!
+        assertTrue(url, url.contains("stopId=nl-OpenOV_2992242&") && url.contains("&n=56&fetchStops=true&mode=HIGHSPEED_RAIL,") && !url.contains("BUS"))
+        val tram = Transitous.parse(resource("transitous-sloterdijk-tram.json")).trips.single().rides.last()
+        assertTrue(Transitous.boardUrl(tram, TransitOptions(), t(0))!!.endsWith("&mode=BUS,COACH,TRAM"))
+        assertEquals(url, Transitous.boardUrl(toCentraal, TransitOptions(), t(0).plusMillis(345)))
+        // The board does not say what is step-free, nor what an unknown stop has.
+        assertNull(Transitous.boardUrl(tram, TransitOptions(wheelchair = true), t(0)))
+        assertNull(Transitous.boardUrl(tram.copy(from = tram.from.copy(id = null)), TransitOptions(), t(0)))
+    }
+
+    @Test
+    fun cancelledAndPassingTrainsAreNotOffered() {
+        val body = resource("transitous-board.json")
+        val all = Transitous.board(body, toCentraal).rides.size
+        assertEquals(0, Transitous.board(body.replace("\"tripCancelled\": false", "\"tripCancelled\": true"), toCentraal).rides.size)
+        assertEquals(0, Transitous.board(body.replace("\"dropoffType\": \"NORMAL\"", "\"dropoffType\": \"NOT_ALLOWED\""), toCentraal).rides.size)
+        assertEquals(11, all)
+    }
+
+    @Test
+    fun aListNeverEndsHalfwayAMinute() {
+        val rides = Transitous.board(resource("transitous-board.json"), toCentraal).rides
+        // The second and third leave at 16:49.
+        assertEquals(1, Transitous.wholeMinutes(rides, 2).size)
+        assertEquals(3, Transitous.wholeMinutes(rides, 3).size)
+        assertEquals(1, Transitous.wholeMinutes(rides.subList(1, 3), 1).size)
+        assertEquals(rides, Transitous.wholeMinutes(rides, 20))
+    }
+
+    @Test
+    fun aSearchFillsInAfterTheBoardAndAnswersWhenItIsEmpty() = runBlocking {
+        val search = resource("transitous-departures.json")
+        val asked = ArrayList<String>()
+        fun http(board: String) = object : io.github.jsnjack.wristnav.net.Http by FakeHttp(HttpResponse(200, search)) {
+            override suspend fun get(url: String, headers: Map<String, String>, followRedirects: Boolean, cache: Boolean): HttpResponse {
+                asked.add(url.substringAfter("/v6/").substringBefore("?"))
+                return HttpResponse(200, if ("stoptimes" in url) board else search)
+            }
+        }
+        val full = http(resource("transitous-board.json"))
+        assertEquals(8, TransitousPlanner(full).departures(toCentraal, TransitOptions(), t(0), 8).size)
+        assertEquals(listOf("stoptimes"), asked)
+        asked.clear()
+        TransitousPlanner(full).departures(toCentraal, TransitOptions(), t(0), 20)
+        assertEquals(listOf("stoptimes", "plan"), asked)
+        assertEquals(5, TransitousPlanner(http("{}")).departures(toCentraal, TransitOptions(), t(0), 8).size)
+    }
+
     @Test
     fun departuresAreAskedFromStopToStopWithoutAPosition() {
         val ride = Transitous.parse(resource("transitous-departures.json")).trips[2].rides.single()
