@@ -85,6 +85,9 @@ before the walk, then save `adb logcat -d -s Wristnav` and copy
   the departures open before the station with every train on the signs; are
   the orange minutes right about what can still be caught; does "To tram 26" lead
   out of Centraal; do "I took another" and "Other ways" work on the way.
+- [ ] Buttons and platforms, built 2026-12-29 (docs/navigation.md, "Buttons";
+  docs/routing.md, "Changed platforms"): can the thin marks be seen outdoors;
+  does "Now platform" match the signs, and how much data does a train ride use.
 - [ ] What the watch feels, on trial: after five metro rides run `make
   feel-log`. Let it count by default only when the floors are right and at
   least 9 of 10 stops were felt. Check the battery use of those rides too.

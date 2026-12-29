@@ -44,7 +44,8 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     Feel.mc                steps, floors and stops by the watch's sensors where GPS is gone (on trial)
     Track.mc               the walked path with its times, thinned to 400 points
     MapView.mc Draw.mc     the map page, data page, free ride and waiting page; arrows, flag, icons
-    NavDelegate.mc         buttons and the pause menu
+    Buttons.mc             the marks at the edge for the buttons that work, and their names
+    NavDelegate.mc         buttons and the menus
     Recorder.mc Buzz.mc    activity recording and vibration patterns
     PhoneLink.mc Format.mc phone transmit/receive; distance, time and pace text
     GpsTimeline.mc         bounded event text sent with the recording for the phone's gps.log

@@ -38,9 +38,10 @@ function delegateRecordingStartsWithTheRoute(logger as Logger) as Boolean {
     return true;
 }
 
-//! START pauses and shows the pause menu; START again resumes.
+//! START opens the menu and changes nothing; Pause and Resume are its first
+//! choice, so START twice pauses and START twice resumes.
 (:test)
-function delegateStartPausesAndResumes(logger as Logger) as Boolean {
+function delegateStartOpensTheMenuAndChangesNothing(logger as Logger) as Boolean {
     var c = new NavController();
     var delegate = new NavDelegate(c);
     // Without a route or a recording START offers a free ride or walk
@@ -51,16 +52,61 @@ function delegateStartPausesAndResumes(logger as Logger) as Boolean {
 
     c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
     delegate.onSelect();
-    Test.assert(!c.recorder.isRecording());
-    WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
-    delegate.onSelect();
     Test.assert(c.recorder.isRecording());
-    Test.assertEqual(c.currentToast() as String, "Recording");
+    Test.assert(!c.isPaused());
+    // The menu's choices; its delegate closes the menu.
+    new WalkMenuDelegate(c).onSelect(new WatchUi.MenuItem("Pause", null, :pause, null));
+    Test.assert(c.isPaused());
+    c.clearExpiredToast(c.millis() / 1000 + 60);
+    Test.assertEqual(c.notice() as String, "Paused");
+    // Looking at the menu does not resume either.
+    delegate.onSelect();
+    Test.assert(c.isPaused());
+    new WalkMenuDelegate(c).onSelect(new WatchUi.MenuItem("Resume", null, :resume, null));
+    Test.assert(c.recorder.isRecording());
+    Test.assertEqual(c.notice() as String, "Recording");
+    return true;
+}
+
+//! UP and DOWN work only where they are marked: on the numbers page they
+//! must not zoom the map the walker cannot see. Holding UP names the buttons,
+//! which a page also does by itself the first three times BACK opens it.
+(:test)
+function delegateButtonsAreNamedByWhatTheyDo(logger as Logger) as Boolean {
+    Application.Storage.deleteValue("names");
+    var c = new NavController();
+    var delegate = new NavDelegate(c);
+    Test.assertEqual(c.buttonNames()[3] as String, "Exit");
+    c.onMessage(Fixtures.routeMessage(1, [[0, 0], [0, 200]], [[1, TurnCode.ARRIVE, ""]]));
+    // Not over the toast that a route came.
+    Test.assert(!c.namesShown());
+    c.clearExpiredToast(c.millis() / 1000 + 60);
+    Test.assert(c.namesShown());
+    Test.assertEqual(c.buttonNames()[0] as String, "Zoom in");
+    Test.assertEqual(c.buttonNames()[3] as String, "Numbers");
+    var zoom = c.zoomIndex;
+    delegate.onNextPage();
+    Test.assertEqual(c.zoomIndex, zoom - 1);
+    for (var i = 0; i < 4; i++) {
+        delegate.onBack();
+        Test.assert(c.showData);
+        Test.assertEqual(c.namesShown(), i < 3);
+        Test.assert(c.buttonNames()[0] == null);
+        Test.assertEqual(c.buttonNames()[3] as String, "Map");
+        delegate.onPreviousPage();
+        Test.assertEqual(c.zoomIndex, zoom - 1);
+        delegate.onBack();
+    }
+    Test.assert(!c.namesShown());
+    delegate.onMenu();
+    Test.assert(c.namesShown());
+    delegate.onPreviousPage();
+    Application.Storage.deleteValue("names");
     return true;
 }
 
 //! A walk the phone stopped still records, as a free one: BACK does not
-//! close the app, and START pauses it and asks.
+//! close the app, and START opens its menu.
 (:test)
 function delegateBackKeepsTheAppWithARecording(logger as Logger) as Boolean {
     var c = new NavController();
@@ -71,7 +117,7 @@ function delegateBackKeepsTheAppWithARecording(logger as Logger) as Boolean {
     Test.assert(delegate.onBack());
     Test.assert(c.recorder.isRecording());
     Test.assert(delegate.onSelect());
-    Test.assert(!c.recorder.isRecording());
+    Test.assert(c.recorder.isRecording());
     WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     return true;
 }
@@ -113,7 +159,7 @@ function delegateEndingTheWalkShowsItsSummary(logger as Logger) as Boolean {
 
 //! START on the waiting page offers a free ride or walk, a recording
 //! without a route. During one, UP, DOWN and BACK do nothing, and
-//! START pauses it and asks, as for a walk the phone stopped.
+//! START opens its menu, as for a walk the phone stopped.
 (:test)
 function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as Boolean {
     var c = new NavController();
@@ -132,9 +178,9 @@ function delegateStartOnTheWaitingPageOffersAFreeRecording(logger as Logger) as 
     Test.assert(delegate.onBack());
     Test.assertEqual(c.zoomIndex, zoom);
     Test.assert(c.recorder.isRecording());
-    // START pauses it and shows the pause menu.
+    // START opens its menu.
     Test.assert(delegate.onSelect());
-    Test.assert(!c.recorder.isRecording());
+    Test.assert(c.recorder.isRecording());
     WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     Application.Storage.deleteValue("free.ride");
     return true;

@@ -1,18 +1,15 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-//! Buttons, as in the watch's own activities: UP and DOWN zoom, or scroll
-//! the timetable, the stops on the ride page and the steps of the way through
-//! a station, BACK goes round the pages (NavController.nextPage), and START
-//! pauses and shows Resume, End walk and Save to Garmin (showPauseMenu); on
-//! a trip by public transport it shows what the walker knows better, and
-//! other ways to go (showRideMenu). Recording starts
-//! with the route (NavController.startRecording). Ending the walk shows its
-//! summary, which any button closes, and the app with it. On the arrival
-//! page BACK returns to the map. Without a route BACK leaves the app, and
-//! START on the waiting page offers a free ride or walk (showFreeMenu).
-//! During a free ride UP and DOWN go through its pages and BACK switches
-//! between its numbers and its map.
+//! The buttons do one thing each on every page (docs/navigation.md,
+//! "Buttons"): START opens the menu and changes nothing until the walker
+//! chooses, BACK opens the next page (NavController.nextPage), and UP and DOWN
+//! move within the page: they zoom the map, or go through the departures, the
+//! stops and the steps of the way through a station. Holding UP shows what
+//! each does here (Buttons). Recording starts with the route
+//! (NavController.startRecording). Ending the walk shows its summary, which
+//! any button closes, and the app with it. Without a route BACK leaves the
+//! app; during a free ride only START works, for there is one page.
 class NavDelegate extends WatchUi.BehaviorDelegate {
     private var _c as NavController;
 
@@ -23,23 +20,29 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
 
     function onPreviousPage() as Boolean {
         Log.line("button: up");
-        if (leftSummary() || _c.isFree()) {
-            return true;
-        }
-        if (!_c.moveOnRide(-1)) {
-            _c.zoom(true);
-        }
-        WatchUi.requestUpdate();
-        return true;
+        return move(-1);
     }
 
     function onNextPage() as Boolean {
         Log.line("button: down");
-        if (leftSummary() || _c.isFree()) {
+        return move(1);
+    }
+
+    //! Holding UP.
+    function onMenu() as Boolean {
+        Log.line("button: up held");
+        if (!leftSummary()) {
+            _c.showNames();
+        }
+        return true;
+    }
+
+    private function move(step as Number) as Boolean {
+        if (leftSummary() || _c.buttonNames()[0] == null) {
             return true;
         }
-        if (!_c.moveOnRide(1)) {
-            _c.zoom(false);
+        if (!_c.moveOnRide(step)) {
+            _c.zoom(step < 0);
         }
         WatchUi.requestUpdate();
         return true;
@@ -64,39 +67,28 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
         } else {
             _c.nextPage();
         }
+        _c.introduceButtons();
         WatchUi.requestUpdate();
         return true;
     }
 
-    //! Pauses and shows the pause menu; when paused, resumes. While
-    //! navigating it also starts a recording that did not start with the
-    //! route.
+    //! Opens the menu for the page: a trip's until its last ride is over, the
+    //! walk's, or without a route the choice of a free ride or walk.
     function onSelect() as Boolean {
         Log.line("button: start");
         if (leftSummary()) {
             return true;
         }
-        if (_c.guidance.ridePhase >= RidePhase.ABOARD || _c.missed != null
-                || (_c.recorder.isRecording() && !_c.showsArrival() && (_c.guidance.nextRide() != null || _c.missable() != null))) {
-            // The recording rests during the ride, so there is nothing to
-            // pause; before it and in a station the menu offers it.
-            showRideMenu(_c);
-        } else if (_c.recorder.isRecording()) {
-            pause();
-        } else if (_c.recorder.hasSession() || _c.guidance.route != null) {
-            _c.resumeRecording();
-        } else {
+        if (_c.guidance.route == null && !_c.recorder.hasSession()) {
             showFreeMenu(_c);
+        } else if (_c.guidance.ridePhase >= RidePhase.ABOARD || _c.missed != null
+                || (!_c.showsArrival() && (_c.guidance.nextRide() != null || _c.missable() != null))) {
+            showRideMenu(_c);
+        } else {
+            showWalkMenu(_c);
         }
         WatchUi.requestUpdate();
         return true;
-    }
-
-    private function pause() as Void {
-        if (_c.recorder.isRecording()) {
-            _c.pauseRecording();
-        }
-        showPauseMenu(_c);
     }
 
     //! On the summary page any button closes the app; returns true there.
@@ -109,24 +101,51 @@ class NavDelegate extends WatchUi.BehaviorDelegate {
     }
 }
 
-//! The pause menu: Resume, End walk and Save to Garmin; "ride" for a ride.
-//! Both endings send the walk to the phone's History and show its summary
-//! (NavController.finishWalk); only Save to Garmin keeps the Garmin
-//! activity. Nothing is lost by ending, so neither asks first. BACK leaves
-//! the recording paused, and START then resumes it.
-function showPauseMenu(c as NavController) as Void {
+//! The menu of a walk or ride: Pause or Resume, End walk and Save to Garmin;
+//! once arrived the endings come first. Both endings send the walk to the
+//! phone's History and show its summary (NavController.finishWalk); only Save
+//! to Garmin keeps the Garmin activity. Nothing is lost by ending, so neither
+//! asks first.
+function showWalkMenu(c as NavController) as Void {
     var word = c.activityWord();
-    var menu = new WatchUi.Menu2({:title => Format.capital(word) + " paused"});
-    menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, null));
-    pushEndMenu(c, menu, word);
+    var paused = c.isPaused();
+    var menu = new WatchUi.Menu2({:title => Format.capital(word) + (paused ? " paused" : "")});
+    if (!c.showsArrival()) {
+        addPause(c, menu);
+        addEndings(c, menu);
+    } else {
+        addEndings(c, menu);
+        addPause(c, menu);
+    }
+    WatchUi.pushView(menu, new WalkMenuDelegate(c), WatchUi.SLIDE_UP);
+}
+
+//! What the recording can do now: nothing while it rests during a ride.
+function addPause(c as NavController, menu as WatchUi.Menu2) as Void {
+    if (c.recorder.isRecording()) {
+        menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, null));
+    } else if (c.isPaused()) {
+        menu.addItem(new WatchUi.MenuItem("Resume", null, :resume, null));
+    } else if (!c.recorder.hasSession()) {
+        menu.addItem(new WatchUi.MenuItem("Start recording", null, :resume, null));
+    }
+}
+
+function addEndings(c as NavController, menu as WatchUi.Menu2) as Void {
+    if (c.recorder.hasSession()) {
+        menu.addItem(new WatchUi.MenuItem("End " + c.activityWord(), null, :end, null));
+        menu.addItem(new WatchUi.MenuItem("Save to Garmin", null, :garmin, null));
+    }
 }
 
 //! The menu of a trip until its last ride is over, for the walker knows
 //! better than the watch, and plans change. Before a ride "I'm on board"
 //! starts it with the departure followed and "I took another" with one from
-//! a list; "Other ways" asks the phone for the trips from here. On board "We are at..." sets the stop, "I got off" goes on with the
-//! walk and "Not on board" shows the timetable again. "Missed my stop" shows
-//! the way back, until "I'm back at" the stop or "Walk from here".
+//! a list; "Other ways" asks the phone for the trips from here. On board
+//! "We are at..." sets the stop, "I got off" goes on with the walk and "Not on
+//! board" shows the timetable again. "Missed my stop" shows the way back,
+//! until "I'm back at" the stop or "Walk from here". While the recording is
+//! paused Resume comes first.
 function showRideMenu(c as NavController) as Void {
     var ride = c.guidance.nextRide();
     var missed = c.missed;
@@ -134,6 +153,10 @@ function showRideMenu(c as NavController) as Void {
     var title = ride == null || missed != null ? "Station" : ride.current.headsign.length() > 0
         ? ride.current.line + " to " + ride.current.headsign : ride.current.line;
     var menu = new WatchUi.Menu2({:title => title});
+    var paused = c.isPaused();
+    if (paused) {
+        addPause(c, menu);
+    }
     if (missed != null) {
         menu.addItem(new WatchUi.MenuItem("I'm back at", missed.exitName(), :back, null));
         menu.addItem(new WatchUi.MenuItem("Walk from here", null, :walkOn, null));
@@ -153,10 +176,11 @@ function showRideMenu(c as NavController) as Void {
     if (!aboard) {
         menu.addItem(new WatchUi.MenuItem("Other ways", "Trips from here, now", :ways, null));
     }
-    if (c.recorder.isRecording()) {
-        menu.addItem(new WatchUi.MenuItem("Pause", null, :pause, null));
+    if (!paused) {
+        addPause(c, menu);
     }
-    pushEndMenu(c, menu, c.activityWord());
+    addEndings(c, menu);
+    WatchUi.pushView(menu, new WalkMenuDelegate(c), WatchUi.SLIDE_UP);
 }
 
 //! The stops of the ride, the next one chosen first, for "We are at...".
@@ -287,15 +311,8 @@ class FreeMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-//! Adds both ways to end the walk and shows the menu.
-function pushEndMenu(c as NavController, menu as WatchUi.Menu2, word as String) as Void {
-    menu.addItem(new WatchUi.MenuItem("End " + word, null, :end, null));
-    menu.addItem(new WatchUi.MenuItem("Save to Garmin", null, :garmin, null));
-    WatchUi.pushView(menu, new PauseMenuDelegate(c), WatchUi.SLIDE_UP);
-}
-
-//! Acts on the pause menu and the ride menu.
-class PauseMenuDelegate extends WatchUi.Menu2InputDelegate {
+//! Acts on the menus of a walk and of a trip.
+class WalkMenuDelegate extends WatchUi.Menu2InputDelegate {
     private var _c as NavController;
 
     function initialize(controller as NavController) {
@@ -328,7 +345,6 @@ class PauseMenuDelegate extends WatchUi.Menu2InputDelegate {
             _c.walkFromHere();
         } else if (id == :pause) {
             _c.pauseRecording();
-            showPauseMenu(_c);
         } else if (id == :end) {
             _c.finishWalk(false);
         } else if (id == :garmin) {

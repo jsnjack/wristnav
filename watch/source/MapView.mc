@@ -197,6 +197,7 @@ class MapView extends WatchUi.View {
         } else {
             drawMap(dc);
         }
+        Buttons.draw(dc, _c.buttonNames(), _c.namesShown(), page == RideDiagnostics.TIMETABLE && _c.showsList(), _muted, _bg);
         // The heartbeat logs what frames cost on the watch itself.
         _c.pageFrame(page, began);
     }
@@ -251,6 +252,8 @@ class MapView extends WatchUi.View {
         dc.setColor(searching ? (_c.gpsStuck ? _warn : _fg) : _accent, Graphics.COLOR_TRANSPARENT);
         dc.drawText(left + 18, 194, Graphics.FONT_XTINY, gps, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         Draw.phone(dc, left + 5, 194, _c.isPhoneConnected(), _fg);
+        dc.setColor(_accent, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(CX, 222, Graphics.FONT_XTINY, "START: ride or walk", center);
         if (searching) {
             drawGpsRing(dc);
         }
@@ -268,7 +271,7 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, 164, Graphics.FONT_XTINY, fit(dc, route.destination, Graphics.FONT_XTINY, 230), center);
         var hint = "BACK: map";
         if (_c.recorder.hasSession()) {
-            hint = _c.recorder.isRecording() ? "START: end " + _c.activityWord() : "START: resume";
+            hint = "START: end " + _c.activityWord();
             var info = _c.activityInfo();
             var metres = _c.recordedMetres();
             if (info != null && metres != null && info.timerTime != null) {
@@ -371,7 +374,7 @@ class MapView extends WatchUi.View {
 
     private function drawRideToast(dc as Dc) as Void {
         var hint = _c.gpsHint();
-        if (hint != null && _c.currentToast() == null) {
+        if (hint != null && _c.notice() == null) {
             drawBanner(dc, 34, hint);
         } else {
             drawToast(dc, 34);
@@ -987,7 +990,7 @@ class MapView extends WatchUi.View {
         drawPanel(dc, route, offRoute, connected);
         drawToast(dc, TOP_LINE_Y + 14);
         var hint = _c.gpsHint();
-        if (hint != null && _c.currentToast() == null) {
+        if (hint != null && _c.notice() == null) {
             // Under the top line's "No GPS".
             drawBanner(dc, TOP_LINE_Y + 14, hint);
         }
@@ -1449,7 +1452,7 @@ class MapView extends WatchUi.View {
     }
 
     private function drawToast(dc as Dc, top as Number) as Void {
-        var text = _c.currentToast();
+        var text = _c.notice();
         if (text != null) {
             drawBanner(dc, top, text);
         }
@@ -1566,7 +1569,7 @@ class MapView extends WatchUi.View {
         drawField(dc, 80, 60, "ARRIVE", arrivalTime(minutes));
         drawField(dc, 180, 60, "LEFT km", (left / 1000.0f).format(left < 9995.0f ? "%.2f" : "%.1f"));
         drawField(dc, 80, 138, "LEFT min", minutes.format("%d"));
-        drawField(dc, 180, 138, "TIMER", timer);
+        drawField(dc, 180, 138, _c.isPaused() ? "PAUSED" : "TIMER", timer);
         drawClock(dc, 228, Graphics.FONT_MEDIUM);
     }
 

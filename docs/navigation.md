@@ -143,11 +143,29 @@ whichever has the higher contrast, on the watch (`Draw.inkOn`) and on the
 phone (`inkOn` in `Theme.kt`), because an operator's own choice can be too
 faint: white on metro 52's blue has 2.6, black 8.2.
 
+### Buttons
+
+Each button does one thing on every page (`NavDelegate`). Until 0.47 START
+paused, resumed, opened a menu or closed the app depending on the page, and
+nothing on the screen said which; opening the menu of a walk just to look
+left it paused.
+
 | Button | Action |
 |--------|--------|
-| UP / DOWN | on the ride page the departure before / after, or the stops while aboard (see "Public transport"); elsewhere zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 100 m ahead) and cycling (default 0.75, about 150 m ahead) |
-| BACK | switch between the map and the data page, on a trip by public transport by way of the station's steps and the departures or stops; on the waiting page, exit; during a free ride, switch between the numbers and the map |
-| START | pause, with the pause menu: Resume, End walk ("ride" for a ride), Save to Garmin; while paused, resume. On a trip by public transport the menu has more (see "Public transport"). On the waiting page, the free menu: Free ride, Free walk |
+| START | open the menu; nothing changes until the walker chooses. On a walk: Pause or Resume, End walk ("ride" for a ride), Save to Garmin, so START twice pauses or resumes; once arrived the endings come first. On a trip by public transport the menu has more (see "Public transport"), with Resume first while paused. On the waiting page: Free ride, Free walk |
+| BACK | open the next page (`NavController.pageAfter`): the map, on a trip the station's steps and the departures or stops, and the data page; on the arrival page, the map; on the waiting page, exit; nothing during a free ride |
+| UP / DOWN | move within the page: the departure before / after, the stops while aboard, the steps through a station; on the map zoom in / out (0.35 to 2.4 px per metre), remembered separately for walking (default 1.1, about 100 m ahead) and cycling (default 0.75, about 150 m ahead). Nothing on the other pages |
+| Hold UP | show what each button does on this page, for 3 seconds |
+
+On the summary page any button closes the app.
+
+A thin grey line at the edge marks each button that works on the page
+(`Buttons.draw`, from `NavController.buttonNames`, so mark and action cannot
+differ). It is much smaller than Garmin's own mark on purpose. The names beside the
+lines cover a part of the page, so they come by themselves only the first three times
+a button opens that kind of page, counted in storage, and never over a
+toast, an alert or a list that opened by itself. While the recording is paused, "Paused"
+stands where a toast would (`NavController.notice`), and over the timer on the data page.
 
 The controls follow the watch's own activities. Recording starts when the
 route arrives: a walk (`SPORT_WALKING`) or, on a bike route, a ride
@@ -160,8 +178,8 @@ and Save to Garmin end the walk without asking first
 only Save to Garmin also keeps the Garmin activity, which then syncs to
 Garmin Connect. Both end navigation on the phone too: the watch sends
 `stop` with the walk's summary and the way walked
-([protocol.md](protocol.md#the-walks-summary)). BACK in the pause menu
-leaves the walk paused, with a grey dot, and START resumes it. During
+([protocol.md](protocol.md#the-walks-summary)). BACK in the
+menu changes nothing. During
 a manual pause the receiver stays on. Guidance, turn alerts, reroutes,
 arrival and the saved track wait for resume. The first new position starts
 a new distance measurement. When the
@@ -189,14 +207,14 @@ line with the phone icon, crossed out without the phone, and the GPS ("Finding
 GPS…", "GPS ready"). BACK exits only there: while navigating it
 switches pages, so a stray press doesn't end the walk. At the destination it shows the arrival page: the flag, "Arrived"
 and the destination, and when the walk is recorded, its distance and time
-with "START: end walk", which shows the pause menu. BACK returns to the map; the next route closes the
+with "START: end walk", the first choice of its menu. BACK returns to the map; the next route closes the
 page (`NavController.showsArrival`).
 
 ### Free ride
 
 A free ride or free walk is a recording without a route, for when the
 walker only wants it recorded (`NavController.startFree`). START on the
-waiting page opens the free menu, Free ride and Free walk, with the last
+waiting page, which says "START: ride or walk", opens the free menu, Free ride and Free walk, with the last
 choice first (`showFreeMenu`); the recording starts at once, as a Garmin
 ride or walk. **Free ride** on the phone's start panel (**Free walk**
 outside cycle mode) starts one too (`free`, below). The watch
@@ -219,8 +237,8 @@ shop, café). They went to keep the ride simple. When the time back to the
 start, at the pace so far, would end after sunset, the watch still buzzes
 once with "Back after sunset" (`NavController.checkSunset`, once a minute).
 
-The page redraws every second (`NavController.tick`). START pauses the
-recording and shows the pause menu, which ends it as any walk; UP, DOWN and
+The page redraws every second (`NavController.tick`). START opens
+the walk's menu, which pauses or ends it as any walk; UP, DOWN and
 BACK do nothing, so a stray press does not end the recording. The page
 shows whenever a recording runs without a route, so also after the phone's
 Stop. The summary of a recording without a destination has the same layout
@@ -753,7 +771,7 @@ size before a long walk (`adb logcat -G 16M`) and save the lines soon after
   while the walk lasts (`retryDelay`).
 - **Stop:** from the phone it sends `stop` to the watch; from the watch it
   just ends the session. The watch then pauses its recording, buzzes and shows
-  the pause menu, so the walker resumes, ends or saves it there; nothing is
+  the menu, so the walker resumes, ends or saves it there; nothing is
   thrown away. In FREE it does the same for the free ride of that id. A
   watch out of reach hears it again with its next hello (`repeatStop`). A new
   plan during a walk sends the plain `stop`, and the recording carries on into

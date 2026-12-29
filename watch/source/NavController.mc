@@ -19,6 +19,16 @@ module FreeLine {
     }
 }
 
+//! The pages BACK goes round while navigating (NavController.pageAfter).
+module Page {
+    enum {
+        MAP = 0,
+        STATION = 1,
+        RIDE = 2,
+        DATA = 3
+    }
+}
+
 //! Owns the navigation state: the route, streets, track, guidance and
 //! recording. Position fixes and phone messages come in here; the view reads
 //! the state and the delegate calls the actions.
@@ -167,6 +177,9 @@ class NavController {
     const OPEN_METRES = 200.0f;
     //! On the map the next departure replaces the arrival time from here.
     const SOON_METRES = 1000.0f;
+    //! The buttons' names show this long, and by themselves this often on each page.
+    const NAMES_SECONDS = 3;
+    const NAMES_TIMES = 3;
     //! The phone has this long to answer "Other ways".
     const OPTIONS_SECONDS = 30;
     //! A step in metres, for the way left to the next stairs.
@@ -185,6 +198,8 @@ class NavController {
     const KEY_SUMMARY = "summary";
     //! True when the last free recording was a ride, which the free menu then offers first.
     const KEY_FREE_RIDE = "free.ride";
+    //! How often the buttons' names showed by themselves, by page.
+    const KEY_NAMES = "names";
     //! A free ride's grid moves to the rider once they are this far from its
     //! origin, before int16 metres (GRID_REACH_METRES) run out.
     const FREE_REACH_METRES = 30000.0f;
@@ -213,6 +228,10 @@ class NavController {
     //! way to a stop and at it, and the stops on board. It opens by itself
     //! near a station and at every stop; BACK leaves and returns.
     public var ridePage as Boolean = false;
+    // Until when the buttons' names show, as now() counts; -1 for not.
+    private var _namesUntil as Number = -1;
+    // The names showed at the last look (tick).
+    private var _namesDrawn as Boolean = false;
     //! The trips "Other ways" offers, [leaves, arrives, lines, platform] each,
     //! and that the walker waits for them.
     public var options as Array<Array> = [] as Array<Array>;
@@ -512,7 +531,7 @@ class NavController {
             timer.stop();
         }
         cancelStreets();
-        // The pause menu ends a walk (finishWalk). When the system closes the
+        // The menu ends a walk (finishWalk). When the system closes the
         // app, the walk goes to the phone only, as with End walk: the next
         // hello carries its summary, since the app has no time to send it.
         if (recorder.hasSession()) {
@@ -656,7 +675,7 @@ class NavController {
 
     //! Only a fresh point on the current grid can guide or start a reroute.
     function hasFreshFix() as Boolean {
-        return hasFix && gpsOn && gpsReady && !gpsLost() && !manuallyPaused();
+        return hasFix && gpsOn && gpsReady && !gpsLost() && !isPaused();
     }
 
     //! An event with a cached position cannot postpone a retry indefinitely.
@@ -695,7 +714,7 @@ class NavController {
     }
 
     private function diagnosticPhase() as Number {
-        if (manuallyPaused()) {
+        if (isPaused()) {
             return RideDiagnostics.PAUSED;
         }
         return _ridePaused || !guidance.needsPosition() ? RideDiagnostics.TRANSIT : RideDiagnostics.ACTIVE;
@@ -1270,7 +1289,7 @@ class NavController {
     //! Takes the phone's answer to "here": the street, the area and
     //! the landmarks. A new area shows as a toast.
     function applyHere(message as Dictionary) as Boolean {
-        if (!isFree() || manuallyPaused()) {
+        if (!isFree() || isPaused()) {
             return false;
         }
         var id = message["qid"];
@@ -1430,6 +1449,13 @@ class NavController {
         return toast != null && now() < _toastUntil ? toast : null;
     }
 
+    //! What the page shows in a toast's place: the toast, or that the
+    //! recording is paused, which only a dot told before.
+    function notice() as String? {
+        var text = currentToast();
+        return text != null ? text : isPaused() && !ended ? "Paused" : null;
+    }
+
     function showToast(text as String) as Void {
         toast = text;
         _toastUntil = now() + TOAST_SECONDS;
@@ -1509,7 +1535,7 @@ class NavController {
         _arrivalDismissed = true;
     }
 
-    //! End walk or Save to Garmin in the pause menu: ends the recording,
+    //! End walk or Save to Garmin in the menu: ends the recording,
     //! keeping the Garmin activity only with garmin, ends navigation, and
     //! sends the phone "stop" with the walk's summary and the way walked
     //! (summaryMessage), which also ends navigation there. Every walk goes
@@ -1872,11 +1898,13 @@ class NavController {
         return [d.kind, d.line, d.headsign, d.colour, d.platform, ride.boardName, ride.exitName(), _aboardSince, epoch];
     }
 
-    private function manuallyPaused() as Boolean {
+    //! True while the walker, or Stop on the phone, paused the recording; it
+    //! also rests during a ride, which is no pause.
+    function isPaused() as Boolean {
         return recorder.hasSession() && !recorder.isRecording() && !_ridePaused;
     }
 
-    //! START while recording: stops the timer; the pause menu follows.
+    //! Pause in the menu, or Stop on the phone: stops the timer.
     function pauseRecording() as Void {
         recorder.pause();
         _ridePaused = false;
@@ -1890,12 +1918,12 @@ class NavController {
         Buzz.short();
     }
 
-    //! Resume in the pause menu, or START while paused.
+    //! Resume in the menu, or Start recording where none began with the route.
     function resumeRecording() as Void {
         if (!recorder.hasSession()) {
             beginWalk();
         }
-        if (manuallyPaused()) {
+        if (isPaused()) {
             _resumedAt = epochNow();
             hasFix = false;
         }
@@ -1952,6 +1980,10 @@ class NavController {
         // A deferred map must also catch up when the next fix never comes.
         if (_deferredMs >= 0 && millis() - _deferredMs >= TICK_MS) {
             rememberMap();
+            redraw = true;
+        }
+        if (namesShown() != _namesDrawn) {
+            _namesDrawn = !_namesDrawn;
             redraw = true;
         }
         if (!clearExpiredToast(now())) {
@@ -2026,7 +2058,7 @@ class NavController {
     //! and redraws the ride page when it changes.
     function tickRide() as Void {
         var route = guidance.route;
-        if (manuallyPaused() || route == null || route.rides.size() == 0) {
+        if (isPaused() || route == null || route.rides.size() == 0) {
             return;
         }
         var epoch = epochNow();
@@ -2218,29 +2250,106 @@ class NavController {
         }
     }
 
-    //! BACK goes round the pages, leaving out what there is not: the map,
-    //! the way through the station, the ride with its departures or stops,
-    //! and the numbers.
-    function nextPage() as Void {
+    //! The page BACK opens: round the map, the way through the station, the
+    //! ride with its departures or stops, and the numbers, leaving out what
+    //! there is not.
+    function pageAfter() as Number {
         if (showData) {
             // The map comes next; without GPS in a station there is none to follow.
             var inside = !hasFreshFix() && (guidance.held || guidance.ridePhase != RidePhase.NONE);
-            showData = false;
-            stationPage = inside && stationWay() != null;
-            ridePage = inside && !stationPage && guidance.nextRide() != null;
-            feel.mark();
-        } else if (showsStation()) {
-            stationPage = false;
-            ridePage = guidance.nextRide() != null;
-            showData = !ridePage;
-        } else if (showsRide()) {
-            showData = true;
-        } else {
-            stationPage = stationWay() != null;
-            ridePage = !stationPage && guidance.nextRide() != null;
-            showData = !stationPage && !ridePage;
+            return inside && stationWay() != null ? Page.STATION : inside && guidance.nextRide() != null ? Page.RIDE : Page.MAP;
+        }
+        if (missed != null || showsRide()) {
+            return Page.DATA;
+        }
+        if (!showsStation() && stationWay() != null) {
+            return Page.STATION;
+        }
+        return guidance.nextRide() != null ? Page.RIDE : Page.DATA;
+    }
+
+    //! BACK: opens that page.
+    function nextPage() as Void {
+        var page = pageAfter();
+        if (showData || page == Page.STATION) {
             feel.mark();
         }
+        showData = page == Page.DATA;
+        stationPage = page == Page.STATION;
+        ridePage = page == Page.RIDE;
+    }
+
+    //! What UP, DOWN, START and BACK do on the page that shows; null for a
+    //! button that does nothing there.
+    function buttonNames() as Array<String?> {
+        if (ended) {
+            // Any button closes the app.
+            return [null, null, null, null];
+        }
+        if (isFree()) {
+            return [null, null, "Menu", null];
+        }
+        if (guidance.route == null) {
+            return [null, null, "Menu", "Exit"];
+        }
+        if (showsArrival()) {
+            return [null, null, "Menu", "Map"];
+        }
+        var next = pageAfter();
+        var ride = guidance.nextRide();
+        var back = next == Page.DATA ? "Numbers" : next == Page.STATION ? "Station" : next == Page.MAP ? "Map"
+            : ride != null && guidance.ridePhase < RidePhase.ABOARD ? "Departures" : "Stops";
+        if (showData || missed != null) {
+            return [null, null, "Menu", missed != null && showData ? "Way back" : back];
+        }
+        if (showsStation()) {
+            return ["Step back", "Next step", "Menu", back];
+        }
+        if (showsRide()) {
+            return guidance.ridePhase < RidePhase.ABOARD ? ["Earlier", "Later", "Menu", back] : ["Stops", "Stops", "Menu", back];
+        }
+        return ["Zoom in", "Zoom out", "Menu", back];
+    }
+
+    //! Shows the buttons' names for NAMES_SECONDS, after a toast that shows:
+    //! holding UP asks for them.
+    function showNames() as Void {
+        _namesUntil = (currentToast() == null ? now() : _toastUntil) + NAMES_SECONDS;
+        WatchUi.requestUpdate();
+    }
+
+    //! The walker opened this page with a button: the names come by
+    //! themselves the first NAMES_TIMES times, for they cover a part of it.
+    function introduceButtons() as Void {
+        var page = guidance.route == null ? 0 : showsArrival() ? 1 : showData ? 2 : showsStation() ? 3 : showsRide()
+            ? (guidance.ridePhase < RidePhase.ABOARD ? 4 : 5) : 6;
+        var counts = Application.Storage.getValue(KEY_NAMES);
+        var shown = [0, 0, 0, 0, 0, 0, 0] as Array<Number>;
+        if (counts instanceof Array && counts.size() == shown.size()) {
+            shown = counts as Array<Number>;
+        }
+        if (shown[page] >= NAMES_TIMES) {
+            _namesUntil = -1;
+            return;
+        }
+        shown[page]++;
+        Application.Storage.setValue(KEY_NAMES, shown as Array<Application.PropertyValueType>);
+        showNames();
+    }
+
+    //! True while the names show. Never over an alert, "Get off now" or a toast.
+    function namesShown() as Boolean {
+        return _namesUntil >= 0 && now() < _namesUntil && currentToast() == null && guidance.ridePhase <= RidePhase.NEXT_OFF;
+    }
+
+    //! True on the list of departures, whose rows reach the lower edge.
+    function showsList() as Boolean {
+        return missed == null && !showsStation() && showsRide() && guidance.ridePhase < RidePhase.ABOARD;
+    }
+
+    //! Something more urgent than the names shows.
+    private function dropNames() as Void {
+        _namesUntil = -1;
     }
 
     //! True while the page of the ride shows, or comes back after the
@@ -2267,6 +2376,7 @@ class NavController {
         }
         _openedRide = guidance.ridesDone;
         ridePage = true;
+        dropNames();
         Log.line("ride " + (guidance.ridesDone + 1) + ": departures shown before the station");
         Buzz.short();
         Buzz.light();
@@ -2775,7 +2885,7 @@ class NavController {
         if (shown instanceof WatchUi.Menu2) {
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         }
-        showPauseMenu(self);
+        showWalkMenu(self);
     }
 
     //! Ends navigation on the watch; onWatch says who ended it, for the log.
@@ -2858,7 +2968,7 @@ class NavController {
             noteOwnFix(_lastWatchPositionMs);
             _catchingUp = false;
         }
-        if (manuallyPaused()) {
+        if (isPaused()) {
             // Report the live receiver state without moving the saved point.
             // hasFreshFix stays false until a new position after resume.
             _lastGoodFixMs = _lastWatchPositionMs;
@@ -2892,7 +3002,7 @@ class NavController {
         }
         var measured = _heldAt;
         _heldAt = -1;
-        if (!ended && !manuallyPaused() && time - _ownFixMs < GPS_LOST_MS && _ownFixMs > _lastGoodFixMs) {
+        if (!ended && !isPaused() && time - _ownFixMs < GPS_LOST_MS && _ownFixMs > _lastGoodFixMs) {
             useWatch(_heldLat, _heldLon, _heldHeading, _heldSpeed, _ownFixMs / 1000, true, _ownFixMs, measured);
         }
     }
@@ -3207,7 +3317,7 @@ class NavController {
             return;
         } else if (type.equals("locate")) {
             // "Reroute now" on the phone.
-            if (manuallyPaused()) {
+            if (isPaused()) {
                 return;
             }
             useHeldFix(millis());
@@ -3325,13 +3435,14 @@ class NavController {
         setGps(true);
         startRecording();
         noteRoute(route);
-        if (!manuallyPaused() && hasFreshFix()) {
+        if (!isPaused() && hasFreshFix()) {
             handle(guidance.update(x, y, _lastFixTime), _lastFixTime);
         }
         storeRoute(message);
         if (announce) {
             // The mode, so a walk sent as a ride shows at the start (docs/navigation.md).
             showToast(wasOff ? "New route " + Format.difference(extra) : "Route received: " + activityWord());
+            introduceButtons();
             Buzz.short();
         }
     }
@@ -3570,6 +3681,9 @@ class NavController {
     //! Acts on a guidance event. Every alert lights the screen too, so at
     //! night the watch shows the junction as it buzzes.
     private function handle(event as Number, time as Number) as Void {
+        if (event != GuidanceEvent.NONE) {
+            dropNames();
+        }
         if (event == GuidanceEvent.TURN_SOON) {
             logAlert("turn soon");
             Buzz.turnSoon();
@@ -3607,6 +3721,7 @@ class NavController {
             return;
         }
         stopScrolling();
+        dropNames();
         if (event != GuidanceEvent.RIDE_ENDED) {
             ridePage = true;
         }
@@ -3687,7 +3802,7 @@ class NavController {
         var route = guidance.route;
         var grid = projection;
         var link = _link;
-        if (manuallyPaused() || route == null || grid == null || link == null || !hasFreshFix()) {
+        if (isPaused() || route == null || grid == null || link == null || !hasFreshFix()) {
             return false;
         }
         _lastRerouteAt = time;

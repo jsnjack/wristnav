@@ -80,7 +80,7 @@ module Demo {
         }
         var grid = controller.projection;
         if (grid == null) {
-            // Save or Discard in the pause menu ends the demo walk.
+            // Save or Discard in the menu ends the demo walk.
             (_timer as Timer.Timer).stop();
             return;
         }

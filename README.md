@@ -135,9 +135,12 @@ route at any time, and **Stop** to end the navigation.
 
 | Button | What it does |
 |--------|--------------|
-| UP / DOWN | zoom in and out; at a stop, pick an earlier or later departure |
-| BACK | switch between the map and the data page (arrival time, distance and time left, activity timer); before a route arrives, exit |
-| START | pause, then Resume, End walk or Save to Garmin; aboard public transport the menu also has I got off and Not on board; before a route arrives, Free ride or Free walk |
+| UP / DOWN | zoom in and out; at a stop, pick an earlier or later departure; hold UP to see what each button does on this page |
+| BACK | the next page: the map, on a trip the departures or stops, and the data page (arrival time, distance and time left, activity timer); before a route arrives, exit |
+| START | the menu: Pause or Resume, End walk or Save to Garmin; on a trip by public transport also I'm on board, I took another, Other ways, I got off and more; before a route arrives, Free ride or Free walk. Nothing changes until you choose |
+
+A thin line at the edge of the screen marks each button that does something on
+the page.
 
 ### Free ride
 
@@ -158,8 +161,8 @@ ride started on the phone keeps it running. Without the phone the bottom line
 shows the distance back to the start. If the way back at your pace
 would end after sunset, the watch buzzes once.
 
-**START** pauses the recording; end it as any walk with **End ride** or
-**Save to Garmin**. History names it by where it went, such as "Home →
+**START** opens the menu: pause there, or end it as any walk with **End ride**
+or **Save to Garmin**. History names it by where it went, such as "Home →
 Work" or "Loop from Home". If you send a route
 from the phone during a free ride, the watch guides you and the recording
 carries on.
