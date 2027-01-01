@@ -16,14 +16,14 @@ machine set up for one needs only the Android part for the other.
 | Piece | Used by | Where a new machine gets it |
 |-------|---------|-----------------------------|
 | x86_64 Linux, Fedora | everything | the commands below use `dnf`; the first machine runs Fedora 45 |
-| Connect IQ SDK **8.4.0** | `monkeyc`, the simulator | a public zip from Garmin (step 2) |
+| Connect IQ SDK **9.3.1** | `monkeyc`, the simulator | a public zip from Garmin (step 2) |
 | fr255 device files and fonts | `monkeyc`, the simulator | pc-system (step 3); Garmin hands them out only after a Garmin login |
 | `developer_key` | signs every PRG | pc-system, encrypted (step 3) |
 | `~/.android/debug.keystore` | signs every APK | pc-system, encrypted (step 3) |
 | Android SDK licence | Gradle's SDK downloads | pc-system (step 3) |
 | Android SDK, platform-tools | the APK | the Android CLI (step 4) |
 | JDK 25, platform 37, build tools 37.0.0 | the APK | Gradle downloads them on the first build |
-| `localhost/ciq-sim:8.4.0` image | the simulator | built from `scripts/sim/Containerfile` (step 5) |
+| `localhost/ciq-sim:9.3.1` image | the simulator | built from `scripts/sim/Containerfile` (step 5) |
 | Java 17 or later, Xvfb, D-Bus, Podman | `monkeyc`, Gradle, `scripts/headless-gui.sh` | `dnf` (step 1) |
 | `monova`, `grm`, `gh` | `make release` only | not needed for `make check` |
 
@@ -53,10 +53,10 @@ by hand.
 
 The agents built only the simulator container, on 2026-12-06 for the
 watchface, and Wristnav copied it. They needed it because the SDK's simulator
-does not start on Fedora: it links `libwebkit2gtk-4.0.so.37`,
-`libjavascriptcoregtk-4.0.so.18` and `libjpeg.so.8`, and Fedora 45 ships only
-WebKitGTK 4.1. The container is Ubuntu 22.04, which has those libraries; the
-SDK and device files are mounted into it, not copied. Two more problems came
+did not start on Fedora: 8.4.0 linked WebKitGTK 4.0, which Fedora 45 no longer
+ships, and 9.3.1 (since 2027-01-02) still links `libjpeg.so.8`. The container is
+Ubuntu 24.04, which has the libraries 9.3.1 needs; the SDK and device files are
+mounted into it, not copied. Two more problems came
 up on the way:
 
 - Xvfb on the host with the simulator in the container timed out, so Xvfb
@@ -102,21 +102,21 @@ podman system migrate
 Check: `java -version` prints 17 or later, and
 `podman info --format '{{.Host.Security.Rootless}}'` prints `true`.
 
-### 2. Connect IQ SDK 8.4.0
+### 2. Connect IQ SDK 9.3.1
 
 Download it from Garmin. The zip has no top-level folder, so unpack it into
 one:
 
 ```bash
-V=connectiq-sdk-lin-8.4.0-2025-12-03-5122605dc
+V=connectiq-sdk-lin-9.3.1-2026-12-07-7ab200325
 mkdir -p ~/.Garmin/ConnectIQ/Sdks/$V && cd ~/.Garmin/ConnectIQ/Sdks/$V
 curl -fLO https://developer.garmin.com/downloads/connect-iq/sdks/$V.zip
 unzip -q $V.zip && rm $V.zip
 ```
 
-Install exactly this version. The Makefile builds with 8.4.0, and
-`scripts/sim/sim-shot.sh` and the image accept only 8.4.0; Garmin's newest
-(9.3.0) is not tested here. `make SDK=/path/to/connectiq-sdk` chooses another
+Install exactly this version. The Makefile builds with 9.3.1, and
+`scripts/sim/sim-shot.sh` and the image accept only 9.3.1, Garmin's
+newest on 2027-01-02. `make SDK=/path/to/connectiq-sdk` chooses another
 SDK for the build only.
 
 Check: `ls ~/.Garmin/ConnectIQ/Sdks/$V/bin/monkeyc ~/.Garmin/ConnectIQ/Sdks/$V/bin/simulator`.
@@ -189,11 +189,11 @@ its errors are hard to read. Build it once by hand (a few minutes, about
 
 ```bash
 cd ~/workspace/wristnav
-podman build -t localhost/ciq-sim:8.4.0 -f scripts/sim/Containerfile scripts/sim
+podman build -t localhost/ciq-sim:9.3.1 -f scripts/sim/Containerfile scripts/sim
 ```
 
-The watchface uses the same image under the same tag, built from identical
-files, so build it in one repository only.
+The watchface repository has its own image, `localhost/ciq-sim:8.4.0`, for
+SDK 8.4.0.
 
 Check: `make test-watch` ends with `PASSED (passed=29, failed=0, errors=0)`
 (the count grows as tests are added). It takes about 15 seconds on the first
@@ -230,14 +230,14 @@ network and those paths. Leave `sudo` and the gpg passphrase to the person.
 
 | Message | Cause | Fix |
 |---------|-------|-----|
-| `Connect IQ SDK 8.4.0 not found under ~/.Garmin/ConnectIQ/Sdks` | no SDK, or another version | step 2 |
+| `Connect IQ SDK 9.3.1 not found under ~/.Garmin/ConnectIQ/Sdks` | no SDK, or another version | step 2 |
 | `The fr255 device files are missing from ~/.Garmin/ConnectIQ/Devices` | the archive from pc-system is not unpacked | step 3 |
-| `sim-shot: SDK not found; set CIQ_SDK` | an SDK is installed, but not 8.4.0 | step 2 |
+| `sim-shot: SDK not found; set CIQ_SDK` | an SDK is installed, but not 9.3.1 | step 2 |
 | `…/watchface/developer_key is missing` | key not applied, or the watchface checkout is elsewhere | step 3, or `make CIQ_KEY=/path/to/developer_key` |
 | `pcs: '…' is not a managed target or skill`, or no `garmin/connectiq-fr255.tar.gz` | pc-system is older than 2026-12-07 | `git pull` in pc-system |
 | `pcs apply` reports a gpg error for one of the keys | wrong passphrase, or the prompt was closed | run step 3 again and type the pc-system passphrase |
 | `monkeyc needs Java` | no Java | step 1 |
-| `libwebkit2gtk-4.0.so.37: cannot open shared object file` | the simulator was started on the host | use `make test-watch` or `make screenshots`; never run `bin/simulator` or `monkeydo` directly |
+| `libjpeg.so.8: cannot open shared object file` | the simulator was started on the host | use `make test-watch` or `make screenshots`; never run `bin/simulator` or `monkeydo` directly |
 | `crun: sd-bus call: … No route to host` | Podman ran under the headless wrapper without `--cgroup-manager=cgroupfs` | go through `sim-shot.sh`, which adds it |
 | `headless-gui: xvfb-run is not installed` | Xvfb or D-Bus missing | step 1 |
 | `cannot find mappings for user`, `newuidmap` errors | no subordinate user ids | step 1 |

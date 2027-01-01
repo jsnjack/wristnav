@@ -15,9 +15,9 @@
 # Exit status: 0 ok, 1 app crash / monkeydo failure / timeout, 2 usage error.
 #
 # Environment overrides:
-#   CIQ_SDK         SDK dir (default: newest ~/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-8.4.0-*)
+#   CIQ_SDK         SDK dir (default: newest ~/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.3.1-*)
 #   CIQ_DEVICE      device id (default fr255)
-#   CIQ_IMAGE       container image (default localhost/ciq-sim:8.4.0; built from
+#   CIQ_IMAGE       container image (default localhost/ciq-sim:9.3.1; built from
 #                   the Containerfile next to this script if missing)
 #   READY_TIMEOUT   seconds to wait for the simulator to listen (default 30)
 #   RENDER_TIMEOUT  seconds to wait for the face to appear after monkeydo (default 60)
@@ -44,14 +44,14 @@ INTERVAL=${4:-4}
 [ -f "$PRG" ] || die "PRG not found: $PRG"
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-IMAGE=${CIQ_IMAGE:-localhost/ciq-sim:8.4.0}
+IMAGE=${CIQ_IMAGE:-localhost/ciq-sim:9.3.1}
 DEVICE=${CIQ_DEVICE:-fr255}
 READY_TIMEOUT=${READY_TIMEOUT:-30}
 RENDER_TIMEOUT=${RENDER_TIMEOUT:-60}
 SETTLE_SECONDS=${SETTLE_SECONDS:-1}
 GARMIN_DIR=$HOME/.Garmin
 if [ -z "${CIQ_SDK:-}" ]; then
-    CIQ_SDK=$(ls -d "$GARMIN_DIR"/ConnectIQ/Sdks/connectiq-sdk-lin-8.4.0-* 2>/dev/null | sort | tail -n1 || true)
+    CIQ_SDK=$(ls -d "$GARMIN_DIR"/ConnectIQ/Sdks/connectiq-sdk-lin-9.3.1-* 2>/dev/null | sort | tail -n1 || true)
 fi
 [ -n "$CIQ_SDK" ] && [ -x "$CIQ_SDK/bin/simulator" ] || die "SDK not found; set CIQ_SDK"
 DEVICE_JSON=$GARMIN_DIR/ConnectIQ/Devices/$DEVICE/simulator.json

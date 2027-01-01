@@ -10,11 +10,11 @@ the desktop. Use the Makefile targets.
 | `make test-watch` (part of `make test` and `make check`) | builds `bin/wristnav-test.prg` with `--unit-test` and runs every `(:test)` function |
 | `make screenshots` | runs the demo build and saves 55 screenshots, 5 s apart, in `bin/shots` |
 
-Both call `scripts/sim/sim-shot.sh`, the same script the watchface repository
-uses. It needs Podman and the Connect IQ SDK 8.4.0 in
+Both call `scripts/sim/sim-shot.sh`, which the watchface repository
+has a copy of, with an older SDK. It needs Podman and the Connect IQ SDK 9.3.1 in
 `~/.Garmin/ConnectIQ/Sdks`, with the fr255 device files. The SDK is mounted
 into the container, not copied into the image. The image,
-`localhost/ciq-sim:8.4.0`, holds only the libraries the simulator binary needs
+`localhost/ciq-sim:9.3.1`, holds only the libraries the simulator binary needs
 that Fedora lacks; `sim-shot.sh` builds it from `scripts/sim/Containerfile`
 the first time. The script's header lists its options and the files it
 writes (`sim.log` holds the app's `System.println` output and any crash).

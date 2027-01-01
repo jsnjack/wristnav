@@ -12,9 +12,9 @@ DEVICE   := fr255
 # The Connect IQ developer key that signs every PRG. It is private and lives
 # outside this repository; the watchface repository's key works.
 CIQ_KEY  ?= $(HOME)/workspace/watchface/developer_key
-# The simulator image and sim-shot.sh accept only SDK 8.4.0, so the build uses
+# The simulator image and sim-shot.sh accept only SDK 9.3.1, so the build uses
 # the same version; SDK=/path/to/connectiq-sdk chooses another (docs/setup.md).
-SDK      ?= $(lastword $(sort $(wildcard $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-8.4.0-*)))
+SDK      ?= $(lastword $(sort $(wildcard $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.3.1-*)))
 MONKEYC  := $(SDK)/bin/monkeyc
 # -l 3: strict type checking; -w: print compiler warnings, which `make lint` turns into failures.
 MCFLAGS  := -d $(DEVICE) -y $(CIQ_KEY) -l 3 -w
@@ -259,7 +259,7 @@ clean:
 
 need-sdk:
 	@if [ ! -x "$(MONKEYC)" ]; then \
-	  echo "Connect IQ SDK 8.4.0 not found under ~/.Garmin/ConnectIQ/Sdks. Download it as docs/setup.md describes,"; \
+	  echo "Connect IQ SDK 9.3.1 not found under ~/.Garmin/ConnectIQ/Sdks. Download it as docs/setup.md describes,"; \
 	  echo "or set SDK=/path/to/connectiq-sdk"; \
 	  exit 1; \
 	fi

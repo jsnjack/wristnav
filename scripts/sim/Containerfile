@@ -1,12 +1,12 @@
-# Headless Garmin Connect IQ simulator (SDK 8.4.0).
+# Headless Garmin Connect IQ simulator (SDK 9.3.1).
 #
 # The SDK and device files are NOT baked in; sim-shot.sh mounts ~/.Garmin
 # at runtime. This image only supplies the libraries the Linux simulator
-# binary links against (webkit2gtk 4.0, libjpeg 8, ...) that Fedora lacks,
+# binary links against (webkit2gtk 4.1, libjpeg 8, ...) that Fedora lacks,
 # plus Xvfb, screenshot tools and a JRE for monkeydo.
 #
-# Build:  podman build -t localhost/ciq-sim:8.4.0 -f Containerfile .
-FROM docker.io/library/ubuntu:22.04
+# Build:  podman build -t localhost/ciq-sim:9.3.1 -f Containerfile .
+FROM docker.io/library/ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -14,8 +14,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      libwebkit2gtk-4.0-37 \
-      libjavascriptcoregtk-4.0-18 \
+      libwebkit2gtk-4.1-0 \
+      libjavascriptcoregtk-4.1-0 \
       libjpeg-turbo8 \
       libusb-1.0-0 \
       libsecret-1-0 \

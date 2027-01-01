@@ -272,7 +272,7 @@ under the Open Database Licence. Public transport data:
 
 ## Build from source
 
-You need the Connect IQ SDK 8.4.0 with the `fr255` device files, a Connect IQ
+You need the Connect IQ SDK 9.3.1 with the `fr255` device files, a Connect IQ
 developer key, the Android SDK, Java 17 or later, and Podman for the headless
 simulator. [docs/setup.md](docs/setup.md) sets up a new machine step by step.
 

@@ -1739,7 +1739,7 @@ class NavController {
 
     private function writeSummaries() as Boolean {
         try {
-            Application.Storage.setValue(KEY_SUMMARIES, _unsent as Array<Application.PropertyValueType>);
+            Application.Storage.setValue(KEY_SUMMARIES, _unsent as Array<Application.Storage.ValueType>);
             return true;
         } catch (e instanceof Lang.StorageFullException) {
             return false;
@@ -1851,7 +1851,7 @@ class NavController {
     //! Keeps the lines the phone did not get. The tests call it too.
     function storeLog() as Void {
         try {
-            Application.Storage.setValue(KEY_LOG, Log.book.lines() as Array<Application.PropertyValueType>);
+            Application.Storage.setValue(KEY_LOG, Log.book.lines() as Array<Application.Storage.ValueType>);
         } catch (e instanceof Lang.StorageFullException) {
             System.println("log: storage full");
         } catch (e instanceof Lang.InvalidValueException) {
@@ -2453,7 +2453,7 @@ class NavController {
             return;
         }
         shown[page]++;
-        Application.Storage.setValue(KEY_NAMES, shown as Array<Application.PropertyValueType>);
+        Application.Storage.setValue(KEY_NAMES, shown as Array<Application.Storage.ValueType>);
         showNames();
     }
 
@@ -3618,7 +3618,7 @@ class NavController {
     private function storeRoute(message as Dictionary) as Void {
         // Phone messages hold only storable values (docs/protocol.md).
         try {
-            Application.Storage.setValue(KEY_ROUTE, message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
+            Application.Storage.setValue(KEY_ROUTE, message as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
         } catch (e instanceof Lang.StorageFullException) {
             // The route lasts until the app closes; the hello asks for it again.
             Log.line("route: storage full");

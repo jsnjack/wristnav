@@ -43,7 +43,7 @@ class PhoneLink {
             }
             return;
         }
-        Communications.transmit(message as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>, null,
+        Communications.transmit(message as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>, null,
             new TransmitLog(message["t"] as String, done));
     }
 

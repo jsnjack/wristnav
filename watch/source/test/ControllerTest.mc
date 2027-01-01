@@ -1250,8 +1250,8 @@ function controllerKeepsEverySummaryUntilHistoryHasIt(logger as Logger) as Boole
 function controllerMovesTheSummaryAnOlderAppKept(logger as Logger) as Boolean {
     var old = {"t" => "stop", "sum" => {"start" => 100, "end" => 200}};
     var newer = {"t" => "stop", "sum" => {"start" => 300, "end" => 400}};
-    Application.Storage.setValue("summary", old as Dictionary<Application.PropertyKeyType, Application.PropertyValueType>);
-    Application.Storage.setValue("summaries", [newer] as Array<Application.PropertyValueType>);
+    Application.Storage.setValue("summary", old as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>);
+    Application.Storage.setValue("summaries", [newer] as Array<Application.Storage.ValueType>);
     var c = new NavController();
     c.loadUnsent();
     Test.assert(Application.Storage.getValue("summary") == null);
