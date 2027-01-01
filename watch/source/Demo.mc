@@ -109,13 +109,17 @@ module Demo {
         } else if (scene == 3) {
             // Trams show where they go: their stops have no platforms.
             _t0 = c.epochNow();
-            c.onMessage(tripMessage(4, "2", "Centraal Station", 0xE4002B, "", "Leidseplein", RideKind.TRAM, 70,
-                [["Koningsplein", 200], ["Dam", 400]]));
+            c.onMessage(tripMessage(4, "2", "Centraal Station", 0xE4002B, "", "Leidseplein", RideKind.TRAM, 490,
+                [["Koningsplein", 620], ["Dam", 820]]));
             c.onMessage(departures(4, [["Koningsplein", 500], ["Dam", 1000]], [130, 330], [
-                [1, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", 70], [2, RideKind.TRAM, "12", "Centraal Station", 0x0067B1, "", 250],
-                [3, RideKind.TRAM, "17", "Centraal Station", 0xFFDD00, "", 550]]));
-            moveTo(c, 0.0f, 90.0f);
+                [4, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", -290, 0], [5, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", 20],
+                [1, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", 490], [2, RideKind.TRAM, "12", "Centraal Station", 0x0067B1, "", 30],
+                [3, RideKind.TRAM, "17", "Centraal Station", 0xFFDD00, "", 850]]));
+            // Two leave now, sooner than the walker gets there at their pace.
+            moveTo(c, 0.0f, 20.0f);
         } else if (scene == 4) {
+            moveTo(c, 0.0f, 90.0f);
+        } else if (scene == 5) {
             // Metro 52 underground: no fix, so the times decide. The trains
             // before the walker's stay in the list, also one that left.
             _t0 = c.epochNow();
@@ -136,37 +140,37 @@ module Demo {
             c.hasFix = false;
             // The walker lets the first one go.
             c.moveOnRide(1);
-        } else if (scene == 5) {
+        } else if (scene == 6) {
             // It left while the walker reads the list.
             at(c, 170);
-        } else if (scene == 6) {
-            c.nextPage();
-            c.nextPage();
         } else if (scene == 7) {
-            c.moveOnRide(1);
-            c.moveOnRide(1);
+            c.nextPage();
+            c.nextPage();
         } else if (scene == 8) {
+            c.moveOnRide(1);
             c.moveOnRide(1);
         } else if (scene == 9) {
             c.moveOnRide(1);
-            at(c, 430);
         } else if (scene == 10) {
+            c.moveOnRide(1);
+            at(c, 430);
+        } else if (scene == 11) {
             at(c, 520);
             c.moveOnRide(1);
-        } else if (scene == 11) {
-            at(c, 810);
         } else if (scene == 12) {
+            at(c, 810);
+        } else if (scene == 13) {
             at(c, 890);
             c.atStop(3);
-        } else if (scene == 13) {
-            c.missedStop();
         } else if (scene == 14) {
-            c.backAtStop();
+            c.missedStop();
         } else if (scene == 15) {
-            c.moveOnRide(1);
+            c.backAtStop();
         } else if (scene == 16) {
             c.moveOnRide(1);
         } else if (scene == 17) {
+            c.moveOnRide(1);
+        } else if (scene == 18) {
             // On the way to Sloterdijk: every train to Centraal, then tram 26.
             _t0 = c.epochNow();
             c.onMessage(transferMessage());
@@ -180,43 +184,43 @@ module Demo {
             trams["ride"] = 1;
             c.onMessage(trams);
             moveTo(c, 0.0f, 10.0f);
-        } else if (scene == 18) {
+        } else if (scene == 19) {
             c.nextPage();
             // As the BACK button does.
             WatchUi.requestUpdate();
-        } else if (scene == 19) {
+        } else if (scene == 20) {
             at(c, 250);
             c.gotOnThis((c.guidance.nextRide() as Ride).departures[1]);
-        } else if (scene == 20) {
+        } else if (scene == 21) {
             at(c, 640);
             c.gotOff();
-        } else if (scene == 21) {
-            c.moveOnRide(1);
         } else if (scene == 22) {
             c.moveOnRide(1);
         } else if (scene == 23) {
+            c.moveOnRide(1);
+        } else if (scene == 24) {
             at(c, 1230);
             c.gotOn();
-        } else if (scene == 24) {
-            showRideMenu(c);
         } else if (scene == 25) {
+            showRideMenu(c);
+        } else if (scene == 26) {
             // It closes the ride menu itself.
             c.options = [[_t0 + 1500, _t0 + 3300, "26", "C1"], [_t0 + 1620, _t0 + 3600, "IC22 > 26", "8"], [_t0 + 1300, _t0 + 5000, "", ""]] as Array<Array>;
             showOptionsMenu(c);
-        } else if (scene == 26) {
+        } else if (scene == 27) {
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
             c.showData = true;
             moveTo(c, 60.0f, 1000.0f);
-        } else if (scene == 27) {
+        } else if (scene == 28) {
             // The phone's Stop: the recording carries on as a free walk.
             c.onMessage({"t" => "stop"});
             var grid = new Geo.Projection(ORIGIN_LAT, ORIGIN_LON);
             var degrees = grid.toDegrees(60.0f, 1020.0f);
             c.updatePosition(degrees[0], degrees[1], 0.0f, 1.4f, _clock);
-        } else if (scene == 28) {
+        } else if (scene == 29) {
             // The phone's answer to "here": the street and the area.
             c.onMessage({"t" => "here", "st" => "Prins Hendrikkade", "ar" => "Centrum", "lm" => []});
-        } else if (scene == 29) {
+        } else if (scene == 30) {
             c.finishWalk(false);
         } else {
             return false;
@@ -262,7 +266,8 @@ module Demo {
     }
 
     //! The phone's "deps": vehicles as [key, kind, line, headsign, colour,
-    //! platform, departs], each at the stops this many seconds later.
+    //! platform, departs], each at the stops this many seconds later; an
+    //! eighth value 0 says that its times are not live.
     function departures(id as Number, stops as Array<Array>, after as Array<Number>, vehicles as Array<Array>) as Dictionary {
         var list = [] as Array<Array>;
         for (var i = 0; i < vehicles.size(); i++) {
@@ -272,7 +277,7 @@ module Demo {
             for (var j = 0; j < after.size(); j++) {
                 times.add(leaves + after[j]);
             }
-            list.add([v[0], v[1], v[2], v[3], v[4], v[5], leaves, 1, 0, times]);
+            list.add([v[0], v[1], v[2], v[3], v[4], v[5], leaves, v.size() > 7 ? v[7] : 1, 0, times]);
         }
         return {"t" => "deps", "id" => id, "ride" => 0, "stops" => [stops], "list" => list};
     }

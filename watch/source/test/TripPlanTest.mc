@@ -181,3 +181,44 @@ function tripOffersOtherWays(logger as Logger) as Boolean {
     var toast = c.currentToast();
     return toast != null && toast.equals("No answer");
 }
+
+//! At a busy stop two trams leave now while the watch follows a later one:
+//! both show, after the one that left last and before the later ones.
+(:test)
+function tripListShowsWhatIsAtTheStopNow(logger as Logger) as Boolean {
+    var ride = Route.fromMessage(Fixtures.oneStopMessage(RIDE_T0)).rides[0];
+    ride.setDepartures(Fixtures.departuresOf([[1, -500], [2, -200], [3, -20], [4, 30], [7, 300], [8, 600], [9, 900]]), false);
+    Test.assertEqual(ride.current.key, 7);
+    var list = ride.listed(RIDE_T0);
+    Test.assertEqual(StationFixtures.keys(list), "1,2,3,4,7,8,9");
+    Test.assertEqual(ride.firstRow(list, RIDE_T0, 5), 1);
+    // With four rows the one followed, and one after it, must show too.
+    Test.assertEqual(ride.firstRow(list, RIDE_T0, 4), 2);
+    Test.assertEqual((ride.leaving(RIDE_T0) as Departure).key, 3);
+    // Once those left, the last of them stays above the one followed.
+    Test.assertEqual(ride.firstRow(list, RIDE_T0 + 100, 4), 3);
+    Test.assert(ride.leaving(RIDE_T0 + 100) == null);
+    // The walker went down the list, and nothing is left behind its end.
+    ride.take(RIDE_T0 + 100, 2);
+    Test.assertEqual(ride.current.key, 9);
+    Test.assertEqual(ride.firstRow(list, RIDE_T0 + 100, 4), 3);
+    // Nothing left yet, and a list shorter than the page.
+    return ride.firstRow(ride.departures.slice(4, null), RIDE_T0, 4) == 0;
+}
+
+//! "I'm on board" means the tram at the stop, not the later one the watch
+//! follows, unless the walker chose that one.
+(:test)
+function tripBoardsWhatLeavesNow(logger as Logger) as Boolean {
+    var ride = Route.fromMessage(Fixtures.oneStopMessage(RIDE_T0)).rides[0];
+    ride.setDepartures(Fixtures.departuresOf([[6, 130], [7, 300], [8, 600]]), false);
+    Test.assertEqual(ride.boarding(RIDE_T0 + 140).key, 6);
+    // Nothing leaves now: the one followed while about on time, else the nearest.
+    Test.assertEqual(ride.boarding(RIDE_T0 + 200).key, 7);
+    ride.take(RIDE_T0 + 140, 1);
+    Test.assertEqual(ride.current.key, 8);
+    Test.assertEqual(ride.boarding(RIDE_T0 + 200).key, 6);
+    ride.take(RIDE_T0 + 140, -1);
+    Test.assertEqual(ride.current.key, 7);
+    return ride.boarding(RIDE_T0 + 140).key == 7;
+}

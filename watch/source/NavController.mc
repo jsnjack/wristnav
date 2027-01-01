@@ -179,8 +179,6 @@ class NavController {
     const OPEN_METRES = 200.0f;
     //! On the map the next departure replaces the arrival time from here.
     const SOON_METRES = 1000.0f;
-    //! "I'm on board" lights up this long before the departure.
-    const LEAVING_SECONDS = 60;
     //! The buttons' names show this long, and by themselves this often on each page.
     const NAMES_SECONDS = 3;
     const NAMES_TIMES = 3;
@@ -841,7 +839,7 @@ class NavController {
             return "Phone saves power";
         }
         if (phoneGpsNeedsApp()) {
-            return "Open the phone app";
+            return "Phone app not open";
         }
         return gpsStuck && gpsSearching() ? NO_GPS : null;
     }
@@ -1403,7 +1401,7 @@ class NavController {
             return [text, FreeLine.TOAST];
         }
         if (gpsHint() != null) {
-            return [phoneSavesPower() ? "Phone power save" : phoneGpsNeedsApp() ? "Open phone app" : NO_GPS, FreeLine.WARNING];
+            return [phoneSavesPower() ? "Phone power save" : phoneGpsNeedsApp() ? "App not open" : NO_GPS, FreeLine.WARNING];
         }
         if (!recorder.isRecording()) {
             return ["START: resume", FreeLine.WARNING];
@@ -1794,7 +1792,7 @@ class NavController {
         }
     }
 
-    //! True when the summary page should say to open the phone app: the
+    //! True when the summary page should say that the phone app is not open: the
     //! phone is in reach, but History has not answered for SUMMARY_RETRY_MS.
     function waitsForPhoneApp() as Boolean {
         return ended && !summarySent && isPhoneConnected() && millis() - _endedAt >= SUMMARY_RETRY_MS;
@@ -2351,9 +2349,8 @@ class NavController {
         if (guidance.ridePhase >= RidePhase.NEXT_OFF) {
             return [Buttons.START, "I got off"];
         }
-        var left = ride.current.departs - epochNow();
         if ((guidance.ridePhase == RidePhase.WAITING || guidance.held) && guidance.ridePhase < RidePhase.ABOARD
-                && left < LEAVING_SECONDS && left > -ride.GONE_SECONDS) {
+                && ride.leaving(epochNow()) != null) {
             return [Buttons.START, "I'm on board"];
         }
         if (nearRide() != null && !showData && !showsStation() && !showsRide()) {
@@ -2592,7 +2589,7 @@ class NavController {
         return ride == null || ride.wayBack == null ? null : ride;
     }
 
-    //! "Missed my stop": shows where to get off and what goes back.
+    //! "Passed my stop": shows the next stop and what goes back.
     function missedStop() as Void {
         var ride = missable();
         if (ride == null) {
@@ -2651,10 +2648,13 @@ class NavController {
             return;
         }
         var wait = ride.current.departs - epoch;
-        if (guidance.rideIndex < 0 && wait > DEPARTURES_AHEAD_SECONDS) {
+        // Near the stop what leaves before the one followed shows too.
+        var near = nearRide() != null;
+        if (guidance.rideIndex < 0 && !near && wait > DEPARTURES_AHEAD_SECONDS) {
             return;
         }
-        if (epoch - _departuresAskedAt < (wait.abs() < DEPARTURES_SOON_SECONDS ? DEPARTURES_SECONDS / 2 : DEPARTURES_SECONDS)) {
+        var soon = wait.abs() < DEPARTURES_SOON_SECONDS || (near && ride.leaving(epoch) != null);
+        if (epoch - _departuresAskedAt < (soon ? DEPARTURES_SECONDS / 2 : DEPARTURES_SECONDS)) {
             return;
         }
         _departuresAskedAt = epoch;
@@ -3788,7 +3788,7 @@ class NavController {
             Buzz.turnSoon();
             Buzz.light();
         } else if (event == GuidanceEvent.GET_OFF) {
-            // By the timetable the page says "at the next stop", not "now".
+            // By the timetable the page says "next", not "arriving now".
             Log.line(ride + ": get off, " + how);
             Buzz.turnNow();
             Buzz.light();

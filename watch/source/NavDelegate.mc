@@ -143,7 +143,7 @@ function addEndings(c as NavController, menu as WatchUi.Menu2) as Void {
 //! starts it with the departure followed and "I took another" with one from
 //! a list; "Other ways" asks the phone for the trips from here. On board
 //! "We are at..." sets the stop, "I got off" goes on with the walk and "Not on
-//! board" shows the timetable again. "Missed my stop" shows the way back,
+//! board" shows the timetable again. "Passed my stop" shows the way back,
 //! until "I'm back at" the stop or "Walk from here". While the recording is
 //! paused Resume comes first.
 function showRideMenu(c as NavController) as Void {
@@ -173,13 +173,14 @@ function showRideMenu(c as NavController) as Void {
         }
         menu.addItem(new WatchUi.MenuItem("Not on board", null, :notAboard, null));
     } else if (ride != null) {
-        menu.addItem(new WatchUi.MenuItem("I'm on board", c.vehicle(ride.current) + c.platformText(ride.current), :gotOn, null));
+        var boarding = ride.boarding(c.epochNow());
+        menu.addItem(new WatchUi.MenuItem("I'm on board", c.vehicle(boarding) + c.platformText(boarding), :gotOn, null));
     }
     if (missed == null && ride != null && ride.boardable(c.epochNow()).size() > 1) {
-        menu.addItem(new WatchUi.MenuItem("I took another", "Choose from the list", :another, null));
+        menu.addItem(new WatchUi.MenuItem("I took another", "Recent and next", :another, null));
     }
     if (c.missable() != null) {
-        menu.addItem(new WatchUi.MenuItem("Missed my stop", "Show the way back", :missed, null));
+        menu.addItem(new WatchUi.MenuItem("Passed my stop", "The way back", :missed, null));
     }
     if (!aboard) {
         menu.addItem(new WatchUi.MenuItem("Other ways", "Trips from here, now", :ways, null));
@@ -200,7 +201,7 @@ function showStopMenu(c as NavController) as Void {
     var menu = new WatchUi.Menu2({:title => "We are at"});
     var names = ride.current.stopNames;
     for (var i = 0; i < names.size(); i++) {
-        menu.addItem(new WatchUi.MenuItem(names[i], i == names.size() - 1 ? "Get off here" : null, i, null));
+        menu.addItem(new WatchUi.MenuItem(names[i], i == names.size() - 1 ? "Your stop" : null, i, null));
     }
     menu.setFocus(c.guidance.rideStopsPassed);
     WatchUi.pushView(menu, new StopMenuDelegate(c), WatchUi.SLIDE_UP);

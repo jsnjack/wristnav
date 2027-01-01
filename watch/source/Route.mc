@@ -143,6 +143,10 @@ class Ride {
     const GONE_SECONDS = 60;
     //! Those that left are shown this much longer, but can no longer be chosen.
     const LISTED_SECONDS = 600;
+    //! One whose time is this close is at the stop, or about to be.
+    const LEAVING_SECONDS = 60;
+    //! "I'm on board" means the departure followed while it is this close to its time.
+    const ON_TIME_SECONDS = 180;
     //! One that leaves within this time may stand at the platform already.
     const SOON_SECONDS = 300;
     //! The most departures kept: a metro line's next four hours or so.
@@ -325,6 +329,55 @@ class Ride {
         return list;
     }
 
+    //! The first of the rows that show list (listed): the one that left last,
+    //! then what is at the stop now, then the later ones. Rows further down
+    //! show only when the one followed would not be seen otherwise.
+    function firstRow(list as Array<Departure>, epoch as Number, rows as Number) as Number {
+        var first = 0;
+        while (first < list.size() && epoch >= list[first].departs + GONE_SECONDS) {
+            first++;
+        }
+        first -= 1;
+        // One row after the one followed stays in view.
+        var followed = list.indexOf(current) - rows + 2;
+        if (first < followed) {
+            first = followed;
+        }
+        if (first > list.size() - rows) {
+            first = list.size() - rows;
+        }
+        return first < 0 ? 0 : first;
+    }
+
+    //! What leaves within LEAVING_SECONDS, or had its time less than
+    //! GONE_SECONDS ago: the one followed if it does, else the nearest to
+    //! epoch; null without one.
+    function leaving(epoch as Number) as Departure? {
+        var best = null as Departure?;
+        for (var i = 0; i < departures.size(); i++) {
+            var d = departures[i];
+            if (isComing(d, epoch) && d.departs - epoch < LEAVING_SECONDS) {
+                if (d == current) {
+                    return d;
+                }
+                if (best == null || (d.departs - epoch).abs() < (best.departs - epoch).abs()) {
+                    best = d;
+                }
+            }
+        }
+        return best;
+    }
+
+    //! The departure "I'm on board" means at epoch: what leaves now, unless
+    //! the walker chose another that is about on time.
+    function boarding(epoch as Number) as Departure {
+        var now = leaving(epoch);
+        if ((now == null || taken) && (current.departs - epoch).abs() <= ON_TIME_SECONDS) {
+            return current;
+        }
+        return now != null ? now : nearest(epoch);
+    }
+
     //! The next departures from epoch on, at most count of them, for one line
     //! of text: only those of the line followed with sameLine.
     function next(epoch as Number, count as Number, sameLine as Boolean) as Array<Departure> {
@@ -393,15 +446,20 @@ class Ride {
     //! Follows the departure nearest to epoch: the vehicle just left with
     //! the walker on it, whichever the watch expected.
     function chooseNearest(epoch as Number) as Void {
+        var best = nearest(epoch);
+        if (best != current) {
+            follow(best);
+        }
+    }
+
+    private function nearest(epoch as Number) as Departure {
         var best = current;
         for (var i = 0; i < departures.size(); i++) {
             if ((departures[i].departs - epoch).abs() < (best.departs - epoch).abs()) {
                 best = departures[i];
             }
         }
-        if (best != current) {
-            follow(best);
-        }
+        return best;
     }
 
     //! The stop to get off at.

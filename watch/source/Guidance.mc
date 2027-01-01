@@ -106,8 +106,6 @@ class Guidance {
     //! The walker's word that they are on board stands this long against a
     //! fix that finds them on the way to the stop: in a station it is often off.
     const SAID_SECONDS = 120;
-    //! "I'm on board" means the departure followed while it is this close to its time.
-    const ON_TIME_SECONDS = 180;
     //! A stop the watch felt is one that was due this close to it.
     const FELT_SECONDS = 90;
     //! No stop is set by the walker or GPS (anchorStop).
@@ -158,7 +156,7 @@ class Guidance {
     //! The last ride update went by the timetable, without a GPS fix on the route.
     public var rideByClock as Boolean = false;
     //! GPS says the walker's stop is here. By the timetable alone the screen
-    //! never says "Get off now": it has whole minutes, and vehicles run late.
+    //! never says "arriving now": it has whole minutes, and vehicles run late.
     public var getOffSure as Boolean = false;
     //! The timetable, not GPS, put the walker on board.
     public var boardedByClock as Boolean = false;
@@ -665,9 +663,7 @@ class Guidance {
         if (ride == null || hasArrived || ridePhase >= RidePhase.ABOARD) {
             return GuidanceEvent.NONE;
         }
-        if ((ride.current.departs - epoch).abs() > ON_TIME_SECONDS) {
-            ride.chooseNearest(epoch);
-        }
+        ride.follow(ride.boarding(epoch));
         return board(ride, epoch, epoch);
     }
 

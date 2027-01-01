@@ -160,7 +160,7 @@ and main streets on top whatever the order.
 |-----|------|---------|
 | `hello` | `id`, `sid`, `v`, `psid`, `have`, `sum`, `trk`, `trkt`, `gps` | The app started, or the phone connected again. Ids are −1 when the watch has none. `v` is the watch app's version (since 0.6). While a street set is still arriving, `psid` is its id and `have` the `seq` numbers already in (since 0.9). The oldest summary History does not have yet rides along as `sum`, `trk` and `trkt` (since 0.19; `trkt` since 0.20). |
 | `reroute` | `id`, `lat`, `lon`, `hdg` | The walker is off route at this position, heading `hdg` degrees. |
-| `deps` | `id`, `ride`, `from`, `more` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. With `more` 1 the walker scrolled near the end of the list, and `from` follows its last departure: the phone answers with up to 20 (since 0.46). |
+| `deps` | `id`, `ride`, `from`, `more` | Asks for the departures of a ride, from this time on (since 0.26): every minute from 15 minutes before the departure the watch follows until the walker is off, and every 30 s within 2 minutes of it. Within 1 km of the stop it asks however long that departure still takes, and every 30 s while another one leaves, for the page shows what is there now. `from` is a minute ago while the walker waits; on board it is a minute before their vehicle left. With `more` 1 the walker scrolled near the end of the list, and `from` follows its last departure: the phone answers with up to 20 (since 0.46). |
 | `opts` | `id`, `ride`, `off`, `lat`, `lon` | "Other ways": asks for the trips that leave from the walker now (since 0.47). Without a position, as in a station, they start at the stop of ride `ride`: where it leaves, or with `off` 1 where it ends. |
 | `take` | `id`, `n` | The walker chose trip `n` (from 0) of the last `opts`; the phone answers with a `route` that has a new id, as after `reroute` (since 0.47). |
 | `at` | `id`, `ride`, `key`, `stop`, `at` | The vehicle `key` was at stop `stop` of the ride (from 0, −1 where the walker got on) at this second, by the watch's GPS or the walker's word (since 0.46). The phone learns the line's real times from it ([routing.md](routing.md#inside-stations)). |
@@ -239,7 +239,7 @@ little. The phone answers with:
 - or `st`: 1 while it searches, 2 when Android gives it no position until the
   app is opened, 3 when the phone's power saving keeps its GPS off while the
   screen is off (since 0.44; an older watch app takes it as 1). For 2 the
-  watch says "Open the phone app", or "Open phone app" on a free ride's
+  watch says "Phone app not open", or "App not open" on a free ride's
   pages; for 3 "Phone saves power", or "Phone power save" there. After 3
   rough positions may still come. The phone sends 3, and 1 once it is over,
   as soon as it changes. The queue keeps the newest status and the newest
@@ -334,7 +334,7 @@ with the phone app closed by Android. Until `got` comes, every hello
 carries the oldest summary waiting, also after the app closed and started
 again, and each `got` brings a hello with the next one. Up to five wait; a
 sixth pushes out the oldest. While the phone is in reach but no `got` has
-come for 15 s, the summary page says "Open the phone app". When the system
+come for 15 s, the summary page says "Phone app not open". When the system
 closes the app during a walk, the recording ends as with End walk and the
 summary waits for the next hello, since a closing app cannot send. The
 phone counts a summary once: History ignores a recording whose `start` it

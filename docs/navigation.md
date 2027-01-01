@@ -41,7 +41,7 @@ alerts earlier and notices a wrong way sooner:
 | First turn alert, two short buzzes | 50 m before the turn (36 s), or 22 s of travel when that is farther | 120 m before, or 22 s: 153 m at 25 km/h | phone settings, `cfg`; `Guidance.firstAlertMetres` |
 | Second turn alert, three buzzes | 12 m before (9 s) | 35 m before (5 s) | `TURN_NOW_METRES`, `RIDE_TURN_NOW_METRES` |
 | Turn passed | 2 m beyond it | the same | `PASSED_METRES` |
-| Missed turn | at the turn but farther than half the off-route distance (15 m) from the route: "Turn back", three buzzes once | the same | `Guidance.checkMissed` |
+| Missed turn | at the turn but farther than half the off-route distance (15 m) from the route: "Past the turn", three buzzes once | the same | `Guidance.checkMissed` |
 | Arrival, one long buzz | 20 m before the end | 30 m before | `ARRIVE_METRES`, `RIDE_ARRIVE_METRES` |
 | Reroute requests | at most one every 20 s while off route; 40 s, 80 s, then 2 minutes while the phone does not answer | the same | `NavController.rerouteWait` |
 
@@ -83,9 +83,9 @@ Overtoom"). When the turn after it follows within 30 m on foot or 100 m by
 bike (about 20 s and 15 s), a smaller "then" sign stands after the distance,
 behind a thin bar (`Guidance.thenTurn`), so two quick turns, such as at a
 canal bridge, are no surprise. After a missed turn it shows a U-turn arrow,
-"Turn back" and the distance back to the turn, until the walker returns or the
+"Past the turn" and the distance back to the turn, until the walker returns or the
 off-route wait ends. Off route it turns red ("OFF ROUTE", "Rerouting…") or
-orange without the phone ("Back to route: 40 m", with a dashed line to the
+orange without the phone ("40 m to the route", with a dashed line to the
 route). Above the map stand the time of day and, below it, the
 arrival time and the distance left ("ETA 09:55 · 1.1 km",
 `MapView.arrivalTime`), or "No GPS", "GPS lost" or, off route, "No phone".
@@ -211,8 +211,8 @@ The walk's summary page follows: a tick, "Walk ended" ("Ride ended", or
 "Saved to Garmin"), the destination, the start and end times, and the
 distance, timer, pace (km/h for a ride) and average heart rate, as on the
 data page. "Phone not connected" stands below them only while the phone is
-out of reach and History does not have the walk yet, and "Open the phone
-app" while the phone is in reach but its History has not answered for 15 s:
+out of reach and History does not have the walk yet, and "Phone app not
+open" while the phone is in reach but its History has not answered for 15 s:
 Garmin Connect takes the walk even when the phone app is not running
 ([protocol.md](protocol.md#the-walks-summary)). Any button closes the app; so does the page itself 10 s after History has the walk. A new route
 from the phone replaces the page and starts a new recording. The timer is
@@ -242,7 +242,7 @@ column, hours over minutes, as on the Orbit watch face and in its digits
 over the distance; the timer small at the top; and a bar across the bottom.
 
 The bar (`NavController.freeLine`) shows the first of these that holds: a
-toast; "Open phone app" or "Phone power save", with "No GPS" at the top instead
+toast; "App not open" or "Phone power save", with "No GPS" at the top instead
 of the timer; "No GPS" when the rider can do nothing about it; "START: resume" while paused, with "Paused" beside the timer; "Finding GPS…", with the GPS ring; the street
 the phone named; "Phone GPS"; the way back to the start in a straight line
 from 50 m on ("810 m to start"); "Free ride". It is green, amber when the
@@ -261,7 +261,7 @@ BACK do nothing, so a stray press does not end the recording. The page
 shows whenever a recording runs without a route, so also after the phone's
 Stop. The summary of a recording without a destination has the same layout
 (`MapView.drawFreeEnded`): the distance, the timer and the average speed or
-pace, with "In History", "Sending to phone", "Open phone app" or "No phone"
+pace, with "In History", "Sending to phone", "App not open" or "No phone"
 in the bar.
 
 The street, the area and the landmarks come from the phone: the watch asks
@@ -301,9 +301,9 @@ fix and once a second:
 | Phase | From | The watch |
 |-------|------|-----------|
 | WAITING | 40 m before the stop; 300 m when GPS is lost on the way, as on the stairs to a metro | the timetable of that stop (below) |
-| ABOARD | the vehicle is 50 m past the stop; without a fix on the line, 20 s after its departure time, or up to 35 s later while the walker still walks; or "I'm on board" | the next stop and when, a line with the stops behind and ahead, "Off: Noorderpark", "3 stops · 6 min · 11:12", and what comes after: the next vehicle's departures or the walk (`MapView.drawAboard`); the recording pauses |
-| NEXT_OFF | the vehicle left the stop before the walker's (50 m past it, or 20 s after its time) | two buzzes and the light; "Get off at the next stop", its name and time ("about" without GPS), and how far the vehicle is on the way there |
-| GET_OFF | 100 m before the walker's stop, or 20 s before its time | three buzzes and the light; "Get off now" only when GPS shows the stop near, else the NEXT_OFF page stays |
+| ABOARD | the vehicle is 50 m past the stop; without a fix on the line, 20 s after its departure time, or up to 35 s later while the walker still walks; or "I'm on board" | the next stop and when, a line with the stops behind and ahead, "Your stop: Noorderpark", "3 stops · 6 min · 11:12", and what comes after: the next vehicle's departures or the walk (`MapView.drawAboard`); the recording pauses |
+| NEXT_OFF | the vehicle left the stop before the walker's (50 m past it, or 20 s after its time) | two buzzes and the light; "Your stop is next", its name and time ("about" without GPS), and how far the vehicle is on the way there |
+| GET_OFF | 100 m before the walker's stop, or 20 s before its time | three buzzes and the light; "Your stop", its name and "arriving now" only when GPS shows the stop near, else the NEXT_OFF page stays |
 
 The ride ends when the walker is 40 m along the walk after the stop, or
 without GPS 2 minutes after the arrival time, or as soon as it has passed and
@@ -320,10 +320,12 @@ its own (`NavController.ridePage`), which BACK opens from the start of the
 trip. It opens by itself, with a buzz, 200 m before the stop of a metro or
 train, which lies at the platform, and at every stop. Within 1 km of the stop the map's
 top line names the departure followed instead of the arrival time: "IC22 ·
-platf. 8 · 4 min". Above the list stands how long the walk to the platform
+platf. 8 · 4 min". In the street it names all from the one at the stop now on,
+"tram 26 · now, 8, 19 min", also those the walker cannot reach at their pace:
+whether to run is theirs to decide. Above the list stands how long the walk to the platform
 takes, with a minute more for a station's gates and stairs
 (`Guidance.STATION_SECONDS`), and a departure that leaves sooner than that has
-its minutes in orange: the walker sees at once whether hurrying helps.
+its minutes in orange.
 
 The timetable (`MapView.drawDepartures`) lists every vehicle that stops where
 the walker gets off without a change, of any line and from any platform of
@@ -334,10 +336,13 @@ the walker is aboard and when to get off. The watch picks the one that
 arrives first of those the walker can still catch at their speed
 (`Ride.choose`). Below the rows stands where the chosen one goes and when it
 is at the walker's stop. UP and DOWN choose another, which then stays
-(`Ride.take`). The departure before the followed one always stays in the row above
-it, and every later one the phone knows follows below. A departure can be
+(`Ride.take`). The rows begin with the one that left last, then everything at the stop now,
+then the later ones (`Ride.firstRow`), moved down only as far as it takes to
+show the one followed and the one after it. "I'm on board" means what leaves now, also
+while the watch follows a later one (`Ride.boarding`). A departure can be
 chosen until a minute after its time; then it stays for ten minutes in grey
-as "left 10:52" (`Ride.listed`), so a walker who comes down to the platform sees
+as "left 10:52", or "due 10:52" without live times, for then nobody knows
+that it left (`Ride.listed`), so a walker who comes down to the platform sees
 which one just went. The phone sends 20 departures at first, about two hours
 of a metro line, and 20 more each time the walker scrolls within three of the
 end (`NavController.askMoreDepartures`); the watch keeps 40. When the platform
@@ -373,7 +378,7 @@ same seconds, and the pages show those times. Each such stop also goes to the
 phone, which learns how long the line really takes
 ([routing.md](routing.md#inside-stations)).
 
-"Missed my stop" in the menu shows where to get off and what goes back, with
+"Passed my stop" in the menu shows the next stop and what goes back from there, with
 its platform and time, as the phone sent it before the walker went
 underground. The page stays, also above ground, until the walker chooses
 "I'm back at" the stop or "Walk from here", or GPS finds them back on the
@@ -413,7 +418,7 @@ GPS does not reach a platform, so the watch shows the way through the station
 as steps (`MapView.drawStation`, `Station.mc`): the entrance, stairs or lift
 with the floor they lead to, a named passage, the platform with the part of
 the train to board, or the exit. A page has one step: what to do, how far, what
-comes after, and "4 min left · 3 min walk" for the departure followed, in the
+comes after, and "leaves in 4 min · 3 min walk" for the departure followed, in the
 warning colour with the next departure when the walk takes longer. UP and DOWN
 move between the steps, and DOWN past the last one leaves for the departures or
 the map. BACK goes round the map, the way through the station, the departures and
@@ -623,7 +628,7 @@ is eight seconds old.
     the service from the background. The service gets the position because
     location is allowed "all the time".
   - **It is not, or Android refuses the service** (`Navigator.serviceRefused`):
-    the watch buzzes and says "Open the phone app". Opening it once starts the
+    the watch buzzes and says "Phone app not open". Opening it once starts the
     service, and the phone can go back in the pocket.
 
   On 23 December 2026 the phone answered a free ride's request only after 2
@@ -652,7 +657,7 @@ Besides GPS, drawing the map is the app's main work, so it draws as little
 as it can (`NavController.updatePosition`, `MapView`):
 
 - A fix redraws the screen only when the map would move 1.5 px or turn 2°,
-  or the guidance changed (the next turn, off route, "Turn back", arrival,
+  or the guidance changed (the next turn, off route, "Past the turn", arrival,
   rerouting), or a toast is showing. On the route the map faces along it, so
   GPS course noise does not turn it. While the next turn lies beyond the top
   of the map (111 px ahead), a move must reach 3 px; standing still (under

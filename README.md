@@ -120,7 +120,7 @@ What the watch does along the way:
 |------|---------|---------|
 | A turn is coming | 2 buzzes 50 m before | 2 buzzes 120 m before |
 | At the turn | 3 buzzes 12 m before | 3 buzzes 35 m before |
-| You walk past a turn | "Turn back" and 3 buzzes | the same |
+| You walk past a turn | "Past the turn" and 3 buzzes | the same |
 | You leave the route | OFF ROUTE after 30 m for 10 s | after 30 m for 5 s |
 | The phone sends a new route | "New route +40 m": how much farther you go | the same |
 | You arrive | 1 long buzz, 20 m before the end | 30 m before |

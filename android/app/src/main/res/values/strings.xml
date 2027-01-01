@@ -95,7 +95,7 @@
     <string name="share_during_walk_text">You are on the way to %1$s.</string>
     <string name="share_during_walk_replace">Go there</string>
     <string name="share_during_walk_keep">Keep going</string>
-    <string name="arrived_title">You have arrived</string>
+    <string name="arrived_title">Arrived</string>
 
     <string name="problem_not_found">Nothing found with that name.</string>
     <string name="problem_no_location">Location is off or not allowed.</string>
@@ -114,7 +114,7 @@
     <string name="auto_reroute">Automatic reroute</string>
     <string name="auto_reroute_help">When you leave the route</string>
     <string name="feel_trial">Feel stops and floors (trial)</string>
-    <string name="feel_trial_help">Without GPS, the watch counts metro stops and stairs by movement and air pressure. It can be wrong: check the signs.</string>
+    <string name="feel_trial_help">Without GPS, the watch counts metro stops and stairs by movement and air pressure. It can be wrong.</string>
     <string name="phone_gps">Phone GPS</string>
     <string name="phone_gps_ready">Takes over when the watch loses reliable GPS</string>
     <string name="phone_gps_missing">Open this app to back up the watch when it loses reliable GPS</string>
@@ -166,7 +166,7 @@
     </plurals>
     <string name="notification_phone_gps_title">Phone GPS for your watch</string>
     <string name="notification_phone_gps">Until the watch has reliable GPS again</string>
-    <string name="notification_power_saving">Turn off power saving: it stops this phone’s GPS</string>
+    <string name="notification_power_saving">Power saving stops this phone’s GPS while the screen is off</string>
     <string name="power_saving_stops_gps">Power saving is on. If the watch loses GPS, this phone can’t help while its screen is off.</string>
     <string name="notification_problem">Reroute failed; the watch will ask again.</string>
 
@@ -200,7 +200,7 @@
     <string name="trip_recommended">Recommended</string>
     <string name="trip_walk_only">Walk all the way</string>
     <string name="step_walk">Walk %1$s</string>
-    <string name="step_get_off">Get off at</string>
+    <string name="step_get_off">Arrive at</string>
     <plurals name="step_stops">
         <item quantity="one">%1$d stop, %2$s</item>
         <item quantity="other">%1$d stops, %2$s</item>

@@ -62,7 +62,7 @@ origin 52.3676, 4.9041) and then walks it at 6 m per second:
    shows "New route +40 m" and guides along it to the arrival.
 4. A trip by public transport, a scene every 5 s (`Demo.trip`): the
    timetables of a train with platforms and of a tram, with UP and DOWN; then
-   metro 52 without GPS, with its stops, the next-stop page, "Get off now"
+   metro 52 without GPS, with its stops, the next-stop page, "arriving now"
    and the data page; then the phone's Stop, after which the recording
    carries on as a free walk (its numbers, then with the street the phone
    names), and the summary.

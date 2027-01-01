@@ -370,7 +370,7 @@ class MapView extends WatchUi.View {
         drawSummaryField(dc, 80, 162, ride ? "km/h" : "PACE", ride ? Format.speed(speed) : Format.pace(speed));
         drawSummaryField(dc, 180, 162, "AVG HR", heartRate > 0 ? heartRate.format("%d") : "--");
         // The walk is not in the phone's History yet.
-        var hint = _c.summarySent ? null : !_c.isPhoneConnected() ? "Phone not connected" : _c.waitsForPhoneApp() ? "Open the phone app" : null;
+        var hint = _c.summarySent ? null : !_c.isPhoneConnected() ? "Phone not connected" : _c.waitsForPhoneApp() ? "Phone app not open" : null;
         if (hint != null) {
             dc.setColor(_warn, Graphics.COLOR_TRANSPARENT);
             dc.drawText(CX, 226, Graphics.FONT_XTINY, hint, center);
@@ -387,7 +387,7 @@ class MapView extends WatchUi.View {
 
     //! The ride page (docs/navigation.md, "Public transport"): the timetable
     //! on the way to the stop and at it, the next stop and the way ahead
-    //! while riding, and where to get off. "Get off now"
+    //! while riding, and the walker's own stop. "arriving now"
     //! shows only when GPS says so: the timetable has whole minutes.
     private function drawRide(dc as Dc) as Void {
         var g = _c.guidance;
@@ -472,16 +472,15 @@ class MapView extends WatchUi.View {
         drawRideToast(dc);
     }
 
-    //! "4 min left · 3 min walk" to the departure followed, in the warning
-    //! colour when the walk is longer, and below it the next ones, so the
-    //! walker knows whether to hurry.
+    //! "leaves in 4 min · 3 min walk" for the departure followed, in the warning
+    //! colour when the walk is longer, and below it the next ones.
     private function drawTimeLeft(dc as Dc, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var epoch = _c.epochNow();
         var left = ride.current.departs - epoch;
         var walk = _c.guidance.secondsToStop(epoch);
-        var text = left < 0 ? "left" : left >= 6000 ? "at " + clockAt(ride.current.departs)
-            : left < 60 ? "leaves now" : (left / 60).format("%d") + " min left";
+        var text = left >= 6000 ? "leaves " + clockAt(ride.current.departs)
+            : left < 60 ? "leaves now" : "leaves in " + (left / 60).format("%d") + " min";
         if (walk >= 60) {
             text += " · " + ((walk + 30) / 60).format("%d") + " min walk";
         }
@@ -489,32 +488,40 @@ class MapView extends WatchUi.View {
         dc.setColor(late ? (_c.light ? COLOR_OFF_ROUTE : COLOR_NO_PHONE) : _fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 209, Graphics.FONT_XTINY, text, center);
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 231, Graphics.FONT_XTINY, fit(dc, nextMinutes(ride, epoch), Graphics.FONT_XTINY, 162), center);
+        dc.drawText(CX, 231, Graphics.FONT_XTINY, nextMinutes(dc, ride, epoch, false, 162), center);
         _c.refreshRideAt(epoch + (left > 0 ? left % 60 : 0) + 1);
     }
 
-    //! The next departures in one line: "26 · 5, 11, 19 min", or with several
-    //! lines "IC22 4 · S81 6 min".
-    private function nextMinutes(ride as Ride, epoch as Number) as String {
+    //! The next departures in one line no wider than width: "26 · 5, 11, 19
+    //! min", or with several lines "IC22: 4 · S81: 6 min", three if they fit;
+    //! with named "tram 26 · now, 8, 19 min".
+    private function nextMinutes(dc as Dc, ride as Ride, epoch as Number, named as Boolean, width as Number) as String {
         var list = ride.next(epoch, 3, false);
         if (list.size() == 0) {
             return "No departures";
         }
+        var text = minutesOf(list, epoch, named);
+        if (list.size() > 2 && dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) > width) {
+            text = minutesOf(list.slice(0, 2), epoch, named);
+        }
+        return fit(dc, text, Graphics.FONT_XTINY, width);
+    }
+
+    private function minutesOf(list as Array<Departure>, epoch as Number, named as Boolean) as String {
         var same = true;
         for (var i = 1; i < list.size(); i++) {
             same = same && list[i].line.equals(list[0].line);
         }
-        var text = same ? list[0].line + " · " : "";
-        for (var i = 0; i < list.size() && (same || i < 2); i++) {
+        var text = same ? (named ? _c.vehicle(list[0]) : list[0].line) + " · " : "";
+        for (var i = 0; i < list.size(); i++) {
             var seconds = list[i].departs - epoch;
             var minutes = seconds >= 6000 ? clockAt(list[i].departs) : seconds < 60 ? "now" : (seconds / 60).format("%d");
-            text += (i == 0 ? "" : same ? ", " : " · ") + (same ? minutes : list[i].line + " " + minutes);
-            if (seconds >= 60 && seconds < 6000) {
-                _c.refreshRideAt(epoch + seconds % 60 + 1);
-            }
+            text += (i == 0 ? "" : same ? ", " : " · ") + (same ? minutes : list[i].line + ": " + minutes);
+            // What is there now gives way to the next a minute after its time.
+            _c.refreshRideAt(seconds < 60 ? list[i].departs + 60 : seconds < 6000 ? epoch + seconds % 60 + 1 : list[i].departs - 5999);
         }
         // After "now" or a time of day there is nothing to count.
-        var last = list[same ? list.size() - 1 : list.size() > 1 ? 1 : 0].departs - epoch;
+        var last = list[list.size() - 1].departs - epoch;
         return last >= 60 && last < 6000 ? text + " min" : text;
     }
 
@@ -523,12 +530,12 @@ class MapView extends WatchUi.View {
             case StationAction.THROUGH: return name;
             case StationAction.STAIRS_UP: return "Stairs up";
             case StationAction.STAIRS_DOWN: return "Stairs down";
-            case StationAction.STAIRS: return "Take the stairs";
+            case StationAction.STAIRS: return "Stairs";
             case StationAction.LIFT_UP: return "Lift up";
             case StationAction.LIFT_DOWN: return "Lift down";
-            case StationAction.UP: return "Go up";
-            case StationAction.DOWN: return "Go down";
-            case StationAction.ENTRANCE: return "Go in";
+            case StationAction.UP: return "Up";
+            case StationAction.DOWN: return "Down";
+            case StationAction.ENTRANCE: return "Entrance";
             case StationAction.EXIT: return "Way out";
             case StationAction.PLATFORM: return name.length() > 0 ? "Platform " + name : "To the platform";
         }
@@ -539,7 +546,7 @@ class MapView extends WatchUi.View {
     //! the train and where to board it.
     private function stepDetail(action as Number, name as String, ride as Ride?) as String {
         if (action == StationAction.THROUGH) {
-            return "go through";
+            return "passage";
         }
         if (action == StationAction.STAIRS_UP || action == StationAction.STAIRS_DOWN) {
             return "or escalator · " + name;
@@ -547,13 +554,10 @@ class MapView extends WatchUi.View {
         if (action == StationAction.STAIRS) {
             return "or escalator";
         }
-        if (action == StationAction.ENTRANCE) {
-            return "entrance " + name;
-        }
         if (action == StationAction.EXIT) {
             var exit = name.length() > 0 ? "exit " + name : "way out";
             if (ride == null) {
-                return name.length() > 0 ? exit : "follow the exit signs";
+                return name.length() > 0 ? exit : "to the street";
             }
             return ride.current.platform.length() > 0 ? exit + ", then stop " + ride.current.platform
                 : ride.current.headsign.length() > 0 ? exit + ", to " + ride.current.headsign : exit;
@@ -588,9 +592,9 @@ class MapView extends WatchUi.View {
     //! Where to board for the way out at the walker's stop; null when unknown.
     private function boardAt(ride as Ride) as String? {
         switch (ride.part) {
-            case TrainPart.FRONT: return "Board at the front";
-            case TrainPart.MIDDLE: return "Board in the middle";
-            case TrainPart.REAR: return "Board at the rear";
+            case TrainPart.FRONT: return "Front, near your exit";
+            case TrainPart.MIDDLE: return "Middle, near your exit";
+            case TrainPart.REAR: return "Rear, near your exit";
         }
         return null;
     }
@@ -644,17 +648,17 @@ class MapView extends WatchUi.View {
         }
     }
 
-    //! "Missed my stop": get off at the next one and take this back.
+    //! "Passed my stop": the next one, and what goes back from there.
     private function drawMissed(dc as Dc, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         drawRideTop(dc);
         var way = ride.wayBack as WayBack;
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 43, Graphics.FONT_XTINY, fit(dc, "missed " + ride.exitName(), Graphics.FONT_XTINY, 170), center);
+        dc.drawText(CX, 43, Graphics.FONT_XTINY, fit(dc, "passed " + ride.exitName(), Graphics.FONT_XTINY, 170), center);
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 58, 260, 62);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 74, Graphics.FONT_XTINY, "GET OFF AT", center);
+        dc.drawText(CX, 74, Graphics.FONT_XTINY, "NEXT STOP", center);
         drawName(dc, 101, way.stop, 236);
         var epoch = _c.epochNow();
         var i = way.next(epoch);
@@ -663,7 +667,7 @@ class MapView extends WatchUi.View {
             dc.drawText(CX, 150, Graphics.FONT_TINY, "then one stop back", center);
         } else {
             _c.refreshRideAt(way.departs[i] + 1);
-            dc.drawText(CX, 140, Graphics.FONT_TINY, fit(dc, "take " + way.lines[i] + " back", Graphics.FONT_TINY, 236), center);
+            dc.drawText(CX, 140, Graphics.FONT_TINY, fit(dc, way.lines[i] + " back", Graphics.FONT_TINY, 236), center);
             dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
             dc.drawText(CX, 163, Graphics.FONT_XTINY, fit(dc, "to " + way.headsigns[i], Graphics.FONT_XTINY, 230), center);
             dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
@@ -678,9 +682,10 @@ class MapView extends WatchUi.View {
     //! The departures from this stop that go to the walker's, as on the sign
     //! in the station: line, platform (or direction) and minutes. The one the
     //! watch follows is highlighted; UP and DOWN move that (Ride.take). Below,
-    //! where it goes and when it gets to the walker's stop. The one before it
-    //! stays above, also when it left (Ride.listed), and every later one the
-    //! phone sent follows. On the way there the walk stands above the list,
+    //! where it goes and when it gets to the walker's stop. The rows begin with
+    //! the one that left last, then all that is at the stop now, then the later
+    //! ones (Ride.firstRow). One past its time without live data is "due", for
+    //! nobody knows that it left. On the way there the walk stands above the list,
     //! and what leaves sooner than that has its minutes in the warning colour.
     private function drawDepartures(dc as Dc, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
@@ -700,13 +705,7 @@ class MapView extends WatchUi.View {
         // The list is sorted. Its first row expires even if it is above the window.
         _c.refreshRideAt(list[0].departs + ride.LISTED_SECONDS);
         var chosen = list.indexOf(ride.current);
-        var first = chosen - 1;
-        if (first > list.size() - DEPARTURE_ROWS) {
-            first = list.size() - DEPARTURE_ROWS;
-        }
-        if (first < 0) {
-            first = 0;
-        }
+        var first = ride.firstRow(list, epoch, DEPARTURE_ROWS);
         for (var i = first; i < list.size() && i < first + DEPARTURE_ROWS; i++) {
             var d = list[i];
             var y = DEPARTURE_TOP + (i - first) * DEPARTURE_STEP;
@@ -725,7 +724,9 @@ class MapView extends WatchUi.View {
                 dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(130, y, Graphics.FONT_SMALL, fit(dc, d.platform, Graphics.FONT_SMALL, 40), leftText);
             } else {
-                dc.drawText(94, y + 1, Graphics.FONT_XTINY, fit(dc, "to " + d.headsign, Graphics.FONT_XTINY, 84), leftText);
+                // The time of one that left is wider than minutes.
+                var room = gone ? 130 - dc.getTextWidthInPixels("left " + clockAt(d.departs), Graphics.FONT_XTINY) : 84;
+                dc.drawText(94, y + 1, Graphics.FONT_XTINY, fit(dc, "to " + d.headsign, Graphics.FONT_XTINY, room), leftText);
             }
             var seconds = d.departs - epoch;
             if (seconds >= 60) {
@@ -733,7 +734,7 @@ class MapView extends WatchUi.View {
             }
             if (gone) {
                 dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(230, y + 2, Graphics.FONT_XTINY, "left " + clockAt(d.departs),
+                dc.drawText(230, y + 2, Graphics.FONT_XTINY, (d.live ? "left " : "due ") + clockAt(d.departs),
                     Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
             } else {
                 if (seconds < 60) {
@@ -751,7 +752,7 @@ class MapView extends WatchUi.View {
         if (first + DEPARTURE_ROWS < list.size()) {
             dc.fillPolygon([[CX - 6, 210], [CX + 6, 210], [CX, 215]]);
         }
-        var off = "off " + clockAt(ride.current.arrives());
+        var off = "arr. " + clockAt(ride.current.arrives());
         var to = ride.current.headsign;
         dc.drawText(CX, 229, Graphics.FONT_XTINY, to.length() == 0 ? off
             : fit(dc, to, Graphics.FONT_XTINY, 158 - dc.getTextWidthInPixels(" · " + off, Graphics.FONT_XTINY)) + " · " + off, center);
@@ -801,8 +802,8 @@ class MapView extends WatchUi.View {
         dc.drawText(left + chip + 8, 52, Graphics.FONT_XTINY, direction, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    //! On board: the next stop and when, how far along the ride is, where to
-    //! get off, and what comes after that.
+    //! On board: the next stop and when, how far along the ride is, the
+    //! walker's own stop, and what comes after that.
     private function drawAboard(dc as Dc, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var g = _c.guidance;
@@ -822,7 +823,8 @@ class MapView extends WatchUi.View {
         }
         drawStretch(dc, 160, d.stopNames.size(), i, g.stretchDone(epoch));
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 183, Graphics.FONT_TINY, fit(dc, "Off: " + ride.exitName(), Graphics.FONT_TINY, 226), center);
+        var yours = dc.getTextWidthInPixels("Your stop: " + ride.exitName(), Graphics.FONT_TINY) <= 226 ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+        dc.drawText(CX, 183, yours, fit(dc, "Your stop: " + ride.exitName(), yours, 226), center);
         var seconds = g.arrives() - epoch;
         if (seconds >= 30) {
             _c.refreshRideAt(epoch + (seconds + 30) % 60 + 1);
@@ -920,7 +922,7 @@ class MapView extends WatchUi.View {
         drawByTime(dc, 228);
     }
 
-    //! Between the last stop and the walker's own: where to get off, when,
+    //! Between the last stop and the walker's own: its name, when,
     //! and how far along the vehicle is.
     private function drawNextStop(dc as Dc, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
@@ -928,7 +930,7 @@ class MapView extends WatchUi.View {
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 74, 260, 92);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 92, Graphics.FONT_XTINY, "GET OFF AT THE NEXT STOP", center);
+        dc.drawText(CX, 92, Graphics.FONT_XTINY, "YOUR STOP IS NEXT", center);
         drawName(dc, 122, ride.exitName(), 240);
         dc.drawText(CX, 149, Graphics.FONT_XTINY, "about " + clockAt(_c.guidance.arrives()), center);
         drawStretch(dc, 186, 1, 0, _c.guidance.stretchDone(_c.epochNow()));
@@ -943,8 +945,10 @@ class MapView extends WatchUi.View {
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 44, 260, 146);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(CX, 96, Graphics.FONT_LARGE, "Get off now", center);
-        drawName(dc, 140, ride.exitName(), 246);
+        // It must say whose stop this is: the walker may not know its name.
+        dc.drawText(CX, 98, Graphics.FONT_SMALL, "Your stop", center);
+        drawName(dc, 134, ride.exitName(), 246);
+        dc.drawText(CX, 167, Graphics.FONT_XTINY, "arriving now", center);
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, 216, Graphics.FONT_XTINY, fit(dc, thenText(ride), Graphics.FONT_XTINY, 184), center);
     }
@@ -1405,7 +1409,7 @@ class MapView extends WatchUi.View {
     }
 
     //! The turn panel at the bottom: the next turn's sign and distance, with
-    //! its street below, cut to fit; "Turn back" after a missed turn; red, or
+    //! its street below, cut to fit; "Past the turn" after a missed turn; red, or
     //! orange without the phone, off the route. The map ahead stays clear.
     private function drawPanel(dc as Dc, route as Route, offRoute as Boolean, connected as Boolean) as Void {
         var row1 = PANEL_TOP + 22;
@@ -1422,9 +1426,9 @@ class MapView extends WatchUi.View {
             if (_c.rerouting) {
                 detail = "Rerouting…";
             } else if (!connected) {
-                detail = "Back to route: " + Format.distance(_c.guidance.offset);
+                detail = Format.distance(_c.guidance.offset) + " to the route";
             } else if (!_c.autoReroute) {
-                detail = "Reroute from the phone";
+                detail = "Auto reroute is off";
             } else {
                 detail = "Asking the phone…";
             }
@@ -1442,7 +1446,7 @@ class MapView extends WatchUi.View {
         if (_c.guidance.missedTurn) {
             // Went past the turn: point back to it until the walker returns
             // or the off-route wait ends.
-            var title = "Turn back";
+            var title = "Past the turn";
             var titleWidth = 30 + 8 + dc.getTextWidthInPixels(title, Graphics.FONT_SMALL);
             var titleLeft = CX - titleWidth / 2;
             Draw.turnArrow(dc, TurnCode.U_TURN, titleLeft + 15, row1, 26, Graphics.COLOR_WHITE);
@@ -1529,7 +1533,7 @@ class MapView extends WatchUi.View {
         } else if (offRoute && !connected) {
             text = "No phone";
         } else if (_c.nearRide() != null) {
-            text = departureLine(_c.nearRide() as Ride);
+            text = departureLine(dc, _c.nearRide() as Ride, connected ? 184 : 164);
         } else {
             text = arrivalTime(_c.minutesLeft()) + " · " + Format.distance(_c.guidance.remaining());
             label = "ETA ";
@@ -1550,17 +1554,22 @@ class MapView extends WatchUi.View {
         }
     }
 
-    //! "IC22 · platf. 8 · 4 min": what the walker is on the way to, once the
-    //! stop is near. BACK shows the others.
-    private function departureLine(ride as Ride) as String {
+    //! What leaves from the stop the walker is near: at a station the one
+    //! followed with its platform, "IC22 · platf. 8 · 4 min"; in the street,
+    //! where a run may still catch it, all from the one there now on, "tram 26 ·
+    //! now, 8, 19 min". BACK shows the others.
+    private function departureLine(dc as Dc, ride as Ride, width as Number) as String {
         var d = ride.current;
         var epoch = _c.epochNow();
+        if (!ride.inStation()) {
+            return nextMinutes(dc, ride, epoch, true, width);
+        }
         var seconds = d.departs - epoch;
         if (seconds >= 60 && seconds < 6000) {
             _c.refreshRideAt(epoch + seconds % 60 + 1);
         }
         return _c.vehicle(d) + (d.platform.length() > 0 ? " · platf. " + d.platform : "") + " · "
-            + (seconds < 0 ? "left" : seconds < 60 ? "now" : seconds >= 6000 ? clockAt(d.departs) : (seconds / 60).format("%d") + " min");
+            + (seconds < 60 ? "now" : seconds >= 6000 ? clockAt(d.departs) : (seconds / 60).format("%d") + " min");
     }
 
     //! A ring round the screen's edge while GPS searches, as in the watch's
@@ -1748,7 +1757,7 @@ class MapView extends WatchUi.View {
         } else if (!_c.isPhoneConnected()) {
             drawBar(dc, "No phone", COLOR_NO_PHONE, Graphics.COLOR_BLACK);
         } else if (_c.waitsForPhoneApp()) {
-            drawBar(dc, "Open phone app", COLOR_NO_PHONE, Graphics.COLOR_BLACK);
+            drawBar(dc, "App not open", COLOR_NO_PHONE, Graphics.COLOR_BLACK);
         } else {
             drawBar(dc, "Sending to phone", COLOR_PANEL, Graphics.COLOR_WHITE);
         }

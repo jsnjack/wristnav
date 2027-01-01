@@ -917,7 +917,7 @@ function controllerRidesOnThePhonesPositions(logger as Logger) as Boolean {
     Test.assert(c.gpsSearching());
     c.onMessage({"t" => "pos", "st" => 2});
     Test.assert(c.phoneGpsNeedsApp());
-    Test.assertEqual(c.gpsHint() as String, "Open the phone app");
+    Test.assertEqual(c.gpsHint() as String, "Phone app not open");
     Fixtures.sendPhoneFix(c, 0.0d, 5.0f);
     Test.assert(c.fromPhone);
     Test.assert(c.hasFix);
@@ -1019,7 +1019,7 @@ function freeRideTextsFit(logger as Logger) as Boolean {
     var bitmap = Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap;
     var dc = bitmap.getDc();
     var view = new MapView(new NavController());
-    var texts = ["Open phone app", "Phone power save", "No GPS", "Finding GPS…", "Phone GPS", "START: resume", "No phone", "Sending to phone"];
+    var texts = ["App not open", "Phone power save", "No GPS", "Finding GPS…", "Phone GPS", "START: resume", "No phone", "Sending to phone"];
     for (var i = 0; i < texts.size(); i++) {
         Test.assertMessage(view.barFont(dc, texts[i]) != Graphics.FONT_XTINY, texts[i]);
     }
@@ -1058,7 +1058,7 @@ function controllerAsksToOpenThePhoneApp(logger as Logger) as Boolean {
     Test.assertEqual(c.phoneGpsAsks, 1);
     c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS + c.PHONE_GPS_RETRY_MS);
     Test.assertEqual(c.phoneGpsAsks, 2);
-    Test.assertEqual(c.gpsHint() as String, "Open the phone app");
+    Test.assertEqual(c.gpsHint() as String, "Phone app not open");
     c.recorder.pause();
     c.checkPhoneGps(t + c.PHONE_GPS_AFTER_MS + 2 * c.PHONE_GPS_RETRY_MS);
     Test.assertEqual(c.phoneGpsAsks, 2);

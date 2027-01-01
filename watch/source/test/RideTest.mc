@@ -79,7 +79,7 @@ function rideFollowsTheTimetableUnderground(logger as Logger) as Boolean {
     Test.assertEqual(g.stopsLeft(), 2);
     Test.assertEqual(g.updateRide(RIDE_T0 + 520, false), GuidanceEvent.NEXT_STOP_OFF);
     Test.assertEqual(g.stretchDone(RIDE_T0 + 550), 5);
-    // The last alert, though only GPS makes it "Get off now".
+    // The last alert, though only GPS makes it "arriving now".
     Test.assertEqual(g.updateRide(RIDE_T0 + 580, false), GuidanceEvent.GET_OFF);
     Test.assert(!g.getOffSure);
     Test.assertEqual(g.updateRide(RIDE_T0 + 719, false), GuidanceEvent.NONE);
