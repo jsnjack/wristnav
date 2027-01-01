@@ -223,10 +223,10 @@ class TransitSessionTest {
         val leaves = trip.rides.single().start.epochSecond.toInt()
         fun minutes(message: Map<String, Any>) = (message["list"] as List<*>).map { ((it as List<*>)[6] as Int - leaves) / 60 }
         val sent = watch.sent.filter { it["t"] == "deps" }
-        // Twenty in messages of eight, the next ones last, each saying which times it covers.
-        assertEquals(listOf(4, 8, 8), sent.map { minutes(it).size })
-        assertEquals((-10..85 step 5).toList(), sent.reversed().flatMap(::minutes))
-        assertEquals(listOf(leaves - 600, leaves + 25 * 60), listOf(sent.last()["from"], sent.last()["to"]))
+        // Twenty in messages of eight, the next ones first, each saying which times it covers.
+        assertEquals(listOf(8, 8, 4), sent.map { minutes(it).size })
+        assertEquals((-10..85 step 5).toList(), sent.flatMap(::minutes))
+        assertEquals(listOf(leaves - 600, leaves + 25 * 60), listOf(sent.first()["from"], sent.first()["to"]))
 
         // For a walker who misses the stop: where to get off, and what goes back.
         val miss = watch.sent.single { it["t"] == "miss" }
@@ -243,7 +243,7 @@ class TransitSessionTest {
         assertEquals(listOf(leaves, leaves + 35 * 60), listOf(update["from"], update["to"]))
         val before = watch.sent.size
         session.onWatchMessage(WatchMessage.Hello(id, -1))
-        val held = watch.sent.drop(before).filter { it["t"] == "deps" }.reversed().flatMap(::minutes)
+        val held = watch.sent.drop(before).filter { it["t"] == "deps" }.flatMap(::minutes)
         assertEquals((-10..85 step 5).filter { it != 10 }, held)
 
         // The end of the list on the watch asks for more.
@@ -267,8 +267,8 @@ class TransitSessionTest {
         session.send()
         session.departuresJob!!.join()
         val sent = watch.sent.filter { it["t"] == "deps" }
-        assertEquals(listOf(5, 7), sent.map { (it["list"] as List<*>).size })
-        assertTrue((sent[0]["from"] as Int) > (sent[1]["to"] as Int))
+        assertEquals(listOf(7, 5), sent.map { (it["list"] as List<*>).size })
+        assertTrue((sent[0]["to"] as Int) < (sent[1]["from"] as Int))
     }
 
     @Test

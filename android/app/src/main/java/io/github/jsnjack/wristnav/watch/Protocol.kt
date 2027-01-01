@@ -398,11 +398,11 @@ object Protocol {
 
     /**
      * [departures] in messages small enough for the watch to read each in one
-     * go, the later ones first: a watch app that only keeps the last message
-     * then has the next departures.
+     * go, the next ones first: on a slow link the others took a minute, and
+     * the walker stood at the stop without the tram that was due.
      */
     fun departuresMessages(id: Int, index: Int, route: WalkRoute, ride: Ride, departures: List<RideLeg>): List<Map<String, Any>> =
-        parts(departures).map { departuresMessage(id, index, route, ride, it) }.reversed()
+        parts(departures).map { departuresMessage(id, index, route, ride, it) }
 
     /** [departures] in parts of a message each; those of one minute stay together, for each part replaces its own times. */
     private fun parts(departures: List<RideLeg>): List<List<RideLeg>> {

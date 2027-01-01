@@ -169,7 +169,7 @@ buttons:
 | Moment | Button | Word |
 |--------|--------|------|
 | on the map within 1 km of a stop | BACK | what it opens: Trains, Trams, Metros, Buses, or Station for the way through it |
-| at the stop, from a minute before the departure followed until it is gone | START | I'm on board |
+| at the stop, or near one in the street once its list opened, from a minute before any departure until it has left, or for 5 minutes without live times | START | I'm on board |
 | from the last stop before the walker's | START | I got off |
 | the recording is paused | START | Resume |
 
@@ -322,8 +322,11 @@ train, which lies at the platform, and at every stop. Within 1 km of the stop th
 top line names the departure followed instead of the arrival time: "IC22 ·
 platf. 8 · 4 min". In the street it names all from the one at the stop now on,
 "tram 26 · now, 8, 19 min", also those the walker cannot reach at their pace:
-whether to run is theirs to decide. Above the list stands how long the walk to the platform
-takes, with a minute more for a station's gates and stairs
+whether to run is theirs to decide. There the page opens by itself once the
+walker stands still for 8 s within 150 m of the stop in a straight line: on
+31 December 2026 the walker waited for a tram that the watch never found them
+at, for along the route they never came within 40 m of it. Above the list
+stands how long the walk to the platform takes, with a minute more for a station's gates and stairs
 (`Guidance.STATION_SECONDS`), and a departure that leaves sooner than that has
 its minutes in orange.
 
@@ -341,9 +344,10 @@ then the later ones (`Ride.firstRow`), moved down only as far as it takes to
 show the one followed and the one after it. "I'm on board" means what leaves now, also
 while the watch follows a later one (`Ride.boarding`). A departure can be
 chosen until a minute after its time; then it stays for ten minutes in grey
-as "left 10:52", or "due 10:52" without live times, for then nobody knows
-that it left (`Ride.listed`), so a walker who comes down to the platform sees
-which one just went. The phone sends 20 departures at first, about two hours
+as "left 10:52" (`Ride.listed`). Without live times it is "due 10:52", and for
+five minutes it counts as still to come on the map, in the list and for "I'm
+on board" (`Ride.hasLeft`): on 31 December 2026 a tram due at 18:28 took the
+walker at 18:30. A walker who comes down to the platform sees which one just went. The phone sends 20 departures at first, about two hours
 of a metro line, and 20 more each time the walker scrolls within three of the
 end (`NavController.askMoreDepartures`); the watch keeps 40. When the platform
 of the followed departure changes, the watch buzzes and says "Now platform 7"; for Dutch trains the phone

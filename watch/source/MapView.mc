@@ -493,16 +493,29 @@ class MapView extends WatchUi.View {
     }
 
     //! The next departures in one line no wider than width: "26 · 5, 11, 19
-    //! min", or with several lines "IC22: 4 · S81: 6 min", three if they fit;
+    //! min", "26 · due 10:52, 5, 11 min", or with several lines "IC22: 4 · S81: 6 min", three if they fit;
     //! with named "tram 26 · now, 8, 19 min".
-    private function nextMinutes(dc as Dc, ride as Ride, epoch as Number, named as Boolean, width as Number) as String {
-        var list = ride.next(epoch, 3, false);
-        if (list.size() == 0) {
+    function nextMinutes(dc as Dc, ride as Ride, epoch as Number, named as Boolean, width as Number) as String {
+        var all = ride.next(epoch, 10, false);
+        if (all.size() == 0) {
             return "No departures";
+        }
+        // Three, the last of them one to come, however many are there now.
+        var list = all.slice(0, 3);
+        for (var i = 2; i < all.size() && list[2].departs - epoch < 60; i++) {
+            list[2] = all[i];
         }
         var text = minutesOf(list, epoch, named);
         if (list.size() > 2 && dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) > width) {
-            text = minutesOf(list.slice(0, 2), epoch, named);
+            // One that is there now matters more than one that is due.
+            if (list[1].departs - epoch >= 60) {
+                list = list.slice(0, 2);
+            } else if (list[0].departs - epoch <= -60) {
+                list = list.slice(1, 3);
+            } else {
+                list = [list[0], list[2]] as Array<Departure>;
+            }
+            text = minutesOf(list, epoch, named);
         }
         return fit(dc, text, Graphics.FONT_XTINY, width);
     }
@@ -515,10 +528,11 @@ class MapView extends WatchUi.View {
         var text = same ? (named ? _c.vehicle(list[0]) : list[0].line) + " · " : "";
         for (var i = 0; i < list.size(); i++) {
             var seconds = list[i].departs - epoch;
-            var minutes = seconds >= 6000 ? clockAt(list[i].departs) : seconds < 60 ? "now" : (seconds / 60).format("%d");
+            var minutes = seconds >= 6000 ? clockAt(list[i].departs) : seconds >= 60 ? (seconds / 60).format("%d")
+                : seconds > -60 ? "now" : "due " + clockAt(list[i].departs);
             text += (i == 0 ? "" : same ? ", " : " · ") + (same ? minutes : list[i].line + ": " + minutes);
-            // What is there now gives way to the next a minute after its time.
-            _c.refreshRideAt(seconds < 60 ? list[i].departs + 60 : seconds < 6000 ? epoch + seconds % 60 + 1 : list[i].departs - 5999);
+            // "now" turns into "due", and that gives way to the next.
+            _c.refreshRideAt(seconds <= -60 ? list[i].departs + 300 : seconds < 60 ? list[i].departs + 60 : seconds < 6000 ? epoch + seconds % 60 + 1 : list[i].departs - 5999);
         }
         // After "now" or a time of day there is nothing to count.
         var last = list[list.size() - 1].departs - epoch;
@@ -715,7 +729,8 @@ class MapView extends WatchUi.View {
                 dc.fillRectangle(0, y - 18, 260, 36);
             }
             var gone = epoch >= d.departs + ride.GONE_SECONDS;
-            var ink = on ? Graphics.COLOR_WHITE : gone ? _muted : _fg;
+            // One that is due may still come, so it stays as bright as the others.
+            var ink = on ? Graphics.COLOR_WHITE : ride.hasLeft(d, epoch) ? _muted : _fg;
             var small = on ? Graphics.COLOR_WHITE : _muted;
             drawChip(dc, d, 32, y, 52, 27, Graphics.FONT_TINY);
             dc.setColor(small, Graphics.COLOR_TRANSPARENT);
@@ -733,6 +748,9 @@ class MapView extends WatchUi.View {
                 _c.refreshRideAt(seconds >= 6000 ? d.departs - 5999 : epoch + seconds % 60 + 1);
             }
             if (gone) {
+                if (!ride.hasLeft(d, epoch)) {
+                    _c.refreshRideAt(d.departs + ride.DUE_SECONDS);
+                }
                 dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(230, y + 2, Graphics.FONT_XTINY, (d.live ? "left " : "due ") + clockAt(d.departs),
                     Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);

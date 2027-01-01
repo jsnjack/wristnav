@@ -99,8 +99,9 @@ carries the track on into it.
   and the later ones; without those two it replaces them all, so vehicles that
   leave in the same minute always travel in the same message. One message has
   at most 8 vehicles, which the watch can read in one call, so a longer list
-  goes in parts, the latest part first: a watch before 0.46 keeps only the last
-  message, which then has the next departures.
+  goes in parts, the next departures first. Until 0.51 they went last, and on
+  31 December 2026 they reached the watch 56 s after the route. A watch before
+  0.46 keeps only the last message, so it then shows only later departures.
   `key` is the planner's trip id as a number (`Protocol.key`), the same in
   every message, so the watch keeps following the vehicle the walker chose.
 - `cfg`: `[off-route metres, off-route seconds, first alert metres, automatic

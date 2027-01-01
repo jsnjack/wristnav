@@ -112,7 +112,7 @@ module Demo {
             c.onMessage(tripMessage(4, "2", "Centraal Station", 0xE4002B, "", "Leidseplein", RideKind.TRAM, 490,
                 [["Koningsplein", 620], ["Dam", 820]]));
             c.onMessage(departures(4, [["Koningsplein", 500], ["Dam", 1000]], [130, 330], [
-                [4, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", -290, 0], [5, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", 20],
+                [4, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", -130, 0], [5, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", 20],
                 [1, RideKind.TRAM, "2", "Centraal Station", 0xE4002B, "", 490], [2, RideKind.TRAM, "12", "Centraal Station", 0x0067B1, "", 30],
                 [3, RideKind.TRAM, "17", "Centraal Station", 0xFFDD00, "", 850]]));
             // Two leave now, sooner than the walker gets there at their pace.

@@ -177,6 +177,11 @@ class NavController {
     //! The departures open by themselves this far before a station's stop,
     //! which lies at the platform: about where the walker sees the entrance.
     const OPEN_METRES = 200.0f;
+    //! At a stop in the street they open once the walker stands still this
+    //! close to it: the stop the planner knows may lie across the road.
+    const WAIT_METRES = 150.0f;
+    const WAIT_SPEED = 0.5f;
+    const WAIT_SECONDS = 8;
     //! On the map the next departure replaces the arrival time from here.
     const SOON_METRES = 1000.0f;
     //! The buttons' names show this long, and by themselves this often on each page.
@@ -240,6 +245,8 @@ class NavController {
     private var _optionsAskedAt as Number = -1;
     // The ride whose departures opened by themselves on the way to it.
     private var _openedRide as Number = -1;
+    // Since when the walker stands still near the stop (epochNow); -1 while they walk.
+    private var _stillSince as Number = -1;
     // The way after a ride with another train than planned (stationWay).
     private var _otherTrain as Number = -1;
     //! The ride whose stop the walker missed, until they are back there.
@@ -2349,7 +2356,9 @@ class NavController {
         if (guidance.ridePhase >= RidePhase.NEXT_OFF) {
             return [Buttons.START, "I got off"];
         }
-        if ((guidance.ridePhase == RidePhase.WAITING || guidance.held) && guidance.ridePhase < RidePhase.ABOARD
+        // Or near a stop in the street, where the list has opened.
+        var waits = guidance.ridePhase == RidePhase.WAITING || guidance.held || (!ride.inStation() && _openedRide == guidance.ridesDone);
+        if (waits && guidance.ridePhase < RidePhase.ABOARD
                 && ride.leaving(epochNow()) != null) {
             return [Buttons.START, "I'm on board"];
         }
@@ -2414,18 +2423,41 @@ class NavController {
             || ride.boardAlong - guidance.along > SOON_METRES ? null : ride;
     }
 
+    //! True when the walker has stood still near the ride's stop for
+    //! WAIT_SECONDS, in a straight line, for they may wait at the other side.
+    private function waitsNear(ride as Ride) as Boolean {
+        var route = guidance.route as Route;
+        if (!hasFreshFix() || guidance.speed > WAIT_SPEED
+                || Geo.distance(x, y, route.xs[ride.board], route.ys[ride.board]) > WAIT_METRES) {
+            _stillSince = -1;
+            return false;
+        }
+        if (_stillSince < 0) {
+            _stillSince = epochNow();
+        }
+        return epochNow() - _stillSince >= WAIT_SECONDS;
+    }
+
+    //! For the log: how far the stop is, along the route and straight.
+    private function toStop(ride as Ride) as String {
+        var route = guidance.route as Route;
+        return (ride.boardAlong - guidance.along).toNumber() + " m to the stop, "
+            + Geo.distance(x, y, route.xs[ride.board], route.ys[ride.board]).toNumber() + " m straight";
+    }
+
     //! Opens the departures once on the way into a station, before the walker
-    //! has to choose a platform. Returns true when it did.
+    //! has to choose a platform, or while they wait near a stop in the
+    //! street. Returns true when it did.
     private function openRidePage() as Boolean {
         var ride = guidance.nextRide();
         if (ride == null || guidance.ridePhase != RidePhase.NONE || guidance.held || _openedRide == guidance.ridesDone
-                || !ride.inStation() || ride.boardAlong - guidance.along > OPEN_METRES) {
+                || (ride.inStation() ? ride.boardAlong - guidance.along > OPEN_METRES : !waitsNear(ride))) {
             return false;
         }
         _openedRide = guidance.ridesDone;
         ridePage = true;
         dropNames();
-        Log.line("ride " + (guidance.ridesDone + 1) + ": departures shown before the station");
+        Log.line("ride " + (guidance.ridesDone + 1) + ": departures shown, " + toStop(ride));
         Buzz.short();
         Buzz.light();
         return true;
@@ -2626,7 +2658,8 @@ class NavController {
 
     //! "I'm on board" in the menu: the ride's times count from now.
     function gotOn() as Void {
-        Log.line("ride: the walker got on");
+        var ride = guidance.nextRide();
+        Log.line("ride: the walker got on" + (ride != null && hasFix ? ", " + toStop(ride) : ""));
         handleRide(guidance.gotOn(epochNow()));
         WatchUi.requestUpdate();
     }

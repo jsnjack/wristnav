@@ -141,6 +141,9 @@ class Ride {
     //! A departure stays in the list this long after its time: the timetable
     //! has whole minutes, and vehicles run late.
     const GONE_SECONDS = 60;
+    //! Without live times nobody knows that it left: on 31 December 2026 a
+    //! tram came more than two minutes late. It counts as due this long.
+    const DUE_SECONDS = 300;
     //! Those that left are shown this much longer, but can no longer be chosen.
     const LISTED_SECONDS = 600;
     //! One whose time is this close is at the stop, or about to be.
@@ -306,6 +309,12 @@ class Ride {
         return d.departs > notBefore && epoch < d.departs + GONE_SECONDS;
     }
 
+    //! True when a departure left for all anyone knows: GONE_SECONDS after a
+    //! live time, DUE_SECONDS after one of the timetable.
+    function hasLeft(d as Departure, epoch as Number) as Boolean {
+        return epoch >= d.departs + (d.live ? GONE_SECONDS : DUE_SECONDS);
+    }
+
     //! The departures still to come, for the timetable.
     function coming(epoch as Number) as Array<Departure> {
         var list = [] as Array<Departure>;
@@ -334,7 +343,7 @@ class Ride {
     //! show only when the one followed would not be seen otherwise.
     function firstRow(list as Array<Departure>, epoch as Number, rows as Number) as Number {
         var first = 0;
-        while (first < list.size() && epoch >= list[first].departs + GONE_SECONDS) {
+        while (first < list.size() && hasLeft(list[first], epoch)) {
             first++;
         }
         first -= 1;
@@ -349,14 +358,14 @@ class Ride {
         return first < 0 ? 0 : first;
     }
 
-    //! What leaves within LEAVING_SECONDS, or had its time less than
-    //! GONE_SECONDS ago: the one followed if it does, else the nearest to
+    //! What leaves within LEAVING_SECONDS, or had its time and may not have
+    //! left yet (hasLeft): the one followed if it does, else the nearest to
     //! epoch; null without one.
     function leaving(epoch as Number) as Departure? {
         var best = null as Departure?;
         for (var i = 0; i < departures.size(); i++) {
             var d = departures[i];
-            if (isComing(d, epoch) && d.departs - epoch < LEAVING_SECONDS) {
+            if (d.departs > notBefore && !hasLeft(d, epoch) && d.departs - epoch < LEAVING_SECONDS) {
                 if (d == current) {
                     return d;
                 }
@@ -378,13 +387,13 @@ class Ride {
         return now != null ? now : nearest(epoch);
     }
 
-    //! The next departures from epoch on, at most count of them, for one line
+    //! What may still come at epoch, at most count of them, for one line
     //! of text: only those of the line followed with sameLine.
     function next(epoch as Number, count as Number, sameLine as Boolean) as Array<Departure> {
         var list = [] as Array<Departure>;
         for (var i = 0; i < departures.size() && list.size() < count; i++) {
             var d = departures[i];
-            if (isComing(d, epoch) && (!sameLine || d.line.equals(current.line))) {
+            if (d.departs > notBefore && !hasLeft(d, epoch) && (!sameLine || d.line.equals(current.line))) {
                 list.add(d);
             }
         }

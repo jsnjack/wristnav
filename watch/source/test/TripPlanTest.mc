@@ -222,3 +222,82 @@ function tripBoardsWhatLeavesNow(logger as Logger) as Boolean {
     Test.assertEqual(ride.current.key, 7);
     return ride.boarding(RIDE_T0 + 140).key == 7;
 }
+
+//! The tram of 31 December 2026: due at 18:28 without live times, it came
+//! after 18:30. It stays in the list, on the map and for "I'm on board".
+(:test)
+function tripKeepsALateTramWithoutLiveTimes(logger as Logger) as Boolean {
+    var ride = Route.fromMessage(Fixtures.oneStopMessage(RIDE_T0)).rides[0];
+    var list = Fixtures.departuresOf([[5, -300], [6, 0], [7, 600], [8, 1200]]);
+    ride.setDepartures(list, false);
+    ride.follow(list[2]);
+    // With live times it is gone after a minute.
+    Test.assertEqual(StationFixtures.keys(ride.next(RIDE_T0 + 130, 3, false)), "7,8");
+    for (var i = 0; i < list.size(); i++) {
+        list[i].live = false;
+    }
+    Test.assertEqual(StationFixtures.keys(ride.next(RIDE_T0 + 130, 3, false)), "6,7,8");
+    Test.assertEqual(ride.boarding(RIDE_T0 + 130).key, 6);
+    Test.assertEqual(ride.firstRow(ride.listed(RIDE_T0 + 130), RIDE_T0 + 130, 4), 0);
+    // Not for ever, and not once the walker said that it was not theirs.
+    Test.assertEqual(StationFixtures.keys(ride.next(RIDE_T0 + 300, 3, false)), "7,8");
+    ride.notBefore = RIDE_T0;
+    return ride.leaving(RIDE_T0 + 130) == null;
+}
+
+//! Near a stop in the street the list opens once the walker stands still,
+//! though the planner's stop is farther than 40 m; not while they walk.
+(:test)
+function tripOpensTheListForAWaitingWalker(logger as Logger) as Boolean {
+    var c = new NavController();
+    c.phoneOverride = true;
+    c.clockShift = RIDE_T0 - Time.now().value();
+    var message = Fixtures.tripMessage(RIDE_T0);
+    var leg = (message["legs"] as Array)[0] as Array;
+    leg[11] = RideKind.TRAM;
+    c.onMessage(message);
+    TripPlanFixtures.walkTo(c, 20.0f);
+    Fixtures.rideTickAt(c, 1);
+    Fixtures.rideTickAt(c, 20);
+    Test.assert(!c.showsRide());
+    TripPlanFixtures.draw(c);
+    var p = (c.projection as Geo.Projection).toDegrees(0.0f, 20.0f);
+    c.updatePosition(p[0], p[1], 0.0f, 0.0f, c.millis() / 1000);
+    Fixtures.rideTickAt(c, 21);
+    Test.assert(!c.showsRide());
+    Fixtures.rideTickAt(c, 29);
+    Test.assert(c.showsRide());
+    Test.assertEqual(c.guidance.ridePhase, RidePhase.NONE);
+    TripPlanFixtures.draw(c);
+    // The tram is there: the button lights up here too.
+    Test.assert(c.suggestion() == null);
+    Fixtures.rideTickAt(c, 250);
+    Test.assertEqual((c.suggestion() as [Number, String])[1], "I'm on board");
+    // BACK leaves the list, and it does not open again.
+    c.nextPage();
+    c.nextPage();
+    Test.assert(!c.showsRide());
+    Fixtures.rideTickAt(c, 280);
+    return !c.showsRide();
+}
+
+//! Where three do not fit, what is there now and the next one stay; one that
+//! is due goes first, unless nothing is there now.
+(:test)
+function tripMapLineKeepsWhatIsThereNow(logger as Logger) as Boolean {
+    var dc = (Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap).getDc();
+    var view = new MapView(new NavController());
+    var ride = Route.fromMessage(Fixtures.oneStopMessage(RIDE_T0)).rides[0];
+    var list = Fixtures.departuresOf([[5, -130], [6, 0], [7, 20], [8, 500]]);
+    list[0].live = false;
+    ride.setDepartures(list, false);
+    Test.assertEqual(view.nextMinutes(dc, ride, RIDE_T0, false, 130), "52 · now, 8 min");
+    ride.setDepartures(list.slice(1, null), false);
+    Test.assertEqual(view.nextMinutes(dc, ride, RIDE_T0, false, 260), "52 · now, now, 8 min");
+    list = Fixtures.departuresOf([[5, -130], [8, 500], [9, 1100]]);
+    list[0].live = false;
+    ride.setDepartures(list, false);
+    var text = view.nextMinutes(dc, ride, RIDE_T0, true, 184);
+    logger.debug(text);
+    return text.find("due ") != null && text.find("8") != null && text.find("…") == null;
+}
