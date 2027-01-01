@@ -1,0 +1,6 @@
+<!-- The free ride's time for the Forerunner 265: the same digits 102 px high
+     (64 x 1.6) with smooth edges, made by the same tool as resources/fonts. -->
+<fonts>
+    <font id="OrTimeB" filename="OrTimeB.fnt" antialias="true"/>
+    <font id="OrTimeR" filename="OrTimeR.fnt" antialias="true"/>
+</fonts>

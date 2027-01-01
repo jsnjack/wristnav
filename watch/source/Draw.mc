@@ -21,7 +21,7 @@ module Draw {
 
     //! Draws the sign for a turn centred on (cx, cy), size pixels high: a ring
     //! at a roundabout, otherwise the turn's arrow.
-    function turnSign(dc as Dc, turn as Turn, cx as Number, cy as Number, size as Number, color as Number) as Void {
+    function turnSign(dc as Canvas, turn as Turn, cx as Number, cy as Number, size as Number, color as Number) as Void {
         if (turn.exit >= 0 && turn.code >= 0 && turn.code < RING_EXIT_DEGREES.size()) {
             roundabout(dc, turn.code, turn.clockwise, cx, cy, size, color);
         } else {
@@ -30,7 +30,7 @@ module Draw {
     }
 
     //! Draws the arrow for a TurnCode centred on (cx, cy), size pixels high.
-    function turnArrow(dc as Dc, code as Number, cx as Number, cy as Number, size as Number, color as Number) as Void {
+    function turnArrow(dc as Canvas, code as Number, cx as Number, cy as Number, size as Number, color as Number) as Void {
         if (code == TurnCode.ARRIVE) {
             flag(dc, cx, cy, size, color);
             return;
@@ -68,7 +68,7 @@ module Draw {
     //! A roundabout centred on (cx, cy), size pixels high: a thin ring, and a
     //! thick arrow from below, round the ring the way traffic goes, and out
     //! at the exit's direction for a TurnCode.
-    function roundabout(dc as Dc, code as Number, clockwise as Boolean, cx as Number, cy as Number, size as Number, color as Number) as Void {
+    function roundabout(dc as Canvas, code as Number, clockwise as Boolean, cx as Number, cy as Number, size as Number, color as Number) as Void {
         var half = size / 2.0f;
         var radius = 0.45f * half;
         // Degrees clockwise from straight ahead; the way in is at 180, below.
@@ -105,7 +105,7 @@ module Draw {
     }
 
     //! A thick line through the points, ending in an arrowhead.
-    function arrow(dc as Dc, xs as Array<Float>, ys as Array<Float>, pen as Number, headLength as Float, headWidth as Float, color as Number) as Void {
+    function arrow(dc as Canvas, xs as Array<Float>, ys as Array<Float>, pen as Number, headLength as Float, headWidth as Float, color as Number) as Void {
         var n = xs.size();
         var dx = xs[n - 1] - xs[n - 2];
         var dy = ys[n - 1] - ys[n - 2];
@@ -133,7 +133,7 @@ module Draw {
     }
 
     //! A chequered finish flag centred on (cx, cy).
-    function flag(dc as Dc, cx as Number, cy as Number, size as Number, color as Number) as Void {
+    function flag(dc as Canvas, cx as Number, cy as Number, size as Number, color as Number) as Void {
         var x0 = cx - size * 0.35f;
         var top = cy - size * 0.5f;
         var cell = size * 0.18f;
@@ -152,7 +152,7 @@ module Draw {
     }
 
     //! A tick centred on (cx, cy), size pixels wide: the walk is over.
-    function check(dc as Dc, cx as Number, cy as Number, size as Number, color as Number) as Void {
+    function check(dc as Canvas, cx as Number, cy as Number, size as Number, color as Number) as Void {
         var pen = size / 6 < 2 ? 2 : size / 6;
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(pen);
@@ -163,7 +163,7 @@ module Draw {
 
     //! A bus or tram seen from the front, centred on (cx, cy), size pixels
     //! high: the sign for getting on and off public transport.
-    function vehicle(dc as Dc, cx as Number, cy as Number, size as Number, color as Number) as Void {
+    function vehicle(dc as Canvas, cx as Number, cy as Number, size as Number, color as Number) as Void {
         var w = (size * 0.72f).toNumber();
         var h = (size * 0.82f).toNumber();
         var left = cx - w / 2;
@@ -222,7 +222,7 @@ module Draw {
     }
 
     //! A dashed line from (x0, y0) to (x1, y1).
-    function dashedLine(dc as Dc, x0 as Float, y0 as Float, x1 as Float, y1 as Float, dash as Number) as Void {
+    function dashedLine(dc as Canvas, x0 as Float, y0 as Float, x1 as Float, y1 as Float, dash as Number) as Void {
         var dx = x1 - x0;
         var dy = y1 - y0;
         var len = Math.sqrt(dx * dx + dy * dy).toFloat();
@@ -241,7 +241,7 @@ module Draw {
     }
 
     //! No GPS: a map pin crossed out. Not in red, for underground it is no fault.
-    function noGps(dc as Dc, cx as Number, cy as Number, color as Number, back as Number) as Void {
+    function noGps(dc as Canvas, cx as Number, cy as Number, color as Number, back as Number) as Void {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawCircle(cx, cy - 2, 4);
@@ -257,7 +257,7 @@ module Draw {
     }
 
     //! The phone icon in color, crossed out when the phone is not connected.
-    function phone(dc as Dc, cx as Number, cy as Number, connected as Boolean, color as Number) as Void {
+    function phone(dc as Canvas, cx as Number, cy as Number, connected as Boolean, color as Number) as Void {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(1);
         dc.drawRectangle(cx - 4, cy - 7, 9, 14);

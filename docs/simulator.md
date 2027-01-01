@@ -8,9 +8,11 @@ the desktop. Use the Makefile targets.
 | Target | What it does |
 |--------|--------------|
 | `make test-watch` (part of `make test` and `make check`) | builds `bin/wristnav-test.prg` with `--unit-test` and runs every `(:test)` function |
-| `make screenshots` | runs the demo build and saves 55 screenshots, 5 s apart, in `bin/shots` |
+| `make screenshots` | runs the demo build and saves 69 screenshots, 5 s apart, in `bin/shots` |
+| `make check-265` (part of `make release`) | builds the app for the Forerunner 265 and runs the same tests on it |
+| `make screenshots-265` | the demo on the Forerunner 265, in `bin/shots-fr265` |
 
-Both call `scripts/sim/sim-shot.sh`, which the watchface repository
+All call `scripts/sim/sim-shot.sh`, which the watchface repository
 has a copy of, with an older SDK. It needs Podman and the Connect IQ SDK 9.3.1 in
 `~/.Garmin/ConnectIQ/Sdks`, with the fr255 device files. The SDK is mounted
 into the container, not copied into the image. The image,
@@ -18,6 +20,25 @@ into the container, not copied into the image. The image,
 that Fedora lacks; `sim-shot.sh` builds it from `scripts/sim/Containerfile`
 the first time. The script's header lists its options and the files it
 writes (`sim.log` holds the app's `System.println` output and any crash).
+
+## The Forerunner 265
+
+The app is made for the Forerunner 255; the 265 is a side build of the same
+source (`watch/fr265.jungle`). Pages are laid out in the 255's 260 pixels and
+draw on a `Canvas` (`Canvas.mc`): on the 255 that is the screen itself, on the
+265 `ScaledCanvas`, which draws everything 1.6 times larger on its 416 pixels,
+with text in the 255's typeface at sizes that take the same room. So a new
+page needs nothing for the 265, but:
+
+- a `dc` method the pages have not used before must be added to
+  `ScaledCanvas`, or `make check-265` fails to compile;
+- text must use one of the fonts in `ScaledCanvas.FONT_SIZES`, or it shows in
+  the 265's wider font.
+
+The 265 allows 240,000 bytecodes in one call, twice the 255's. On 2027-01-02 a
+demo build there drew 1,440 street points, a 240-point route and a full track.
+It has never run on a real 265. Its screen is AMOLED, and nobody has checked
+whether it stays lit during a walk.
 
 ## Unit tests
 

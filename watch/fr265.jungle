@@ -1,0 +1,6 @@
+project.manifest = manifest-fr265.xml
+# The Forerunner 265 build, a side build of the Forerunner 255's app: the same
+# source, drawn 1.6 times larger (Canvas.mc). It has its own manifest, so the
+# 255 builds without the 265's device files.
+base.excludeAnnotations = demo;native
+base.resourcePath = resources/strings;resources-fr265;../bin/version

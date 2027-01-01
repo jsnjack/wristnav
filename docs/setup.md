@@ -18,6 +18,7 @@ machine set up for one needs only the Android part for the other.
 | x86_64 Linux, Fedora | everything | the commands below use `dnf`; the first machine runs Fedora 45 |
 | Connect IQ SDK **9.3.1** | `monkeyc`, the simulator | a public zip from Garmin (step 2) |
 | fr255 device files and fonts | `monkeyc`, the simulator | pc-system (step 3); Garmin hands them out only after a Garmin login |
+| fr265 device files and fonts | `make check-265`, `make release` | pc-system (step 3, "The Forerunner 265") |
 | `developer_key` | signs every PRG | pc-system, encrypted (step 3) |
 | `~/.android/debug.keystore` | signs every APK | pc-system, encrypted (step 3) |
 | Android SDK licence | Gradle's SDK downloads | pc-system (step 3) |
@@ -159,6 +160,20 @@ machine's key. A new `debug.keystore`, which Gradle creates when none
 exists, makes APKs that cannot update the app on the phone, and
 `make release-apk` refuses them.
 
+#### The Forerunner 265
+
+The main build is for the Forerunner 255. `make check-265`,
+`make screenshots-265` and `make release` also build the same app for the
+Forerunner 265 and need its device files:
+
+```bash
+tar -C ~ -xzf ~/workspace/pc-system/garmin/connectiq-fr265.tar.gz
+```
+
+They came from Garmin's SDK Manager, in which a person logs in and downloads
+devices. Its version of November 2026 needs WebKitGTK 4.1 and `libjpeg.so.8`,
+so on Fedora it runs only in a container, such as Ubuntu 24.04.
+
 ### 4. Android SDK
 
 Install Google's Android CLI and platform-tools. The licence from step 3
@@ -230,6 +245,7 @@ network and those paths. Leave `sudo` and the gpg passphrase to the person.
 
 | Message | Cause | Fix |
 |---------|-------|-----|
+| `The fr265 device files are missing` | only the 265 build needs them | step 3, "The Forerunner 265" |
 | `Connect IQ SDK 9.3.1 not found under ~/.Garmin/ConnectIQ/Sdks` | no SDK, or another version | step 2 |
 | `The fr255 device files are missing from ~/.Garmin/ConnectIQ/Devices` | the archive from pc-system is not unpacked | step 3 |
 | `sim-shot: SDK not found; set CIQ_SDK` | an SDK is installed, but not 9.3.1 | step 2 |

@@ -22,8 +22,10 @@ the phone screens from the app's screenshot tests over real OpenFreeMap maps.
 
 ## What you need
 
-- A Garmin **Forerunner 255** (the 260 × 260 model). The Forerunner 255S and
-  other watches are not supported.
+- A Garmin **Forerunner 255** (the 260 × 260 model), for which Wristnav is made.
+  There is also a file for the **Forerunner 265** (416 × 416). It has run only
+  in Garmin's simulator, never on a real watch. The 255S, the 265S and other
+  watches are not supported.
 - An Android phone with **Android 13 or later** and a 64-bit ARM processor
   (almost every phone since 2019).
 - The **Garmin Connect** app on the phone, signed in and paired with the watch.
@@ -63,7 +65,8 @@ does, open Garmin Connect and check that the watch is paired and connected.
 
 ### Watch
 
-1. On a computer, download `wristnav.prg` from the same release.
+1. On a computer, download `wristnav.prg` from the same release, or
+   `wristnav-fr265.prg` for a Forerunner 265.
 2. Connect the watch by USB and copy the file into `GARMIN/Apps` on the watch:
    - **Windows:** File Explorer shows the watch as "Forerunner 255"; open
      Internal Storage → GARMIN → Apps.
@@ -272,7 +275,8 @@ under the Open Database Licence. Public transport data:
 
 ## Build from source
 
-You need the Connect IQ SDK 9.3.1 with the `fr255` device files, a Connect IQ
+You need the Connect IQ SDK 9.3.1 with the `fr255` device files (and
+`fr265` for that version), a Connect IQ
 developer key, the Android SDK, Java 17 or later, and Podman for the headless
 simulator. [docs/setup.md](docs/setup.md) sets up a new machine step by step.
 
@@ -281,6 +285,7 @@ make build              # bin/wristnav.apk, bin/wristnav.prg and bin/wristnav-de
 make check              # strict watch type check, builds, tests and lint
 make install            # build the APK and install it with adb
 make install-watch      # copy bin/wristnav.prg to the watch over USB
+make check-265          # build and test the Forerunner 265 version (bin/wristnav-fr265.prg)
 make screenshots        # demo walk in the headless simulator -> bin/shots
 make phone-screenshots  # phone screens rendered on the JVM -> bin/phone-shots
 make phone-maps         # real maps for those screens (Node, Chrome, network), then retake them
@@ -313,8 +318,8 @@ at once.
 ### Releases
 
 `make release` checks that the pushed `master` commit is clean, runs all
-checks, uploads `wristnav.apk` and `wristnav.prg` to a GitHub release, and
-updates the [install page](https://jsnjack.github.io/android-apps/). If only
+checks, uploads `wristnav.apk`, `wristnav.prg` and `wristnav-fr265.prg` to a
+GitHub release, and updates the [install page](https://jsnjack.github.io/android-apps/). If only
 that last step fails, run `make publish-apk`.
 
 ## Documentation

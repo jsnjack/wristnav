@@ -25,7 +25,7 @@ module Buttons {
     //! Draws the names of the buttons (UP, DOWN, START, BACK; null where one
     //! does nothing), but not the lit one's; list is true on a page with rows
     //! down to its lower edge.
-    function draw(dc as Graphics.Dc, names as Array<String?>, lit as Number, list as Boolean, ink as Number, back as Number) as Void {
+    function draw(dc as Canvas, names as Array<String?>, lit as Number, list as Boolean, ink as Number, back as Number) as Void {
         for (var i = 0; i < names.size(); i++) {
             var name = names[i];
             if (name == null || i == lit) {
@@ -45,7 +45,7 @@ module Buttons {
 
     //! A lit button beside its place, its middle at y: the word, then a
     //! vehicle or a way for BACK, a triangle to resume, three lines for the menu.
-    function light(dc as Graphics.Dc, button as Number, word as String, y as Number, fill as Number, back as Number) as Void {
+    function light(dc as Canvas, button as Number, word as String, y as Number, fill as Number, back as Number) as Void {
         var width = dc.getTextWidthInPixels(word, Graphics.FONT_XTINY) + 34;
         var left = LIT_RIGHT - width;
         pill(dc, left, y, width, fill, back);
@@ -65,7 +65,7 @@ module Buttons {
 
     //! START lit on a page without room beside it, so named: in the middle
     //! at y, on ground, over what stood there.
-    function lightNamed(dc as Graphics.Dc, word as String, y as Number, fill as Number, ink as Number, ground as Number) as Void {
+    function lightNamed(dc as Canvas, word as String, y as Number, fill as Number, ink as Number, ground as Number) as Void {
         var text = "START: " + word;
         var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 20;
         dc.setColor(ground, Graphics.COLOR_TRANSPARENT);
@@ -76,7 +76,7 @@ module Buttons {
     }
 
     //! A rim keeps it apart from what lies under it.
-    function pill(dc as Graphics.Dc, left as Number, y as Number, width as Number, fill as Number, back as Number) as Void {
+    function pill(dc as Canvas, left as Number, y as Number, width as Number, fill as Number, back as Number) as Void {
         dc.setColor(back, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(left - 2, y - 13, width + 4, 26, 13);
         dc.setColor(fill, Graphics.COLOR_TRANSPARENT);

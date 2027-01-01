@@ -9,6 +9,8 @@ APP      := wristnav
 VERSION  := 0.0.0
 MONOVA   := $(shell which monova 2> /dev/null)
 DEVICE   := fr255
+# The side build for the Forerunner 265: the same app, drawn larger (docs/setup.md).
+DEVICE_265 := fr265
 # The Connect IQ developer key that signs every PRG. It is private and lives
 # outside this repository; the watchface repository's key works.
 CIQ_KEY  ?= $(HOME)/workspace/watchface/developer_key
@@ -17,14 +19,18 @@ CIQ_KEY  ?= $(HOME)/workspace/watchface/developer_key
 SDK      ?= $(lastword $(sort $(wildcard $(HOME)/.Garmin/ConnectIQ/Sdks/connectiq-sdk-lin-9.3.1-*)))
 MONKEYC  := $(SDK)/bin/monkeyc
 # -l 3: strict type checking; -w: print compiler warnings, which `make lint` turns into failures.
-MCFLAGS  := -d $(DEVICE) -y $(CIQ_KEY) -l 3 -w
+MCFLAGS   = -d $(DEVICE) -y $(CIQ_KEY) -l 3 -w
 AGENTS_MAX_BYTES := 30000
 
 PRG      := bin/$(APP).prg
 DEMO_PRG := bin/$(APP)-demo.prg
 TEST_PRG := bin/$(APP)-test.prg
+PRG_265  := bin/$(APP)-fr265.prg
+DEMO_265 := bin/$(APP)-fr265-demo.prg
+TEST_265 := bin/$(APP)-fr265-test.prg
 APK      := bin/$(APP).apk
 SHOTS    := bin/shots
+SHOTS_265 := bin/shots-fr265
 PHONE_SHOTS := $(CURDIR)/bin/phone-shots
 ROUTE_REPORT := $(CURDIR)/bin/route-check/report.md
 PHONE_MAPS := $(CURDIR)/bin/phone-maps
@@ -50,7 +56,8 @@ INSTALL_PAGE := jsnjack/android-apps
 .NOTPARALLEL:
 .PHONY: lock check vet build watch demo apk test test-watch test-android lint lint-android android-check \
         screenshots phone-screenshots phone-maps route-check install install-watch logs phone-log gps-log feel-log release-preflight release-apk release publish-apk \
-        agents-size standards clean version need-sdk need-key need-podman
+        check-265 screenshots-265 \
+        agents-size standards clean version need-sdk need-key need-265 need-podman
 
 check: vet build test lint agents-size
 	@echo "==> make check: all green"
@@ -91,6 +98,26 @@ $(DEMO_PRG): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key
 $(TEST_PRG): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key
 	@mkdir -p bin
 	$(MONKEYC) $(MCFLAGS) -t -f watch/monkey.jungle -o $@ 2>&1 | tee bin/$(APP)-test.log
+
+# The Forerunner 265 has its own manifest and jungles, so nothing above needs
+# its device files. make release builds and tests it; check-265 does so alone.
+$(PRG_265) $(DEMO_265) $(TEST_265): private DEVICE = $(DEVICE_265)
+
+$(PRG_265): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key need-265
+	@mkdir -p bin
+	$(MONKEYC) $(MCFLAGS) -f watch/fr265.jungle -o $@ 2>&1 | tee bin/$(APP)-fr265.log
+
+$(DEMO_265): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key need-265
+	@mkdir -p bin
+	$(MONKEYC) $(MCFLAGS) -f watch/fr265-demo.jungle -o $@ 2>&1 | tee bin/$(APP)-fr265-demo.log
+
+$(TEST_265): $(WATCH_SRC) $(WATCH_VERSION) | need-sdk need-key need-265
+	@mkdir -p bin
+	$(MONKEYC) $(MCFLAGS) -t -f watch/fr265.jungle -o $@ 2>&1 | tee bin/$(APP)-fr265-test.log
+
+check-265: $(PRG_265) $(TEST_265) | need-podman
+	@if grep -h '^WARNING' bin/$(APP)-fr265.log bin/$(APP)-fr265-test.log; then echo "check-265: fix the compiler warnings above"; exit 1; fi
+	CIQ_DEVICE=$(DEVICE_265) SIM_TEST=1 $(HEADLESS) scripts/sim/sim-shot.sh $(TEST_265) bin/test-run-fr265
 
 # Gradle runs the build on JDK 25 (android/gradle/gradle-daemon-jvm.properties),
 # downloading it when missing, and installs the pinned SDK platform and build
@@ -173,6 +200,12 @@ screenshots: $(DEMO_PRG) | need-podman
 	$(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_PRG) $(SHOTS) 69 5 >/dev/null
 	@echo "==> screenshots in $(SHOTS)"
 
+# The same on the Forerunner 265.
+screenshots-265: $(DEMO_265) | need-podman
+	rm -rf $(SHOTS_265)
+	CIQ_DEVICE=$(DEVICE_265) $(HEADLESS) scripts/sim/sim-shot.sh $(DEMO_265) $(SHOTS_265) 69 5 >/dev/null
+	@echo "==> screenshots in $(SHOTS_265)"
+
 install: apk
 	adb install -r $(APK)
 
@@ -227,11 +260,12 @@ release-apk: version
 	fi
 
 # Publishes the pushed master commit: both gates, then the GitHub release with
-# the signed APK and the watch PRG, then the APK on the install page.
-release: release-preflight check android-check release-apk
+# the signed APK and both watch PRGs, then the APK on the install page.
+release: release-preflight check check-265 android-check release-apk
 	$(MAKE) release-preflight
 	cp $(PRG) bin/release/$(APP).prg
-	grm release $(GITHUB_REPO) -f bin/release/$(APP).apk -f bin/release/$(APP).prg -t "v`monova`"
+	cp $(PRG_265) bin/release/$(APP)-fr265.prg
+	grm release $(GITHUB_REPO) -f bin/release/$(APP).apk -f bin/release/$(APP).prg -f bin/release/$(APP)-fr265.prg -t "v`monova`"
 	$(MAKE) publish-apk
 
 # Replaces the app's APK on the shared install page (the "apps" release of
@@ -273,6 +307,12 @@ need-key:
 	@if [ ! -f "$(CIQ_KEY)" ]; then \
 	  echo "$(CIQ_KEY) is missing. Point CIQ_KEY at your Connect IQ developer key, or create one with:"; \
 	  echo "  openssl genrsa -out developer_key.pem 4096 && openssl pkcs8 -topk8 -inform PEM -outform DER -in developer_key.pem -out developer_key -nocrypt"; \
+	  exit 1; \
+	fi
+
+need-265:
+	@if [ ! -f "$(HOME)/.Garmin/ConnectIQ/Devices/$(DEVICE_265)/compiler.json" ]; then \
+	  echo "The $(DEVICE_265) device files are missing from ~/.Garmin/ConnectIQ/Devices (docs/setup.md)."; \
 	  exit 1; \
 	fi
 

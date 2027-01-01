@@ -285,7 +285,7 @@ function tripOpensTheListForAWaitingWalker(logger as Logger) as Boolean {
 //! is due goes first, unless nothing is there now.
 (:test)
 function tripMapLineKeepsWhatIsThereNow(logger as Logger) as Boolean {
-    var dc = (Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap).getDc();
+    var dc = Screen.canvas((Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap).getDc());
     var view = new MapView(new NavController());
     var ride = Route.fromMessage(Fixtures.oneStopMessage(RIDE_T0)).rides[0];
     var list = Fixtures.departuresOf([[5, -130], [6, 0], [7, 20], [8, 500]]);

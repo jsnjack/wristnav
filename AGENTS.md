@@ -32,9 +32,9 @@ while the watch's GPS has no fix. The approved design is
 ## Layout
 
 ```
-watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
-  manifest.xml             app id 04122e9a-…, which the phone's WatchLink.WATCH_APP_ID must match
-  monkey.jungle            live build; demo.jungle builds the demo walk instead
+watch/                     Connect IQ watch app (Monkey C, API 5.0+, for fr255; fr265 is a side build)
+  manifest.xml             app id 04122e9a-…, which the phone's WatchLink.WATCH_APP_ID must match; manifest-fr265.xml has the same id
+  monkey.jungle            live build; demo.jungle builds the demo walk instead; fr265.jungle and fr265-demo.jungle the same for the Forerunner 265
   source/
     WristnavApp.mc         entry; skips start-up under unit tests
     NavController.mc       owns all state: GPS, phone messages, guidance, reroute and departure requests, storage, the walk's summary
@@ -44,6 +44,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     Feel.mc                steps, floors and stops by the watch's sensors where GPS is gone (on trial)
     Track.mc               the walked path with its times, thinned to 400 points
     MapView.mc Draw.mc     the map page, data page, free ride and waiting page; arrows, flag, icons
+    Canvas.mc              what the pages draw on: the 255's screen itself, or on the 265 the same page 1.6 times larger
     Buttons.mc             the button needed now, lit with a word, and the names of all
     NavDelegate.mc         buttons and the menus
     Recorder.mc Buzz.mc    activity recording and vibration patterns
@@ -92,6 +93,7 @@ make lock           # rewrite the Gradle lockfiles after a dependency or toolcha
 make build          # bin/wristnav.prg, bin/wristnav-demo.prg and bin/wristnav.apk
 make test           # watch unit tests in the headless simulator, then Android JVM tests
 make screenshots    # demo walk in the headless simulator -> bin/shots
+make check-265      # build and test the Forerunner 265 side build (part of make release); screenshots-265 for its pages
 make phone-screenshots  # phone screens via Robolectric/Roborazzi -> bin/phone-shots
 make route-check    # BRouter profiles on 18 Amsterdam trips, live brouter.de (docs/routing.md)
 make phone-maps     # real OpenFreeMap maps for those screens (headless Chrome), then retake them
@@ -101,7 +103,7 @@ make logs           # adb logcat -s Wristnav
 make phone-log      # the phone's own log of the last weeks with the watch's (docs/navigation.md, "Measuring a walk"); read it first on any complaint
 make gps-log        # what GPS did on the last walks and rides, watch and phone; read it first on a GPS complaint
 make feel-log       # what the watch felt in stations (trial) against the real stops
-make release        # validate, GitHub release (APK + PRG), then the APK on the install page
+make release        # validate, GitHub release (APK + both PRGs), then the APK on the install page
 make publish-apk    # put the signed APK on the install page again (retry)
 make standards      # refresh AGENTS.*.md and scripts/headless-gui.sh
 ```
@@ -167,8 +169,12 @@ and the APK to the install page (`make publish-apk` retries that step).
   phone's settings. The phone only answers requests (and "Reroute now" asks the
   watch for its position with `locate`).
 - **Build variants by annotation.** `monkey.jungle` excludes `(:demo)` code,
-  `demo.jungle` excludes `(:live)` code, and `(:test)` code exists only in
+  `demo.jungle` excludes `(:live)` code, the fr265 jungles exclude `(:native)`
+  and all others `(:scaled)` (`Canvas.mc`), and `(:test)` code exists only in
   unit-test builds. `(:release)` and `(:debug)` are monkeyc's own; do not use them.
+- **The Forerunner 255 comes first.** Lay pages out in its 260 pixels and draw
+  on the `Canvas` passed in, never on a `Dc` of your own; the 265 scales it
+  (docs/simulator.md, "The Forerunner 265").
 - **Time on the watch comes from `NavController.millis`**, never
   `System.getTimer`, which turns negative 25 days after a restart.
 - **No positions in logs** on either side, with one exception: the phone's own

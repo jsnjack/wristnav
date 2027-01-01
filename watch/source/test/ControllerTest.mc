@@ -1017,7 +1017,7 @@ function gpsTimelineDropsTheOldestButTheStart(logger as Logger) as Boolean {
 (:test)
 function freeRideTextsFit(logger as Logger) as Boolean {
     var bitmap = Graphics.createBufferedBitmap({:width => 10, :height => 10}).get() as Graphics.BufferedBitmap;
-    var dc = bitmap.getDc();
+    var dc = Screen.canvas(bitmap.getDc());
     var view = new MapView(new NavController());
     var texts = ["App not open", "Phone power save", "No GPS", "Finding GPS…", "Phone GPS", "START: resume", "No phone", "Sending to phone"];
     for (var i = 0; i < texts.size(); i++) {

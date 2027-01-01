@@ -157,12 +157,13 @@ class MapView extends WatchUi.View {
         _c.hidePage();
     }
 
-    function onUpdate(dc as Dc) as Void {
+    function onUpdate(screen as Graphics.Dc) as Void {
         var began = _c.millis();
         _c.beginFrame();
-        if (dc has :setAntiAlias) {
-            dc.setAntiAlias(true);
+        if (screen has :setAntiAlias) {
+            screen.setAntiAlias(true);
         }
+        var dc = Screen.canvas(screen);
         _readClock = false;
         if (_palette == null || _palette != _c.light) {
             _palette = _c.light;
@@ -232,7 +233,7 @@ class MapView extends WatchUi.View {
 
     //! The button the walker probably needs now, and the names of the others
     //! while they show.
-    private function drawButtons(dc as Dc, page as Number) as Void {
+    private function drawButtons(dc as Canvas, page as Number) as Void {
         var lit = _c.suggestion();
         if (_c.namesShown()) {
             Buttons.draw(dc, _c.buttonNames(), lit != null ? lit[0] : -1, page == RideDiagnostics.TIMETABLE && _c.showsList(), _muted, _bg);
@@ -258,7 +259,7 @@ class MapView extends WatchUi.View {
     //! own GPS does not guide: a phone while the phone's does, or a crossed
     //! pin without any. The map, a free ride and a ride by the timetable say
     //! the latter in words.
-    private function drawSource(dc as Dc, y as Number, width as Number, inWords as Boolean) as Void {
+    private function drawSource(dc as Canvas, y as Number, width as Number, inWords as Boolean) as Void {
         var x = CX - width / 2 - 13;
         if (_c.gpsSearching()) {
             if (!inWords) {
@@ -270,13 +271,13 @@ class MapView extends WatchUi.View {
     }
 
     //! The time of day, with whose GPS guides if not the watch's (drawSource).
-    private function drawClockAndSource(dc as Dc, y as Number, inWords as Boolean) as Void {
+    private function drawClockAndSource(dc as Canvas, y as Number, inWords as Boolean) as Void {
         drawClock(dc, y, Graphics.FONT_MEDIUM);
         drawSource(dc, y, dc.getTextWidthInPixels(timeNow(), Graphics.FONT_MEDIUM), inWords);
     }
 
     //! The time of day at the top of a page without a map.
-    private function drawClock(dc as Dc, y as Number, font as Graphics.FontType) as Void {
+    private function drawClock(dc as Canvas, y as Number, font as Graphics.FontType) as Void {
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(CX, y, font, timeNow(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
@@ -284,7 +285,7 @@ class MapView extends WatchUi.View {
     //! The page without a route: the app's name and version, which shows the
     //! release installed (the phone warns when its own differs), and one line
     //! with the phone icon, crossed out without the phone, and the GPS.
-    private function drawWaiting(dc as Dc) as Void {
+    private function drawWaiting(dc as Canvas) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         drawClock(dc, 34, Graphics.FONT_MEDIUM);
         dc.drawText(CX, 112, Graphics.FONT_MEDIUM, "Wristnav", center);
@@ -305,7 +306,7 @@ class MapView extends WatchUi.View {
     }
 
     //! The arrival page: the destination, the recording and how to end it.
-    private function drawArrived(dc as Dc) as Void {
+    private function drawArrived(dc as Canvas) as Void {
         var route = _c.guidance.route as Route;
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         drawClock(dc, 24, Graphics.FONT_MEDIUM);
@@ -338,7 +339,7 @@ class MapView extends WatchUi.View {
     //! History has not answered (NavController.waitsForPhoneApp). The top
     //! line says "Saved to Garmin" when the Garmin activity was kept. A
     //! recording without a destination has its own page (drawFreeEnded).
-    private function drawEnded(dc as Dc) as Void {
+    private function drawEnded(dc as Canvas) as Void {
         var sum = _c.summary as Dictionary;
         var named = sum["dest"];
         if (!(named instanceof String) || named.length() == 0) {
@@ -378,7 +379,7 @@ class MapView extends WatchUi.View {
     }
 
     //! A number on the summary page with its label above it.
-    private function drawSummaryField(dc as Dc, x as Number, top as Number, label as String, value as String) as Void {
+    private function drawSummaryField(dc as Canvas, x as Number, top as Number, label as String, value as String) as Void {
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, top + 14, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
@@ -389,7 +390,7 @@ class MapView extends WatchUi.View {
     //! on the way to the stop and at it, the next stop and the way ahead
     //! while riding, and the walker's own stop. "arriving now"
     //! shows only when GPS says so: the timetable has whole minutes.
-    private function drawRide(dc as Dc) as Void {
+    private function drawRide(dc as Canvas) as Void {
         var g = _c.guidance;
         var ride = g.nextRide() as Ride;
         drawRideTop(dc);
@@ -409,14 +410,14 @@ class MapView extends WatchUi.View {
 
     //! The top of every page in a station or aboard: the time of day, and
     //! the phone's icon without it, when the times are the last it sent.
-    private function drawRideTop(dc as Dc) as Void {
+    private function drawRideTop(dc as Canvas) as Void {
         drawClockAndSource(dc, CLOCK_Y, _c.guidance.ridePhase >= RidePhase.ABOARD && _c.guidance.rideByClock);
         if (!_c.isPhoneConnected()) {
             Draw.phone(dc, CX + 50, CLOCK_Y, false, _fg);
         }
     }
 
-    private function drawRideToast(dc as Dc) as Void {
+    private function drawRideToast(dc as Canvas) as Void {
         var hint = _c.gpsHint();
         if (hint != null && _c.notice() == null) {
             drawBanner(dc, 34, hint);
@@ -428,7 +429,7 @@ class MapView extends WatchUi.View {
     //! The way through a station, one step at a time (docs/navigation.md,
     //! "Inside stations"): what to do, on to which floor, how far, what comes
     //! after, and whether the walker still makes the train.
-    private function drawStation(dc as Dc, way as StationWay) as Void {
+    private function drawStation(dc as Canvas, way as StationWay) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var g = _c.guidance;
         var route = g.route as Route;
@@ -474,7 +475,7 @@ class MapView extends WatchUi.View {
 
     //! "leaves in 4 min · 3 min walk" for the departure followed, in the warning
     //! colour when the walk is longer, and below it the next ones.
-    private function drawTimeLeft(dc as Dc, ride as Ride) as Void {
+    private function drawTimeLeft(dc as Canvas, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var epoch = _c.epochNow();
         var left = ride.current.departs - epoch;
@@ -495,7 +496,7 @@ class MapView extends WatchUi.View {
     //! The next departures in one line no wider than width: "26 · 5, 11, 19
     //! min", "26 · due 10:52, 5, 11 min", or with several lines "IC22: 4 · S81: 6 min", three if they fit;
     //! with named "tram 26 · now, 8, 19 min".
-    function nextMinutes(dc as Dc, ride as Ride, epoch as Number, named as Boolean, width as Number) as String {
+    function nextMinutes(dc as Canvas, ride as Ride, epoch as Number, named as Boolean, width as Number) as String {
         var all = ride.next(epoch, 10, false);
         if (all.size() == 0) {
             return "No departures";
@@ -614,7 +615,7 @@ class MapView extends WatchUi.View {
     }
 
     //! A picture of the step, about 44 pixels high around (cx, cy).
-    private function drawAction(dc as Dc, action as Number, cx as Number, cy as Number, color as Number) as Void {
+    private function drawAction(dc as Canvas, action as Number, cx as Number, cy as Number, color as Number) as Void {
         var x = cx.toFloat();
         var y = cy.toFloat();
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
@@ -663,7 +664,7 @@ class MapView extends WatchUi.View {
     }
 
     //! "Passed my stop": the next one, and what goes back from there.
-    private function drawMissed(dc as Dc, ride as Ride) as Void {
+    private function drawMissed(dc as Canvas, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         drawRideTop(dc);
         var way = ride.wayBack as WayBack;
@@ -701,7 +702,7 @@ class MapView extends WatchUi.View {
     //! ones (Ride.firstRow). One past its time without live data is "due", for
     //! nobody knows that it left. On the way there the walk stands above the list,
     //! and what leaves sooner than that has its minutes in the warning colour.
-    private function drawDepartures(dc as Dc, ride as Ride) as Void {
+    private function drawDepartures(dc as Canvas, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var leftText = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
         var epoch = _c.epochNow();
@@ -778,7 +779,7 @@ class MapView extends WatchUi.View {
 
     //! Whole minutes until a departure, right-aligned at x: "now" in its last
     //! minute, and the time of day from 100 minutes on.
-    private function drawMinutes(dc as Dc, x as Number, y as Number, seconds as Number, departs as Number, color as Number) as Void {
+    private function drawMinutes(dc as Canvas, x as Number, y as Number, seconds as Number, departs as Number, color as Number) as Void {
         var right = Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         if (seconds < 60) {
@@ -793,7 +794,7 @@ class MapView extends WatchUi.View {
 
     //! The line's number on its own colour, as on the vehicle, centred on y
     //! from x on; a line without a colour in black and white.
-    private function drawChip(dc as Dc, d as Departure, x as Number, y as Number, width as Number, height as Number, font as Graphics.FontType) as Void {
+    private function drawChip(dc as Canvas, d as Departure, x as Number, y as Number, width as Number, height as Number, font as Graphics.FontType) as Void {
         var color = d.colour >= 0 ? Draw.snap(d.colour) : _fg;
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(x, y - height / 2, width, height, 5);
@@ -810,7 +811,7 @@ class MapView extends WatchUi.View {
     }
 
     //! The line and its direction, at the top of the pages on board.
-    private function drawLine(dc as Dc, d as Departure) as Void {
+    private function drawLine(dc as Canvas, d as Departure) as Void {
         var chip = dc.getTextWidthInPixels(d.line, Graphics.FONT_SMALL) + 14;
         chip = chip > 90 ? 90 : chip;
         var direction = d.headsign.length() > 0 ? fit(dc, "to " + d.headsign, Graphics.FONT_XTINY, 188 - chip) : "";
@@ -822,7 +823,7 @@ class MapView extends WatchUi.View {
 
     //! On board: the next stop and when, how far along the ride is, the
     //! walker's own stop, and what comes after that.
-    private function drawAboard(dc as Dc, ride as Ride) as Void {
+    private function drawAboard(dc as Canvas, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var g = _c.guidance;
         var d = ride.current;
@@ -858,7 +859,7 @@ class MapView extends WatchUi.View {
 
     //! The ride as a line with its stops: those behind filled, the walker's
     //! own a ring, and the vehicle's place in tenths between two stops.
-    private function drawStretch(dc as Dc, y as Number, stops as Number, passed as Number, tenths as Number) as Void {
+    private function drawStretch(dc as Canvas, y as Number, stops as Number, passed as Number, tenths as Number) as Void {
         var from = 40;
         var width = 180;
         var at = from + width * (passed * 10 + tenths) / (stops * 10);
@@ -896,7 +897,7 @@ class MapView extends WatchUi.View {
 
     //! The stops ahead with their times, the walker's own always in the last
     //! row; UP and DOWN scroll the rows above it (NavController.firstStop).
-    private function drawStops(dc as Dc, ride as Ride) as Void {
+    private function drawStops(dc as Canvas, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         var g = _c.guidance;
         var d = ride.current;
@@ -942,7 +943,7 @@ class MapView extends WatchUi.View {
 
     //! Between the last stop and the walker's own: its name, when,
     //! and how far along the vehicle is.
-    private function drawNextStop(dc as Dc, ride as Ride) as Void {
+    private function drawNextStop(dc as Canvas, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         drawLine(dc, ride.current);
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
@@ -958,7 +959,7 @@ class MapView extends WatchUi.View {
     }
 
     //! GPS says the walker's stop is here.
-    private function drawGetOff(dc as Dc, ride as Ride) as Void {
+    private function drawGetOff(dc as Canvas, ride as Ride) as Void {
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, 44, 260, 146);
@@ -972,7 +973,7 @@ class MapView extends WatchUi.View {
     }
 
     //! No fix on the line, as underground: the page follows the times.
-    private function drawByTime(dc as Dc, y as Number) as Void {
+    private function drawByTime(dc as Canvas, y as Number) as Void {
         if (_c.guidance.rideByClock) {
             dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
             dc.drawText(CX, y, Graphics.FONT_XTINY, "No GPS · by time", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -1015,7 +1016,7 @@ class MapView extends WatchUi.View {
         return Format.clockAfter((info.hour as Number) * 60 + (info.min as Number), 0, _hour24);
     }
 
-    private function drawMap(dc as Dc) as Void {
+    private function drawMap(dc as Canvas) as Void {
         var guidance = _c.guidance;
         var route = guidance.route as Route;
         var offRoute = guidance.isOffRoute;
@@ -1130,7 +1131,7 @@ class MapView extends WatchUi.View {
         return w < minimum ? minimum : w;
     }
 
-    private function drawStreets(dc as Dc) as Void {
+    private function drawStreets(dc as Canvas) as Void {
         var set = _c.streets;
         if (set == null) {
             return;
@@ -1198,7 +1199,7 @@ class MapView extends WatchUi.View {
     //! on screen, at most ROUTE_BUDGET. They are found once, then drawn
     //! twice: wider in the background's colour, which sets the route off from
     //! the streets, and in color.
-    private function drawRoute(dc as Dc, route as Route, from as Number, color as Number, width as Number) as Void {
+    private function drawRoute(dc as Canvas, route as Route, from as Number, color as Number, width as Number) as Void {
         var g = _c.guidance;
         var xs = route.xs;
         var ys = route.ys;
@@ -1338,7 +1339,7 @@ class MapView extends WatchUi.View {
         return color >= 0 && Draw.contrast(color, _bg) >= 3.0f ? color : _muted;
     }
 
-    private function drawTrack(dc as Dc) as Void {
+    private function drawTrack(dc as Canvas) as Void {
         var xs = _c.track.xs;
         var ys = _c.track.ys;
         // As in drawStreets: up to 400 points, so sx and sy are inlined.
@@ -1362,7 +1363,7 @@ class MapView extends WatchUi.View {
     }
 
     //! Small rings on the next three turns.
-    private function drawTurnMarks(dc as Dc, route as Route) as Void {
+    private function drawTurnMarks(dc as Canvas, route as Route) as Void {
         var turns = route.turns;
         var last = _c.guidance.nextTurn + 3;
         for (var i = _c.guidance.nextTurn; i < turns.size() && i < last; i++) {
@@ -1382,7 +1383,7 @@ class MapView extends WatchUi.View {
     }
 
     //! Without the phone: a dashed line back to the closest point of the route.
-    private function drawWayBack(dc as Dc) as Void {
+    private function drawWayBack(dc as Canvas) as Void {
         var g = _c.guidance;
         var tx = sx(g.nearestX, g.nearestY);
         var ty = sy(g.nearestX, g.nearestY);
@@ -1394,7 +1395,7 @@ class MapView extends WatchUi.View {
             Graphics.TEXT_JUSTIFY_LEFT);
     }
 
-    private function drawWalker(dc as Dc) as Void {
+    private function drawWalker(dc as Canvas) as Void {
         var points = [[CX, _cy - 12], [CX + 9, _cy + 9], [CX, _cy + 4], [CX - 9, _cy + 9]];
         // Grey while GPS is lost: the walker may be elsewhere by now.
         dc.setColor(_c.gpsSearching() ? _muted : _fg, Graphics.COLOR_TRANSPARENT);
@@ -1410,7 +1411,7 @@ class MapView extends WatchUi.View {
     }
 
     //! A bar of 20, 50, 100 or 200 m in the bottom right corner of the map.
-    private function drawScaleBar(dc as Dc) as Void {
+    private function drawScaleBar(dc as Canvas) as Void {
         var metres = _scale >= 1.8f ? 20 : (_scale >= 0.9f ? 50 : (_scale >= 0.45f ? 100 : 200));
         var length = (metres * _scale).toNumber();
         var right = 236;
@@ -1429,7 +1430,7 @@ class MapView extends WatchUi.View {
     //! The turn panel at the bottom: the next turn's sign and distance, with
     //! its street below, cut to fit; "Past the turn" after a missed turn; red, or
     //! orange without the phone, off the route. The map ahead stays clear.
-    private function drawPanel(dc as Dc, route as Route, offRoute as Boolean, connected as Boolean) as Void {
+    private function drawPanel(dc as Canvas, route as Route, offRoute as Boolean, connected as Boolean) as Void {
         var row1 = PANEL_TOP + 22;
         var row2 = PANEL_TOP + 47;
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
@@ -1498,7 +1499,7 @@ class MapView extends WatchUi.View {
     }
 
     //! The text, cut with "…" to fit width pixels in font.
-    private function fit(dc as Dc, text as String, font as Graphics.FontType, width as Number) as String {
+    private function fit(dc as Canvas, text as String, font as Graphics.FontType, width as Number) as String {
         if (dc.getTextWidthInPixels(text, font) <= width) {
             return text;
         }
@@ -1511,7 +1512,7 @@ class MapView extends WatchUi.View {
 
     //! A stop's name in the middle at y, in the largest of three fonts that
     //! shows it whole: "Amsterdam Centraal" must not lose its end.
-    private function drawName(dc as Dc, y as Number, name as String, width as Number) as Void {
+    private function drawName(dc as Canvas, y as Number, name as String, width as Number) as Void {
         var fonts = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY];
         var font = fonts[0];
         for (var i = 1; i < fonts.size() && dc.getTextWidthInPixels(name, font) > width; i++) {
@@ -1520,7 +1521,7 @@ class MapView extends WatchUi.View {
         dc.drawText(CX, y, font, fit(dc, name, font, width), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
-    private function drawToast(dc as Dc, top as Number) as Void {
+    private function drawToast(dc as Canvas, top as Number) as Void {
         var text = _c.notice();
         if (text != null) {
             drawBanner(dc, top, text);
@@ -1528,7 +1529,7 @@ class MapView extends WatchUi.View {
     }
 
     //! Draws text in a toast's box, its top edge at top.
-    private function drawBanner(dc as Dc, top as Number, text as String) as Void {
+    private function drawBanner(dc as Canvas, top as Number, text as String) as Void {
         var width = dc.getTextWidthInPixels(text, Graphics.FONT_XTINY) + 20;
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(CX - width / 2, top, width, 24);
@@ -1541,7 +1542,7 @@ class MapView extends WatchUi.View {
     //! guidance from working.
     //! Beside that, the phone icon only without the phone, and a grey dot
     //! only while the recording is paused.
-    private function drawTopLine(dc as Dc, offRoute as Boolean, connected as Boolean) as Void {
+    private function drawTopLine(dc as Canvas, offRoute as Boolean, connected as Boolean) as Void {
         var text;
         var label = "";
         if (!_c.hasFix) {
@@ -1576,7 +1577,7 @@ class MapView extends WatchUi.View {
     //! followed with its platform, "IC22 · platf. 8 · 4 min"; in the street,
     //! where a run may still catch it, all from the one there now on, "tram 26 ·
     //! now, 8, 19 min". BACK shows the others.
-    private function departureLine(dc as Dc, ride as Ride, width as Number) as String {
+    private function departureLine(dc as Canvas, ride as Ride, width as Number) as String {
         var d = ride.current;
         var epoch = _c.epochNow();
         if (!ride.inStation()) {
@@ -1593,7 +1594,7 @@ class MapView extends WatchUi.View {
     //! A ring round the screen's edge while GPS searches, as in the watch's
     //! own activities: a quarter of it moves on by an eighth on each tick
     //! (NavController.tick), a turn every 8 seconds.
-    private function drawGpsRing(dc as Dc) as Void {
+    private function drawGpsRing(dc as Canvas) as Void {
         var start = 90 - (_c.ticks % 8) * 45;
         dc.setPenWidth(8);
         dc.setColor(_c.light ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
@@ -1606,7 +1607,7 @@ class MapView extends WatchUi.View {
     //! The data page: the next turn at the top, then what is left of the
     //! walk (when it ends, the kilometres and minutes left), the recording's
     //! timer and the time of day, with the part done as an arc round the edge.
-    private function drawData(dc as Dc) as Void {
+    private function drawData(dc as Canvas) as Void {
         drawProgress(dc, _c.progress());
         var turn = _c.guidance.upcomingTurn();
         dc.setColor(COLOR_PANEL, Graphics.COLOR_TRANSPARENT);
@@ -1646,7 +1647,7 @@ class MapView extends WatchUi.View {
 
     //! A free ride or walk: the recording's numbers left of the time of day
     //! (docs/navigation.md, "Free ride").
-    private function drawFree(dc as Dc) as Void {
+    private function drawFree(dc as Canvas) as Void {
         if (_c.gpsSearching()) {
             // First: the bar covers its lower part.
             drawGpsRing(dc);
@@ -1661,7 +1662,7 @@ class MapView extends WatchUi.View {
 
     //! The time of day right of the column line, hours over minutes, in the
     //! same place during a free ride and on its summary.
-    private function drawColumnTime(dc as Dc) as Void {
+    private function drawColumnTime(dc as Canvas) as Void {
         var hours = _hourFont;
         var minutes = _minuteFont;
         if (hours == null || minutes == null) {
@@ -1686,7 +1687,7 @@ class MapView extends WatchUi.View {
     }
 
     //! The bar across the bottom, its text as large as fits.
-    private function drawBar(dc as Dc, text as String, fill as Number, ink as Number) as Void {
+    private function drawBar(dc as Canvas, text as String, fill as Number, ink as Number) as Void {
         dc.setColor(fill, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, BAR_TOP, 260, 260 - BAR_TOP);
         if (!text.equals(_barText)) {
@@ -1699,7 +1700,7 @@ class MapView extends WatchUi.View {
     }
 
     //! The largest font in which the text fits the bar, else the smallest.
-    function barFont(dc as Dc, text as String) as Graphics.FontDefinition {
+    function barFont(dc as Canvas, text as String) as Graphics.FontDefinition {
         if (dc.getTextWidthInPixels(text, Graphics.FONT_SMALL) <= BAR_WIDTH) {
             return Graphics.FONT_SMALL;
         }
@@ -1708,7 +1709,7 @@ class MapView extends WatchUi.View {
 
     //! The small line above the columns: the timer, or "No GPS" while
     //! the bar says what to do about it.
-    private function drawFreeTop(dc as Dc, text as String) as Void {
+    private function drawFreeTop(dc as Canvas, text as String) as Void {
         // The bar says it itself when it has nothing to advise.
         var hint = _c.gpsHint();
         var stuck = hint != null && !hint.equals(_c.NO_GPS);
@@ -1721,7 +1722,7 @@ class MapView extends WatchUi.View {
 
     //! The free ride's numbers: the speed now, or on a walk the pace, over
     //! the distance, and the timer small at the top.
-    private function drawFreeNumbers(dc as Dc) as Void {
+    private function drawFreeNumbers(dc as Canvas) as Void {
         var ride = _c.recorder.isRide();
         var info = _c.activityInfo();
         var speed = null as Float?;
@@ -1743,7 +1744,7 @@ class MapView extends WatchUi.View {
     }
 
     //! A large number left of the time, centred on y, with its unit below.
-    private function drawValue(dc as Dc, y as Number, number as String, unit as String, font as Graphics.FontDefinition) as Void {
+    private function drawValue(dc as Canvas, y as Number, number as String, unit as String, font as Graphics.FontDefinition) as Void {
         var right = Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(DATA_X, y, font, number, right);
@@ -1754,7 +1755,7 @@ class MapView extends WatchUi.View {
     //! The summary of a recording without a destination, laid out as the free
     //! ride's page: the distance, the timer and the average speed or pace.
     //! The bar says whether History on the phone has it.
-    private function drawFreeEnded(dc as Dc, sum as Dictionary) as Void {
+    private function drawFreeEnded(dc as Canvas, sum as Dictionary) as Void {
         var ride = sum["ride"] == 1;
         var metres = (sum["dist"] as Number).toFloat();
         var seconds = sum["timer"] as Number;
@@ -1784,7 +1785,7 @@ class MapView extends WatchUi.View {
     //! The part of the walk done, as an arc round the screen's edge below
     //! the turn strip: from the strip's right end clockwise round to its
     //! left end, in bright green over a dim track (dark green on white).
-    private function drawProgress(dc as Dc, done as Float) as Void {
+    private function drawProgress(dc as Canvas, done as Float) as Void {
         dc.setPenWidth(PROGRESS_WIDTH);
         dc.setColor(_c.light ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawArc(CX, CX, PROGRESS_RADIUS, Graphics.ARC_CLOCKWISE, PROGRESS_START, PROGRESS_START + 360 - PROGRESS_SPAN);
@@ -1796,7 +1797,7 @@ class MapView extends WatchUi.View {
         dc.setPenWidth(1);
     }
 
-    private function drawField(dc as Dc, x as Number, top as Number, label as String, value as String) as Void {
+    private function drawField(dc as Canvas, x as Number, top as Number, label as String, value as String) as Void {
         dc.setColor(_muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x, top, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
