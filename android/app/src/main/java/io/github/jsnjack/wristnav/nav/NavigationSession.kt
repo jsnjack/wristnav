@@ -156,6 +156,8 @@ class NavigationSession(
     private val retryDelay: suspend (attempt: Int) -> Unit = { delay(minOf(15_000L shl minOf(it, 5), 300_000L)) },
     /** Writes one line of the timing log (docs/navigation.md, "Measuring a walk"); never a position. */
     private val log: (String) -> Unit = {},
+    /** Gets a line with a position and when it was there (null for now), for the phone's own file only. */
+    private val logPosition: (at: Instant?, text: () -> String) -> Unit = { _, _ -> },
     /** A monotonic clock in milliseconds, for the timing log. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Plans public transport (TravelMode.TRANSIT); null where nothing does. */
@@ -219,6 +221,8 @@ class NavigationSession(
     /** When the walk started or the watch last asked for a reroute, and which, for the timing log. */
     private var waitingSince = 0L
     private var waitingFor = ""
+    /** The recording whose way is in the log already, by its start. */
+    private var loggedTrack: Instant? = null
 
     /** The street download in progress or waiting to retry; tests join it. */
     var streetsJob: Job? = null
@@ -666,6 +670,11 @@ class NavigationSession(
             val now = mutableState.value
             val known = now.route?.takeIf { routeId in summary.routeIds }
             log("watch: ${words.ended(summary, known, if (known == null) summary.routeIds.size - 1 else now.reroutes)}")
+            if (loggedTrack != summary.start) {
+                // The watch repeats its summary until it hears "got".
+                loggedTrack = summary.start
+                summary.track.forEachIndexed { i, point -> logPosition(summary.trackAt.getOrNull(i)) { "walked: ${words.position(point)}" } }
+            }
             history.ended(summary) {
                 log("watch: told the watch History has the walk")
                 watch.send(Protocol.got(summary.end))
@@ -743,7 +752,7 @@ class NavigationSession(
                     log("watch: an earlier walk's summary, this walk goes on")
                 }
             }
-            is WatchMessage.Here, is WatchMessage.PhoneGps, is WatchMessage.Feel -> Unit
+            is WatchMessage.Here, is WatchMessage.PhoneGps, is WatchMessage.Feel, is WatchMessage.Log -> Unit
         }
     }
 
@@ -881,6 +890,7 @@ class NavigationSession(
         if (!follows(id)) return
         val route = withContext(Dispatchers.Default) { named(found, grid, trip) }
         log("reroute: ${describe(route)} in ${since(waitingSince)} s")
+        logPosition(null) { "reroute: from ${words.position(from)}" }
         if (!follows(id)) return
         watchRoute = Protocol.watchRoute(route, grid)
         val replaced = routeId
@@ -1230,7 +1240,7 @@ class NavigationSession(
         val currentGrid = grid ?: return
         val route = watchRoute ?: return
         val id = routeId
-        walkIds.add(id)
+        if (walkIds.add(id)) mutableState.value.route?.let { words.positions(id, it).forEach { line -> logPosition(null) { line } } }
         watch.send(Protocol.routeMessage(id, streetsId, currentGrid, route, place.name, config(mode).watch)) {
             log("watch: route $id delivered ${since(waitingSince)} s after $waitingFor")
             if (id == routeId) mutableState.update { it.copy(delivery = it.delivery.copy(route = true)) }

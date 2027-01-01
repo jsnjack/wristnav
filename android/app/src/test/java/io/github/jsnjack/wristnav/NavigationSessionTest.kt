@@ -159,14 +159,16 @@ class NavigationSessionTest {
         val history = RecordingHistory()
         val delays = ArrayList<Int>()
         val logged = ArrayList<String>()
+        /** The lines with positions, which go only to the phone's own file. */
+        val positions = ArrayList<String>()
         var clock = 0L
         /** Completing it ends the wait after Send for the watch app's hello. */
         val reopen = CompletableDeferred<Unit>()
         private var id = 100
         val session = NavigationSession(
             router, streets, watch, scope, { id++ }, config,
-            retryDelay = { delays.add(it) }, log = { logged.add(it) }, clock = { clock }, history = history,
-            reopenDelay = { reopen.await() }, explorer = explorer,
+            retryDelay = { delays.add(it) }, log = { logged.add(it) }, logPosition = { _, text -> positions.add(text()) }, clock = { clock },
+            history = history, reopenDelay = { reopen.await() }, explorer = explorer,
         )
         val state: NavState get() = session.state.value
 
@@ -255,6 +257,11 @@ class NavigationSessionTest {
         assertTrue(log, log.contains("street set 101 complete 2.5 s after the walk started"))
         assertTrue(log, log.contains("reroute: asked by the watch, 30 m from the route"))
         assertTrue(log, log.contains("delivered 3.5 s after the reroute request"))
+        // Those go their own way: both routes once, with their turns, and where the reroute began.
+        val routes = h.watch.sent.filter { it["t"] == "route" }.map { it["id"] }.distinct()
+        assertEquals(2, routes.size)
+        routes.forEach { id -> assertEquals(1, h.positions.count { it.startsWith("route $id from point 0: ") }) }
+        assertEquals(1, h.positions.count { it.startsWith("reroute: from ") })
         // Neither the origin's degrees nor any other coordinates.
         assertTrue(log, Regex("""\d+\.\d{3,}""").find(log) == null)
         assertTrue(log, !log.contains(Fixtures.ORIGIN.lat.toString().take(5)))

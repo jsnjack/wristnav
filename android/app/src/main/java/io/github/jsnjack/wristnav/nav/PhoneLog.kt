@@ -17,8 +17,11 @@ import java.util.concurrent.TimeoutException
  * Android's log is shared by all apps and lost the ride of 31 December 2026
  * within a day. Each line has its time to the millisecond. A full file
  * becomes [OLD_NAME] and a new one starts, so the two hold at most twice
- * [maxBytes]. Like the lines in Android's log: no position and no place,
- * street, line or stop name.
+ * [maxBytes]. No line names a place, street, line or stop, and only those
+ * of level [POSITION] hold a position, which Android's log never gets. The
+ * file is not in the backup and is never sent. The watch's own lines
+ * have the level [WATCH] and its time, so they arrive after the trip and
+ * make phone-log sorts them in.
  */
 class PhoneLog(
     private val file: () -> File?,
@@ -28,9 +31,8 @@ class PhoneLog(
     /** One thread, so the lines keep their order and the screen never waits for the disk. */
     private val writer: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "phone-log").apply { isDaemon = true } },
 ) {
-    /** Adds a line; [level] is I or W. */
-    fun line(level: Char, text: String) {
-        val at = clock()
+    /** Adds a line; [level] is I, W, [WATCH] or [POSITION], and [at] when it happened. */
+    fun line(level: Char, text: String, at: Instant = clock()) {
         writer.execute { append(at, level, text) }
     }
 
@@ -74,6 +76,10 @@ class PhoneLog(
         const val NAME = "phone.log"
         const val OLD_NAME = "phone.log.1"
         const val MAX_BYTES = 8L * 1024 * 1024
+        /** A line of the watch's log. */
+        const val WATCH = 'F'
+        /** A line with a position. */
+        const val POSITION = 'P'
         private const val MAX_LINE = 4000
         private const val MAX_CAUSES = 4
         private const val MAX_FRAMES = 12

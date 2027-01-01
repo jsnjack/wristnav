@@ -33,6 +33,7 @@ object LinkLog {
         is WatchMessage.AtStop -> "at stop ${message.stop} of ride ${message.ride + 1}, route ${message.routeId}, " +
             "at ${time(Instant.ofEpochSecond(message.at), zone)}"
         is WatchMessage.Feel -> "feel of ride ${message.ride + 1}"
+        is WatchMessage.Log -> "log, ${message.lines.size} lines"
         is WatchMessage.Stop -> "stop, summary ${message.summary != null}"
         is WatchMessage.PhoneGps -> "phone gps wanted ${message.wanted}"
         is WatchMessage.Here -> "here, walking ${message.walking}"

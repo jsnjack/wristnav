@@ -84,6 +84,7 @@ class PhoneLocation(private val context: Context) {
         val provider = PROVIDERS.firstOrNull { manager != null && manager.isProviderEnabled(it) }
         val listener = LocationListener { location ->
             AppLog.i("phone gps: fix, ${quality(location)}")
+            AppLog.position { "phone gps: ${location.latitude},${location.longitude}" }
             if (location.hasAccuracy() && location.accuracy <= MAX_ACCURACY_METRES) trySend(location.toFix())
         }
         if (manager != null && provider != null && hasExactPermission()) {

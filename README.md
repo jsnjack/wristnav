@@ -211,8 +211,10 @@ History, favourites, saved routes and recent destinations are included in the
 phone's Google backup, so they come back on a new phone or after a reinstall.
 The battery and GPS totals go with History. The detailed diagnostic log
 stays on this phone for up to 90 days or 2 MiB. It contains no positions
-or place names. The phone's own log, up to 16 MiB of what the app did and
-when, holds none either. Settings and diagnostic logs stay out of the backup.
+or place names. The phone's own log holds up to 16 MiB of what both apps did
+and when, with the positions of your routes and walks, to find out what went
+wrong on a trip. It stays on this phone; clearing the app's storage deletes it,
+with History. Settings and diagnostic logs stay out of the backup.
 
 ### Settings
 
@@ -258,7 +260,8 @@ What leaves the phone:
   BRouter; it holds no data about you.
 - Favourites, recent destinations, saved routes and History stay on the phone
   and in its Google backup. A walk's GPX file leaves the phone only when you
-  share it. Neither app logs your position.
+  share it. The app's log keeps positions too, in a file on this phone that is
+  never sent.
 - With **Phone GPS** set up, Android starts Wristnav when the watch connects.
   In the background it reads your location for GPS backup only while the watch
   requests it. A notification shows when the phone is sending positions.

@@ -144,6 +144,9 @@ class NavController {
     //! summary (finishWalk), and tries to send it again this often until then.
     const SUMMARY_EXIT_MS = 10000;
     const SUMMARY_RETRY_MS = 15000;
+    //! It stays open this long at most while the phone gets the watch's log
+    //! (sendLog); what is left goes after the next trip.
+    const LOG_EXIT_MS = 60000;
     //! At most this many summaries wait for the phone; a newer one pushes out
     //! the oldest. One with a full track takes about 4 KB, and Storage takes
     //! up to 32 KB a value.
@@ -207,6 +210,8 @@ class NavController {
     const KEY_FREE_RIDE = "free.ride";
     //! How often the buttons' names showed by themselves, by page.
     const KEY_NAMES = "names";
+    //! The log's lines the phone did not get (LogBook).
+    const KEY_LOG = "log";
     //! A free ride's grid moves to the rider once they are this far from its
     //! origin, before int16 metres (GRID_REACH_METRES) run out.
     const FREE_REACH_METRES = 30000.0f;
@@ -342,6 +347,9 @@ class NavController {
     public var summarySent as Boolean = false;
     //! When the summary was last sent or tried, or reached History (millis).
     private var _summaryAt as Number = 0;
+    //! A part of the watch's log is on its way to the phone, or one failed.
+    private var _logOnItsWay as Boolean = false;
+    private var _logFailed as Boolean = false;
     //! When the walk ended (millis), for the hint on the summary page.
     private var _endedAt as Number = 0;
     //! The "stop" messages with summaries History does not have yet, oldest
@@ -516,6 +524,7 @@ class NavController {
         _gpsStarted = true;
         applyGps(millis());
         loadUnsent();
+        loadLog();
         restore();
         updateColours();
         _link = new PhoneLink(method(:onMessage));
@@ -549,6 +558,7 @@ class NavController {
             recorder.discard();
             Log.line("recording: ended as the app stops, kept for the phone");
         }
+        storeLog();
     }
 
     //! Turns GPS on or off, now or, within GPS_SETTLE_MS of the last
@@ -1574,6 +1584,7 @@ class NavController {
             noteGps("on since the last recording");
         }
         ended = true;
+        _logFailed = false;
         summary = message["sum"] as Dictionary;
         summarySent = false;
         _endedAt = millis();
@@ -1799,6 +1810,55 @@ class NavController {
         }
     }
 
+    //! Sends the phone the next lines of the watch's log, one message at a
+    //! time, once History has the walk: its "got" shows that the phone app
+    //! runs, and nothing waits behind them. Runs every second from tick.
+    private function sendLog() as Void {
+        var link = _link;
+        if (link == null || _logOnItsWay || !logWaits()) {
+            return;
+        }
+        var text = Log.book.part();
+        if (text != null) {
+            _logOnItsWay = true;
+            link.sendThen({"t" => "log", "d" => text}, method(:onLogSent));
+        }
+    }
+
+    //! A part of the log reached the phone, or failed: then the rest stays
+    //! for the next trip.
+    function onLogSent(sent as Boolean) as Void {
+        _logOnItsWay = false;
+        if (sent) {
+            Log.book.sent();
+        } else {
+            _logFailed = true;
+        }
+    }
+
+    //! Lines of the log are left and can go to the phone now.
+    function logWaits() as Boolean {
+        return !Demo.SIMULATED_PHONE && !_logFailed && isPhoneConnected() && Log.book.size() > 0;
+    }
+
+    //! Takes back the lines the phone did not get before the app closed.
+    //! They leave storage at once, so none goes twice. The tests call it too.
+    function loadLog() as Void {
+        Log.book.restore(Application.Storage.getValue(KEY_LOG));
+        Application.Storage.deleteValue(KEY_LOG);
+    }
+
+    //! Keeps the lines the phone did not get. The tests call it too.
+    function storeLog() as Void {
+        try {
+            Application.Storage.setValue(KEY_LOG, Log.book.lines() as Array<Application.PropertyValueType>);
+        } catch (e instanceof Lang.StorageFullException) {
+            System.println("log: storage full");
+        } catch (e instanceof Lang.InvalidValueException) {
+            System.println("log: too long to keep");
+        }
+    }
+
     //! True when the summary page should say that the phone app is not open: the
     //! phone is in reach, but History has not answered for SUMMARY_RETRY_MS.
     function waitsForPhoneApp() as Boolean {
@@ -2010,7 +2070,10 @@ class NavController {
         }
         if (ended) {
             var since = millis() - _summaryAt;
-            if (summarySent && since >= SUMMARY_EXIT_MS) {
+            if (summarySent) {
+                sendLog();
+            }
+            if (summarySent && since >= (logWaits() ? LOG_EXIT_MS : SUMMARY_EXIT_MS)) {
                 exitApp();
             } else if (!summarySent && since >= SUMMARY_RETRY_MS) {
                 // The phone may have been out of reach, or its app not running.

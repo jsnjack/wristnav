@@ -1,5 +1,6 @@
 package io.github.jsnjack.wristnav.nav
 
+import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.route.TurnCode
 import io.github.jsnjack.wristnav.route.WalkRoute
 import io.github.jsnjack.wristnav.transit.Leg
@@ -19,7 +20,8 @@ import kotlin.math.roundToInt
 /**
  * What was offered, chosen and how it turned out, in words for the log
  * ([PhoneLog]), to find what to improve: lengths, times, counts and kinds,
- * never a position or the name of a place, street, line or stop.
+ * never the name of a place, street, line or stop. Only [position] and
+ * [positions] hold positions, for the phone's own file.
  */
 class TripLog(private val zone: () -> ZoneId = ZoneId::systemDefault) {
     /** "FOSSGIS, 1.2 km, 15 min, 80 points, 6 turns (3 LEFT, 3 RIGHT), 4 named, closest 12 m apart". */
@@ -70,6 +72,15 @@ class TripLog(private val zone: () -> ZoneId = ZoneId::systemDefault) {
             "$reroutes reroutes$planned$rides"
     }
 
+    /** A position to about 1 m. */
+    fun position(at: LatLon): String = "%.5f,%.5f".format(Locale.ROOT, at.lat, at.lon)
+
+    /** Route [id] with its points, [POINTS_A_LINE] a line, and its turns by the numbers the watch's alerts use. */
+    fun positions(id: Int, route: WalkRoute): List<String> =
+        route.points.chunked(POINTS_A_LINE).mapIndexed { i, points ->
+            "route $id from point ${i * POINTS_A_LINE}: ${points.joinToString(" ", transform = ::position)}"
+        } + route.turns.mapIndexed { i, turn -> "route $id turn $i ${turn.code}: ${position(route.points[turn.index])}" }
+
     private fun kilometres(metres: Double) = "%.2f km".format(Locale.ROOT, metres / 1000)
 
     private fun minutes(seconds: Long) = "%.1f min".format(Locale.ROOT, seconds / 60.0)
@@ -77,6 +88,7 @@ class TripLog(private val zone: () -> ZoneId = ZoneId::systemDefault) {
     private fun clock(at: Instant): String = FORMAT.format(at.atZone(zone()))
 
     private companion object {
+        const val POINTS_A_LINE = 100
         val FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
     }
 }

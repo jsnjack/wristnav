@@ -184,9 +184,10 @@ logs:
 	adb logcat -s Wristnav
 
 # Everything the phone app logged in the last weeks, from its own file: the
-# link to the watch, departures, requests, screen and crashes.
+# link to the watch, departures, requests, screen and crashes, with the lines
+# of the watch (F) and positions (P) sorted in.
 phone-log:
-	@adb exec-out 'cd /sdcard/Android/data/io.github.jsnjack.wristnav/files && { cat phone.log.1 2>/dev/null; cat phone.log; }'
+	@adb exec-out 'cd /sdcard/Android/data/io.github.jsnjack.wristnav/files && { cat phone.log.1 2>/dev/null; cat phone.log; }' | LC_ALL=C sort -s -k1,2
 
 # What the watch felt in stations and aboard, compared with the real stops.
 feel-log:

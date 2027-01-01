@@ -50,7 +50,7 @@ watch/                     Connect IQ watch app (Monkey C, API 5.0+, fr255 only)
     PhoneLink.mc Format.mc phone transmit/receive; distance, time and pace text
     GpsTimeline.mc         bounded event text sent with the recording for the phone's gps.log
     RideDiagnostics.mc     battery, GPS and screen counters for the recording, decoded by watch/RideDiagnostics.kt
-    Log.mc                 the app log, GARMIN/Apps/LOGS/WRISTNAV.TXT on the watch (docs/simulator.md)
+    Log.mc LogBook.mc      the app log, GARMIN/Apps/LOGS/WRISTNAV.TXT on the watch (docs/simulator.md); its lines kept for the phone
     Demo.mc                (:demo) walk with a missed turn and reroute; (:live) empty stub
     test/                  (:test) unit tests and fixtures, run in the simulator
 android/                   companion app (Kotlin, Compose), its own Gradle build
@@ -98,7 +98,7 @@ make phone-maps     # real OpenFreeMap maps for those screens (headless Chrome),
 make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav
-make phone-log      # the phone app's own log of the last weeks (docs/navigation.md, "Measuring a walk"); read it first on a phone or link complaint
+make phone-log      # the phone's own log of the last weeks with the watch's (docs/navigation.md, "Measuring a walk"); read it first on any complaint
 make gps-log        # what GPS did on the last walks and rides, watch and phone; read it first on a GPS complaint
 make feel-log       # what the watch felt in stations (trial) against the real stops
 make release        # validate, GitHub release (APK + PRG), then the APK on the install page
@@ -171,7 +171,8 @@ and the APK to the install page (`make publish-apk` retries that step).
   unit-test builds. `(:release)` and `(:debug)` are monkeyc's own; do not use them.
 - **Time on the watch comes from `NavController.millis`**, never
   `System.getTimer`, which turns negative 25 days after a restart.
-- **No positions in logs** on either side. Photon and Nominatim get the position rounded
+- **No positions in logs** on either side, with one exception: the phone's own
+  file holds them, written only through `AppLog.position`, never in Android's log. No names anywhere. Photon and Nominatim get the position rounded
   to two decimals (about 1 km), never the exact one.
 
 ---

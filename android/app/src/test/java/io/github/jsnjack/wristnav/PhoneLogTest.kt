@@ -3,9 +3,11 @@ package io.github.jsnjack.wristnav
 import io.github.jsnjack.wristnav.geo.LatLon
 import io.github.jsnjack.wristnav.nav.PhoneLog
 import io.github.jsnjack.wristnav.watch.LinkLog
+import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -88,5 +90,22 @@ class PhoneLogTest {
             "departures of route 414 ride 1 from 18:28:00, more",
             LinkLog.describe(WatchMessage.Departures(414, 0, Instant.ofEpochSecond(1_798_738_080), more = true), zone),
         )
+    }
+
+    @Test
+    fun theWatchsLinesKeepTheWatchsTime() {
+        val message = Protocol.parse(mapOf("t" to "log", "d" to "1798738080 alert: now, turn 3 code 2\nno time\n1798738081 button: start")) as WatchMessage.Log
+        assertEquals(listOf("alert: now, turn 3 code 2", "button: start"), message.lines.map { it.second })
+        assertEquals("log, 2 lines", LinkLog.describe(message, zone))
+        val log = log()
+        message.lines.forEach { (at, text) -> log.line(PhoneLog.WATCH, text, at) }
+        log.flush()
+        assertEquals("2026-12-31 18:28:00.000 F alert: now, turn 3 code 2", file.readLines().first())
+    }
+
+    @Test
+    fun aLogThatIsNotTheWatchsIsIgnored() {
+        assertNull(Protocol.parse(mapOf("t" to "log")))
+        assertEquals(0, (Protocol.parse(mapOf("t" to "log", "d" to "99999999999999 x\n-5 y\n")) as WatchMessage.Log).lines.size)
     }
 }

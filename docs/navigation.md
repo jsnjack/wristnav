@@ -214,7 +214,8 @@ data page. "Phone not connected" stands below them only while the phone is
 out of reach and History does not have the walk yet, and "Phone app not
 open" while the phone is in reach but its History has not answered for 15 s:
 Garmin Connect takes the walk even when the phone app is not running
-([protocol.md](protocol.md#the-walks-summary)). Any button closes the app; so does the page itself 10 s after History has the walk. A new route
+([protocol.md](protocol.md#the-walks-summary)). Any button closes the app; so does the page itself 10 s after History has the walk, or up to 60 s while the
+watch sends its log ([protocol.md](protocol.md#watch-to-phone)). A new route
 from the phone replaces the page and starts a new recording. The timer is
 the recording's own: it leaves out pauses and rides on public transport,
 whose time the summary counts apart.
@@ -793,8 +794,14 @@ On the phone (`make phone-log`, or `make logs` to follow it live):
 `Android/data/io.github.jsnjack.wristnav/files/phone.log`. Android shares its
 log among all apps, and lost the ride of 31 December 2026 within a day. At
 8 MiB the file becomes `phone.log.1` and replaces the one before, so the two
-hold at most 16 MiB. They hold no position and no place, street, line or stop
-name, and stay out of Android's backup.
+hold at most 16 MiB. They name no place, street, line or stop, and stay out of
+Android's backup. `make phone-log` sorts the lines by time, for some come later:
+
+- Level `F`: the watch's own log, which it sends after the trip.
+- Level `P`: positions, never in Android's log: each route's points and its turns by the numbers of
+  the watch's `alert:` lines, where a reroute began, the phone's fixes, and the
+  way walked with the time of each point. So an alert can be placed on the
+  map.
 
 ## The session on the phone (`NavigationSession.kt`)
 

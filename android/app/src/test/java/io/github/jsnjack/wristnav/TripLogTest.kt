@@ -55,4 +55,14 @@ class TripLogTest {
         assertFalse(text, "Noorderpark" in text)
         assertFalse(words.ended(summary, null, 0).contains("last route"))
     }
+
+    @Test
+    fun theRoutesPositionsHaveTheTurnNumbersOfTheWatchsAlerts() {
+        val route = TripRoute.of(page.trips.first())
+        val lines = words.positions(414, route)
+        assertEquals((route.points.size + 99) / 100 + route.turns.size, lines.size)
+        val third = route.turns[2]
+        assertTrue("route 414 turn 2 ${third.code}: ${words.position(route.points[third.index])}" in lines)
+        assertEquals(route.points.size, lines.filter { "from point" in it }.sumOf { it.substringAfter(": ").split(" ").size })
+    }
 }

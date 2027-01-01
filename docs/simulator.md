@@ -107,7 +107,8 @@ reroute requests, and every minute
 an `alive` line: that minute's GPS events, the fixes and frames drawn and
 the battery level
 ([navigation.md](navigation.md#measuring-a-walk)). The watch keeps only the
-last 10 KB, the older half in `WRISTNAV.BAK`; `make gps-log` has what GPS
+last 10 KB, the older half in `WRISTNAV.BAK`; since 0.53 the phone gets the
+lines after each trip (`make phone-log`), so this file matters after a crash; `make gps-log` has what GPS
 did on earlier rides ([navigation.md](navigation.md#gps)). The last `alive` line
 shows when the app stopped even when the system gives it no `onStop`. It
 never logs a position.

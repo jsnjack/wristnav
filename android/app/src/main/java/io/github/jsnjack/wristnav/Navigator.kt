@@ -223,6 +223,7 @@ class Navigator(private val context: Context) {
         nextId = settings::nextId,
         config = { mode -> settings.values.value.session(mode, speeds.value.of(mode)) },
         log = { AppLog.i(it) },
+        logPosition = AppLog::position,
         clock = SystemClock::elapsedRealtime,
         transit = plans,
         history = HistoryRecorder(history, scope, freeNames, gpsLog::walk) { AppLog.i(it) },
@@ -345,6 +346,8 @@ class Navigator(private val context: Context) {
                 phoneGps.asked(message.wanted)
             } else if (message is WatchMessage.Feel) {
                 feelLog.add(message)
+            } else if (message is WatchMessage.Log) {
+                message.lines.forEach { (at, text) -> AppLog.watch(at, text) }
             } else {
                 scope.launch { session.onWatchMessage(message) }
             }

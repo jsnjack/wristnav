@@ -11,7 +11,8 @@ import java.time.Instant
 
 /**
  * The app's log: every line goes to Android's (make logs) and to the phone's
- * own file (make phone-log, [PhoneLog]). Never a position or a name of a place.
+ * own file (make phone-log, [PhoneLog]). Never a name of a place, and a
+ * position only through [position].
  */
 object AppLog {
     private const val TAG = "Wristnav"
@@ -43,6 +44,17 @@ object AppLog {
     fun w(text: String) {
         Log.w(TAG, text)
         file?.line('W', text)
+    }
+
+    /** Adds a line with a position, which happened [at] (null for now), only to the file: Android's log is shared. */
+    fun position(at: Instant? = null, text: () -> String) {
+        val log = file ?: return
+        if (at == null) log.line(PhoneLog.POSITION, text()) else log.line(PhoneLog.POSITION, text(), at)
+    }
+
+    /** A line of the watch's own log, which it wrote [at]. */
+    fun watch(at: Instant, text: String) {
+        file?.line(PhoneLog.WATCH, text, at)
     }
 
     private fun reason(code: Int): String = when (code) {

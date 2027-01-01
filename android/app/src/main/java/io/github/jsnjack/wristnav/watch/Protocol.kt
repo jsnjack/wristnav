@@ -123,6 +123,9 @@ sealed interface WatchMessage {
      */
     data class AtStop(val routeId: Int, val ride: Int, val key: Int, val stop: Int, val at: Long) : WatchMessage
 
+    /** Lines of the watch's own log with the time of each, sent after a trip (since 0.53). Never a position. */
+    data class Log(val lines: List<Pair<Instant, String>>) : WatchMessage
+
     /** Up to a minute of what the watch felt near a station or aboard, for [io.github.jsnjack.wristnav.nav.FeelLog]. */
     data class Feel(val recording: Long, val ride: Int, val at: Long, val pressure: Int, val samples: String, val events: List<List<Long>>) : WatchMessage
 
@@ -251,6 +254,11 @@ object Protocol {
 
     /** Street names longer than this are cut; the banner shows about 20 characters. */
     const val MAX_NAME = 32
+
+    /** The watch sends parts of 2,500 characters; anything longer is not its log. */
+    private const val MAX_LOG_LINES = 300
+    private const val MAX_LOG_LINE = 400
+    private const val MAX_SECOND = 4_102_444_800L
 
     /** A line's or a platform's name longer than this is cut. */
     const val MAX_LINE = 8
@@ -593,6 +601,12 @@ object Protocol {
                 (map["ev"] as? List<*>).orEmpty().take(MAX_EVENTS).mapNotNull { event ->
                     (event as? List<*>)?.mapNotNull { (it as? Number)?.toLong() }?.takeIf { it.size == 3 }
                 },
+            )
+            "log" -> WatchMessage.Log(
+                (map["d"] as? String ?: return null).lineSequence().take(MAX_LOG_LINES).mapNotNull { line ->
+                    val at = line.substringBefore(' ').toLongOrNull()?.takeIf { it in 1..MAX_SECOND } ?: return@mapNotNull null
+                    Instant.ofEpochSecond(at) to line.substringAfter(' ').take(MAX_LOG_LINE)
+                }.toList(),
             )
             "pos" -> WatchMessage.PhoneGps(
                 int("on") == 1, (map["rs"] as? Number)?.toLong()?.takeIf { it > 0 },

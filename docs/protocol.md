@@ -166,10 +166,11 @@ and main streets on top whatever the order.
 | `take` | `id`, `n` | The walker chose trip `n` (from 0) of the last `opts`; the phone answers with a `route` that has a new id, as after `reroute` (since 0.47). |
 | `at` | `id`, `ride`, `key`, `stop`, `at` | The vehicle `key` was at stop `stop` of the ride (from 0, −1 where the walker got on) at this second, by the watch's GPS or the walker's word (since 0.46). The phone learns the line's real times from it ([routing.md](routing.md#inside-stations)). |
 | `feel` | `rs`, `ride`, `at`, `p`, `d`, `ev` | Up to a minute of what the watch felt near a station or aboard, for the phone's feel.log (since 0.46, below). |
+| `log` | `d` | Lines of the watch's own log for the phone's, each with its second since 1970, up to about 2,500 characters a message (since 0.53, below). |
 | `arrived` | `id` | The walker is within 20 m of the end. At the start the walker chose, where the way to it ends, the phone answers with the planned `route` ([navigation.md](navigation.md#a-start-of-your-own)). |
 | `here` | `qid`, `fid`, `lat`, `lon`, `hdg`, `ride` | During a free ride: the rider is at this position, heading `hdg` degrees (left out until the watch knows its heading), on a ride when `ride` is 1 (since 0.32). |
 | `pos` | `on`, `rs`, `loss`, `why` | The watch requests GPS backup with `on` 1 and stops it with 0 (since 0.40). |
-| `stop` | `sum`, `trk`, `trkt`, `gps` | The walker ended the walk on the watch: End walk or Save to Garmin in the menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got`. |
+| `stop` | `sum`, `trk`, `trkt`, `gps` | The walker ended the walk on the watch: End walk or Save to Garmin in the menu. `sum` is what the watch recorded, `trk` the way walked (since 0.19; before, `stop` had no keys) and `trkt` when each of its points was reached (since 0.20). The watch shows the walk's summary page until a button is pressed, or for 10 s after the phone answered `got` (up to 60 s while the log goes). |
 
 `feel` holds no position and no name. `d` is base64 of four bytes a second
 from `at` on: the air pressure as int16 pascal from `p` (−32768 for none),
@@ -177,6 +178,14 @@ the shaking in mg (255 at most), and a byte with the ride's phase times 16
 plus the steps in that second. `ev` lists `[second, code, value]`: 1 a stop
 felt, 2 a stop by time or GPS, 3 the walker moved to a step of the way, 4 a
 floor felt (decimetres climbed), 5 the walker or GPS set a stop.
+
+`log` goes after a trip: one message a second from the phone's `got` on, when
+nothing else waits for the link and the phone app is known to run. The summary
+page stays open for it, 60 s at most. The watch keeps the last 24,000
+characters (`LogBook`); what the phone did not get is stored as the app closes
+and goes after the next trip. A watch app that crashes loses the lines
+of that run, which `WRISTNAV.TXT` still has. Like that file it holds no
+position.
 
 The phone accepts `arrived` and `reroute` for the active route only. It also
 accepts the previous ID while the watch may still hold the same GPX route
