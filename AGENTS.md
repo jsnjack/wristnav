@@ -66,7 +66,7 @@ android/                   companion app (Kotlin, Compose), its own Gradle build
     watch/Protocol.kt      every message to and from the watch, with recording diagnostics in RideDiagnostics.kt
     share/                 Google Maps share text, map URLs, geo: URIs, short-link resolver
     track/                 GPX files (Gpx) and walking a track: join point, lead-in, turns at junctions (TrackRoute)
-    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); GpsLog (gps.log); FeelLog (feel.log); HistoryLog
+    nav/                   NavigationSession: plan, send (from a chosen start too), hello, reroute, departures, street retries; ModePlans (the way and time by every mode); PhoneGps (the phone's position for a watch without GPS); PhoneLog (phone.log, written through AppLog) and TripLog (its words for plans and journeys); GpsLog (gps.log); FeelLog (feel.log); HistoryLog
     history/               History: Journey, HistoryBook (one JSON file each), Totals, Stops, Speeds, Heatmap, Estimate, Sketch (the map behind a journey in the list), FreeNames (a free ride named by where it went); the watch's summary completes a journey
     net/                   Http interface and the HttpURLConnection implementation
     ui/                    MainScreen (map, search bar, bottom panel), RouteMap (MapLibre), Settings, HistoryUi, Sketches (drawn and kept), SavedRoutesUi
@@ -98,6 +98,7 @@ make phone-maps     # real OpenFreeMap maps for those screens (headless Chrome),
 make install        # adb install -r bin/wristnav.apk
 make install-watch  # copy bin/wristnav.prg to a watch connected by USB
 make logs           # adb logcat -s Wristnav
+make phone-log      # the phone app's own log of the last weeks (docs/navigation.md, "Measuring a walk"); read it first on a phone or link complaint
 make gps-log        # what GPS did on the last walks and rides, watch and phone; read it first on a GPS complaint
 make feel-log       # what the watch felt in stations (trial) against the real stops
 make release        # validate, GitHub release (APK + PRG), then the APK on the install page

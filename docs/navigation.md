@@ -744,7 +744,7 @@ every minute:
 
 A route that answers a reroute request says `…, 6 s after the reroute request`.
 
-On the phone (`adb logcat -s Wristnav`, with the time of each line):
+On the phone (`make phone-log`, or `make logs` to follow it live):
 
 - `find: …`, `plan: …`, `streets: …`: the steps from a share or search to
   the preview, with seconds since the search began, the router and its
@@ -756,14 +756,45 @@ On the phone (`adb logcat -s Wristnav`, with the time of each line):
   started` and `watch: street set 13 complete …`; the same after `reroute:
   asked by the watch`, which shows how long a reroute takes with the screen
   off.
+- `link: queued deps of route 414 ride 1, 8 from 18:28:00 to 19:03:00, 2
+  waiting, route 414 on its way, CONNECTED`, then `link: sending …`: when a
+  message was ready and when its turn came. `interrupted`, `failed` and `gave
+  up` say why one did not arrive.
+- `watch says: departures of route 414 ride 1 from 18:28:00`: each message
+  from the watch.
+- `departures: 20 for ride 1, 6 live, in 0.8 s: 18:28 timetable, 18:31 live,
+  …`: what the phone knew of each departure.
+- `plan: trip 2 of 5, recommended: …`, `plan: chose trip 1, …`: every trip
+  offered with its legs, and the one taken (`TripLog`). `router: VALHALLA,
+  WALK, 1204 m, 903 s by its own time, after 640 ms`: each router that
+  answered or failed, also for the mode switch.
+- `send: route 414, TRANSIT, …, SessionConfig(…)` and `settings: …`: the
+  numbers that decide when the watch alerts.
+- `ride 1: got on, 130 s after the expected 18:28:00, timetable`: how the
+  vehicle kept to its time, at each stop the watch reports.
+- `reroute: asked by the watch, 45 m from the route, 1204 m long`.
+- `watch: walk 18:27:38 to 18:45:30, 0.50 km in 6.7 min, 4.5 km/h, …`: the
+  recording against the last route, to judge the estimate.
+- `tap: …`, `state: …`: what the walker chose on the phone and what it showed,
+  with the phone's battery.
+- `position: …`, `phone gps: fix, fused, accuracy 6 m, 0 s old`: how good the
+  phone's position was, never where.
+- `http: GET api.transitous.org answered 200, 48.2 KB after 0.8 s`: each
+  request, by its server; the address can hold a position.
+- `app: start …`, `app: ended before at …, killed by Android`, `crash: …`,
+  `service: …`, `phone: screen off`, `phone: power saving …`: what Android did
+  to the app.
 - `link: streets 13 chunk 2 of 7, 3.2 KB, delivered in 2.4 s after 0.3 s in
   the queue`: one line for each message the watch received. Routes and the
   last, shorter chunk of a set differ in size, so these times give both the
   cost of each message and the cost of each KB.
 
-Android keeps one small log buffer for all apps together, so raise its
-size before a long walk (`adb logcat -G 16M`) and save the lines soon after
-(`adb logcat -d -s Wristnav > walk.log`).
+`AppLog` writes every line to Android's log and to
+`Android/data/io.github.jsnjack.wristnav/files/phone.log`. Android shares its
+log among all apps, and lost the ride of 31 December 2026 within a day. At
+8 MiB the file becomes `phone.log.1` and replaces the one before, so the two
+hold at most 16 MiB. They hold no position and no place, street, line or stop
+name, and stay out of Android's backup.
 
 ## The session on the phone (`NavigationSession.kt`)
 

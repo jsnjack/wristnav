@@ -3,7 +3,6 @@ package io.github.jsnjack.wristnav
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
@@ -11,6 +10,7 @@ import com.garmin.android.connectiq.exception.InvalidStateException
 import com.garmin.android.connectiq.exception.ServiceUnavailableException
 import io.github.jsnjack.wristnav.nav.WatchChannel
 import io.github.jsnjack.wristnav.watch.Backoff
+import io.github.jsnjack.wristnav.watch.LinkLog
 import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.SendQueue
 import io.github.jsnjack.wristnav.watch.WatchMessage
@@ -137,7 +137,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         main.removeCallbacks(restart)
         val wait = restartWait.next()
         diagnostic("link: SDK retry in ${wait / 1000} s")
-        Log.i(TAG, "Connect IQ: starting again in ${wait / 1000} s")
+        AppLog.i("Connect IQ: starting again in ${wait / 1000} s")
         main.postDelayed(restart, wait)
     }
 
@@ -186,13 +186,18 @@ class WatchLink(private val context: Context) : WatchChannel {
             }
         } else onDropped
         queue.add(message, queue.sending, dropped, onDelivered)
+        // A position a second needs only the line of its delivery.
+        if (message["t"] != "pos") {
+            val busy = queue.sending?.let { ", ${LinkLog.describe(it)} on its way" }.orEmpty()
+            AppLog.i("link: queued ${LinkLog.describe(message)}, ${queue.size} waiting$busy, ${state.value.status}")
+        }
         next()
     }
 
     override fun openApp() {
         val target = device ?: return
         try {
-            iq.openApplication(target, app) { _, _, status -> Log.i(TAG, "open watch app: $status") }
+            iq.openApplication(target, app) { _, _, status -> AppLog.i("open watch app: $status") }
         } catch (e: InvalidStateException) {
             fail(e)
         } catch (e: ServiceUnavailableException) {
@@ -203,18 +208,19 @@ class WatchLink(private val context: Context) : WatchChannel {
     private fun receive(messages: List<Any?>, status: ConnectIQ.IQMessageStatus) {
         if (status != ConnectIQ.IQMessageStatus.SUCCESS) {
             diagnostic("link: receive failed $status")
-            Log.w(TAG, "message from the watch failed: $status")
+            AppLog.w("message from the watch failed: $status")
             return
         }
         for (raw in messages) {
             val message = Protocol.parse(raw)
             if (message == null) {
-                Log.w(TAG, "ignored an unknown message from the watch")
+                AppLog.w("ignored an unknown message from the watch")
                 continue
             }
+            AppLog.i("watch says: ${LinkLog.describe(message)}")
             if (message is WatchMessage.Hello) {
                 if (message.version != BuildConfig.VERSION_NAME) {
-                    Log.w(TAG, "watch app ${message.version ?: "before 0.6"}, phone app ${BuildConfig.VERSION_NAME}")
+                    AppLog.w("watch app ${message.version ?: "before 0.6"}, phone app ${BuildConfig.VERSION_NAME}")
                 }
                 mutableState.value = mutableState.value.copy(app = WatchApp(message.version))
             }
@@ -227,6 +233,8 @@ class WatchLink(private val context: Context) : WatchChannel {
         val target = device ?: return
         val attempt = queue.begin() ?: return
         main.postDelayed(timeout, SEND_TIMEOUT_MS)
+        val message = attempt.item.message
+        if (message["t"] != "pos") AppLog.i("link: sending ${LinkLog.describe(message)} (attempt ${attempt.item.attempts})")
         try {
             iq.sendMessage(target, app, toJava(attempt.item.message)) { _, _, status -> main.post { sent(attempt, status) } }
         } catch (e: InvalidStateException) {
@@ -241,7 +249,7 @@ class WatchLink(private val context: Context) : WatchChannel {
         main.removeCallbacks(timeout)
         diagnostic("link: $reason after ${SendQueue.nowMs() - outgoing.sentAtMs} ms on " +
             if (outgoing.message["t"] == "pos") "backup" else "other send")
-        Log.w(TAG, "sending '${outgoing.message["t"]}' interrupted: $reason")
+        AppLog.w("link: ${LinkLog.describe(outgoing.message)} interrupted: $reason")
         retry(outgoing)
     }
 
@@ -260,7 +268,7 @@ class WatchLink(private val context: Context) : WatchChannel {
             next()
             return
         }
-        Log.w(TAG, "sending '$type' failed after $took s (attempt ${outgoing.attempts}): $status")
+        AppLog.w("link: ${LinkLog.describe(outgoing.message)} failed after $took s (attempt ${outgoing.attempts}): $status")
         if (status == ConnectIQ.IQMessageStatus.FAILURE_MESSAGE_TOO_LARGE) {
             outgoing.onDropped()
             next()
@@ -274,6 +282,7 @@ class WatchLink(private val context: Context) : WatchChannel {
             queue.retry(outgoing)
             main.postDelayed({ next() }, RETRY_MS)
         } else {
+            AppLog.w("link: gave up ${LinkLog.describe(outgoing.message)} after ${outgoing.attempts} attempts")
             outgoing.onDropped()
             next()
         }
@@ -287,20 +296,15 @@ class WatchLink(private val context: Context) : WatchChannel {
      */
     private fun logDelivery(item: SendQueue.Item, took: String) {
         val message = item.message
-        val what = when (message["t"]) {
-            "streets" -> "streets ${message["sid"]} chunk ${message["seq"]} of ${message["of"]}"
-            "route" -> "route ${message["id"]}"
-            else -> message["t"]
-        }
         val kb = "%.1f".format(Locale.ROOT, Protocol.approximateBytes(message) / 1024.0)
         val waited = seconds(item.sentAtMs - item.queuedAtMs)
-        Log.i(TAG, "link: $what, $kb KB, delivered in $took s after $waited s in the queue (attempt ${item.attempts})")
+        AppLog.i("link: ${LinkLog.describe(message)}, $kb KB, delivered in $took s after $waited s in the queue (attempt ${item.attempts})")
     }
 
     private fun seconds(ms: Long): String = "%.1f".format(Locale.ROOT, ms / 1000.0)
 
     private fun fail(e: Exception) {
-        Log.w(TAG, "Connect IQ: ${e.javaClass.simpleName}")
+        AppLog.w("Connect IQ: ${e.javaClass.simpleName}")
         disconnected()
     }
 
@@ -328,7 +332,6 @@ class WatchLink(private val context: Context) : WatchChannel {
     companion object {
         /** The id in watch/manifest.xml. */
         const val WATCH_APP_ID = "04122e9a-6619-459b-aa75-bd48b4c9b5ff"
-        const val TAG = "Wristnav"
         private const val MAX_ATTEMPTS = 3
         private const val SEND_TIMEOUT_MS = 15_000L
         private const val RETRY_MS = 2_000L

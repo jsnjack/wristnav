@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.PowerManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
  * stays registered.
  */
 class PowerSaving(context: Context) {
+    private val charge: BatteryManager? = context.getSystemService(BatteryManager::class.java)
     private val power: PowerManager? = context.getSystemService(PowerManager::class.java)
     private val mutableStopsGps = MutableStateFlow(readStopsGps())
 
@@ -24,10 +26,31 @@ class PowerSaving(context: Context) {
 
     init {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = refresh()
+            override fun onReceive(context: Context, intent: Intent) {
+                log(intent.action)
+                refresh()
+            }
         }
-        context.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED).apply {
+            // For the log: Android slows apps down with the screen off.
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            addAction(PowerManager.ACTION_DEVICE_LIGHT_IDLE_MODE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
     }
+
+    private fun log(action: String?) = AppLog.i(
+        when (action) {
+            Intent.ACTION_SCREEN_ON -> "phone: screen on, ${battery()}"
+            Intent.ACTION_SCREEN_OFF -> "phone: screen off, ${battery()}"
+            else -> "phone: power saving ${power?.isPowerSaveMode}, idle ${power?.isDeviceIdleMode}, light idle ${power?.isDeviceLightIdleMode}, ${battery()}"
+        },
+    )
+
+    /** The phone's battery, for the log. */
+    fun battery(): String = "battery ${charge?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}%, charging ${charge?.isCharging}"
 
     /** Reads it again, for a change whose broadcast came late or not at all. */
     fun refresh() {

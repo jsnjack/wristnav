@@ -26,6 +26,7 @@ import io.github.jsnjack.wristnav.transit.TransitPreference
 import io.github.jsnjack.wristnav.transit.Transitous
 import io.github.jsnjack.wristnav.transit.TripPage
 import io.github.jsnjack.wristnav.transit.WayBack
+import io.github.jsnjack.wristnav.watch.Protocol
 import io.github.jsnjack.wristnav.watch.WatchMessage
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -118,9 +119,10 @@ class TransitSessionTest {
         watch: Watch = Watch(),
         router: Router = noRouter,
         platforms: LivePlatforms? = null,
+        log: (String) -> Unit = {},
     ): NavigationSession {
         var id = 100
-        return NavigationSession(router, streets, watch, scope, { id++ }, transit = planner, platforms = platforms)
+        return NavigationSession(router, streets, watch, scope, { id++ }, log = log, transit = planner, platforms = platforms)
     }
 
     @Test
@@ -251,6 +253,31 @@ class TransitSessionTest {
         session.onWatchMessage(WatchMessage.Departures(id, 0, from.plusSeconds(86 * 60), more = true))
         assertEquals(20, planner.counts.last())
         assertEquals(listOf(90, 95, 100), minutes(watch.sent.last()))
+    }
+
+    @Test
+    fun theLogTellsWhatWasOfferedAndHowLateTheVehicleWas() = test { scope ->
+        val metro = page("transitous-rijks-noorderpark.json")
+        val trip = metro.trips.first().let { trip -> trip.copy(legs = trip.legs.map { if (it is RideLeg) it.copy(tripId = "metro 0", realTime = false) else it }) }
+        val planner = FakePlanner(TripPage(listOf(trip)))
+        planner.departures = { every5(it, 0..35) }
+        val watch = Watch()
+        val lines = ArrayList<String>()
+        val session = session(scope, planner, watch = watch, log = lines::add)
+        session.planTrips(rijksmuseum, noorderpark, TransitOptions())
+        session.chooseTrip(trip)
+        session.send()
+        session.departuresJob!!.join()
+        val id = watch.sent.first { it["t"] == "route" }["id"] as Int
+        val leaves = trip.rides.single().start.epochSecond
+        session.onWatchMessage(WatchMessage.AtStop(id, 0, Protocol.key("metro 0"), -1, leaves + 130))
+        session.onWatchMessage(WatchMessage.AtStop(id, 0, 12345, -1, leaves))
+        val log = lines.joinToString("\n")
+        assertTrue(log, "plan: trip 1 of 1: " in log && "plan: chose trip 1, " in log)
+        assertTrue(log, Regex("departures: 8 for ride 1, 0 live, in .* s: \\d\\d:\\d\\d:00 timetable, ").containsMatchIn(log))
+        assertTrue(log, Regex("ride 1: got on, 130 s after the expected [0-9:]+, timetable").containsMatchIn(log))
+        assertTrue(log, "ride 1: got on, no expected time, a vehicle the phone does not know" in log)
+        assertFalse(log, "Noord" in log)
     }
 
     @Test

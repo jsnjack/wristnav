@@ -249,11 +249,11 @@ class NavigationSessionTest {
         h.clock = 16_000
         h.watch.deliver()
         val log = h.logged.joinToString("\n")
-        assertTrue(log, log.contains("plan: BROUTER, 0.4 km"))
+        assertTrue(log, log.contains("plan: BROUTER, 0.40 km"))
         assertTrue(log, log.contains("send: walk started"))
         assertTrue(log, log.contains("delivered 2.5 s after the walk started"))
         assertTrue(log, log.contains("street set 101 complete 2.5 s after the walk started"))
-        assertTrue(log, log.contains("reroute: asked by the watch"))
+        assertTrue(log, log.contains("reroute: asked by the watch, 30 m from the route"))
         assertTrue(log, log.contains("delivered 3.5 s after the reroute request"))
         // Neither the origin's degrees nor any other coordinates.
         assertTrue(log, Regex("""\d+\.\d{3,}""").find(log) == null)

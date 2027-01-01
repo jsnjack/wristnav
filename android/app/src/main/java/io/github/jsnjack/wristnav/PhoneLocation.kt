@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
+import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
@@ -39,7 +40,11 @@ class PhoneLocation(private val context: Context) {
         if (!hasPermission()) return null
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         val provider = PROVIDERS.firstOrNull { manager.isProviderEnabled(it) } ?: return null
-        manager.getLastKnownLocation(provider)?.takeIf(::isFresh)?.let { return it.toLatLon() }
+        manager.getLastKnownLocation(provider)?.takeIf(::isFresh)?.let {
+            AppLog.i("position: kept one, ${quality(it)}")
+            return it.toLatLon()
+        }
+        val began = SystemClock.elapsedRealtime()
         val fix = withTimeoutOrNull(TIMEOUT_MS) {
             suspendCancellableCoroutine { continuation ->
                 val signal = CancellationSignal()
@@ -49,7 +54,10 @@ class PhoneLocation(private val context: Context) {
                 }
             }
         }
-        return (fix ?: manager.getLastKnownLocation(provider))?.toLatLon()
+        val found = fix ?: manager.getLastKnownLocation(provider)
+        val how = if (fix != null) "new" else if (found != null) "only an old one" else "none"
+        AppLog.i("position: $how after ${SystemClock.elapsedRealtime() - began} ms${found?.let { ", ${quality(it)}" }.orEmpty()}")
+        return found?.toLatLon()
     }
 
     /** The newest position any provider kept, however old; null without permission. */
@@ -75,6 +83,7 @@ class PhoneLocation(private val context: Context) {
         val manager = context.getSystemService(LocationManager::class.java)
         val provider = PROVIDERS.firstOrNull { manager != null && manager.isProviderEnabled(it) }
         val listener = LocationListener { location ->
+            AppLog.i("phone gps: fix, ${quality(location)}")
             if (location.hasAccuracy() && location.accuracy <= MAX_ACCURACY_METRES) trySend(location.toFix())
         }
         if (manager != null && provider != null && hasExactPermission()) {
@@ -94,6 +103,13 @@ class PhoneLocation(private val context: Context) {
     private fun isFresh(location: Location): Boolean =
         SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos < MAX_AGE_NANOS &&
             location.accuracy <= MAX_ACCURACY_METRES
+
+    /** How good a position is, without the position. */
+    private fun quality(location: Location): String {
+        val age = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000_000
+        val accuracy = if (location.hasAccuracy()) "${location.accuracy.roundToInt()} m" else "unknown"
+        return "${location.provider}, accuracy $accuracy, $age s old" + if (location.hasSpeed()) ", %.1f m/s".format(Locale.ROOT, location.speed) else ""
+    }
 
     private fun Location.toLatLon() = LatLon(latitude, longitude)
 

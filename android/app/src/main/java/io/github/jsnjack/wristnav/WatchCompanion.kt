@@ -12,7 +12,6 @@ import android.content.Context
 import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Log
 import java.util.Locale
 
 /**
@@ -64,13 +63,13 @@ class WatchCompanion(private val context: Context) {
             override fun onAssociationPending(intentSender: IntentSender) = onAsk(intentSender)
 
             override fun onAssociationCreated(associationInfo: AssociationInfo) {
-                Log.i(WatchLink.TAG, "companion: linked")
+                AppLog.i("companion: linked")
                 observe()
                 onDone(true)
             }
 
             override fun onFailure(error: CharSequence?) {
-                Log.w(WatchLink.TAG, "companion: not linked: $error")
+                AppLog.w("companion: not linked: $error")
                 onDone(false)
             }
         }
@@ -90,7 +89,7 @@ class WatchCompanion(private val context: Context) {
                     manager.startObservingDevicePresence(address)
                 }
             } catch (e: RuntimeException) {
-                Log.w(WatchLink.TAG, "companion: cannot follow the watch: ${e.javaClass.simpleName}")
+                AppLog.w("companion: cannot follow the watch: ${e.javaClass.simpleName}")
             }
         }
     }

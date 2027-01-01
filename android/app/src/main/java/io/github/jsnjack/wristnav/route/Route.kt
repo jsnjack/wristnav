@@ -301,8 +301,13 @@ interface Router {
  * makes the walk shorter. When all fail, the first "no route" wins, because
  * it is about the walk, not the service; otherwise the last error.
  */
-class FallbackRouter(private val headStartMs: Long = HEAD_START_MS, private val routers: () -> List<Router>) : Router {
-    constructor(vararg routers: Router) : this(HEAD_START_MS, { routers.toList() })
+class FallbackRouter(
+    private val headStartMs: Long = HEAD_START_MS,
+    /** Gets how each asked router did, for the log; never a position. */
+    private val log: (String) -> Unit = {},
+    private val routers: () -> List<Router>,
+) : Router {
+    constructor(vararg routers: Router) : this(HEAD_START_MS, routers = { routers.toList() })
 
     override suspend fun route(from: LatLon, to: LatLon, bearing: Int?, mode: TravelMode): WalkRoute {
         // Not children of the caller: closing a slower request can take as long as
@@ -313,7 +318,7 @@ class FallbackRouter(private val headStartMs: Long = HEAD_START_MS, private val 
         val errors = ArrayList<RouteException>()
         try {
             while (waiting.isNotEmpty() || asked.isNotEmpty()) {
-                waiting.removeFirstOrNull()?.let { router -> asked.add(race.async { answer { router.route(from, to, bearing, mode) } }) }
+                waiting.removeFirstOrNull()?.let { router -> asked.add(race.async { answer(mode) { router.route(from, to, bearing, mode) } }) }
                 val limit = if (waiting.isEmpty()) Long.MAX_VALUE else headStartMs
                 val (request, answer) = withTimeoutOrNull(limit) { firstOf(asked) } ?: continue
                 asked.remove(request)
@@ -333,10 +338,17 @@ class FallbackRouter(private val headStartMs: Long = HEAD_START_MS, private val 
     private suspend fun firstOf(asked: List<Deferred<Result<WalkRoute>>>): Pair<Deferred<Result<WalkRoute>>, Result<WalkRoute>> =
         select { asked.forEach { request -> request.onAwait { request to it } } }
 
-    private suspend fun answer(route: suspend () -> WalkRoute): Result<WalkRoute> = try {
-        Result.success(route())
-    } catch (e: RouteException) {
-        Result.failure(e)
+    private suspend fun answer(mode: TravelMode, route: suspend () -> WalkRoute): Result<WalkRoute> {
+        val began = System.nanoTime()
+        fun after() = "after ${(System.nanoTime() - began) / 1_000_000} ms"
+        return try {
+            val found = route()
+            log("router: ${found.provider}, $mode, ${found.distanceMetres.toInt()} m, ${found.durationSeconds.toInt()} s by its own time, ${after()}")
+            Result.success(found)
+        } catch (e: RouteException) {
+            log("router: failed, $mode, ${e.reason}, ${after()}")
+            Result.failure(e)
+        }
     }
 
     companion object {

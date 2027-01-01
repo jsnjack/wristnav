@@ -1,7 +1,6 @@
 package io.github.jsnjack.wristnav
 
 import android.companion.CompanionDeviceService
-import android.util.Log
 
 /**
  * Android binds this while the linked watch is connected ([WatchCompanion]),
@@ -11,12 +10,12 @@ import android.util.Log
 class WatchCompanionService : CompanionDeviceService() {
     override fun onCreate() {
         super.onCreate()
-        Log.i(WatchLink.TAG, "companion: the watch is connected")
+        AppLog.i("companion: the watch is connected")
         application.navigator.watchNear(true)
     }
 
     override fun onDestroy() {
-        Log.i(WatchLink.TAG, "companion: the watch is gone")
+        AppLog.i("companion: the watch is gone")
         application.navigator.watchNear(false)
         super.onDestroy()
     }

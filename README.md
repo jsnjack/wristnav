@@ -211,7 +211,8 @@ History, favourites, saved routes and recent destinations are included in the
 phone's Google backup, so they come back on a new phone or after a reinstall.
 The battery and GPS totals go with History. The detailed diagnostic log
 stays on this phone for up to 90 days or 2 MiB. It contains no positions
-or place names. Settings and diagnostic logs stay out of the backup.
+or place names. The phone's own log, up to 16 MiB of what the app did and
+when, holds none either. Settings and diagnostic logs stay out of the backup.
 
 ### Settings
 

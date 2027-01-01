@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
-import android.util.Log
 import io.github.jsnjack.wristnav.explore.Surroundings
 import io.github.jsnjack.wristnav.geo.Grid
 import io.github.jsnjack.wristnav.geo.LatLon
@@ -129,12 +128,12 @@ class Navigator(private val context: Context) {
     private val scope = MainScope()
     // The public services ask for a User-Agent that says who calls them.
     private val userAgent = "Wristnav/${BuildConfig.VERSION_NAME} (Android; +https://github.com/jsnjack/wristnav)"
-    private val http = UrlConnectionHttp(userAgent, readTimeoutMs = 30_000)
+    private val http = UrlConnectionHttp(userAgent, readTimeoutMs = 30_000, log = AppLog::i)
 
     // Photon took 3 to 5 s a request in December 2026; longer silence means
     // it is down and the next service should answer instead. Suggestions do
     // not wait for it: the phone's geocoder answers them meanwhile.
-    private val searchHttp = UrlConnectionHttp(userAgent, connectTimeoutMs = SEARCH_TIMEOUT_MS, readTimeoutMs = SEARCH_TIMEOUT_MS)
+    private val searchHttp = UrlConnectionHttp(userAgent, connectTimeoutMs = SEARCH_TIMEOUT_MS, readTimeoutMs = SEARCH_TIMEOUT_MS, log = AppLog::i)
     private val location = PhoneLocation(context)
     private val photon = PhotonSearch(searchHttp)
     private val geocoder = PlaceSearch(context)
@@ -150,7 +149,7 @@ class Navigator(private val context: Context) {
     /** Diagnostic events stay outside the backed-up History directory. */
     private val gpsLog = GpsLog(
         { context.getExternalFilesDir(null)?.let { File(it, GpsLog.NAME) } }, scope,
-        warning = { Log.w(WatchLink.TAG, it) },
+        warning = { AppLog.w(it) },
     )
 
     private val history = HistoryBook(FileJourneyStore(File(context.filesDir, "history")))
@@ -161,16 +160,16 @@ class Navigator(private val context: Context) {
     val transitWhen: StateFlow<TransitWhen> = mutableWhen
 
     private val plans = ModePlans(
-        router = FallbackRouter { settings.values.value.routeOrder.map(routers::getValue) },
+        router = FallbackRouter(log = AppLog::i) { settings.values.value.routeOrder.map(routers::getValue) },
         transit = TransitousPlanner(http),
         // The two that answer within 0.2 s, and first the one that does not plan the route.
-        quick = FallbackRouter {
+        quick = FallbackRouter(log = AppLog::i) {
             listOf(Provider.OSRM, Provider.VALHALLA).sortedBy { it == settings.values.value.routeOrder.first() }.map(routers::getValue)
         },
         scope = scope,
         speed = { speeds.value.of(it) },
         clock = SystemClock::elapsedRealtime,
-        log = { Log.i(WatchLink.TAG, it) },
+        log = { AppLog.i(it) },
         servers = { settings.values.value.routeOrder },
     )
 
@@ -204,7 +203,7 @@ class Navigator(private val context: Context) {
 
     private val feelLog = FeelLog(
         { context.getExternalFilesDir(null)?.let { File(it, FeelLog.NAME) } }, scope,
-        warning = { Log.w(WatchLink.TAG, it) },
+        warning = { AppLog.w(it) },
     )
 
     /** One write at a time, so the last one stays. */
@@ -212,7 +211,7 @@ class Navigator(private val context: Context) {
     private val lineTimesFile = File(context.filesDir, "line-times.txt")
     private val lineTimes = LineTimes(runCatching { lineTimesFile.readText() }.getOrDefault("")) { text ->
         scope.launch(lineTimesIo) {
-            runCatching { lineTimesFile.writeText(text) }.onFailure { Log.w(WatchLink.TAG, "line times not kept (${it.javaClass.simpleName})") }
+            runCatching { lineTimesFile.writeText(text) }.onFailure { AppLog.w("line times not kept (${it.javaClass.simpleName})") }
         }
     }
 
@@ -223,13 +222,13 @@ class Navigator(private val context: Context) {
         scope = scope,
         nextId = settings::nextId,
         config = { mode -> settings.values.value.session(mode, speeds.value.of(mode)) },
-        log = { Log.i(WatchLink.TAG, it) },
+        log = { AppLog.i(it) },
         clock = SystemClock::elapsedRealtime,
         transit = plans,
-        history = HistoryRecorder(history, scope, freeNames, gpsLog::walk) { Log.i(WatchLink.TAG, it) },
+        history = HistoryRecorder(history, scope, freeNames, gpsLog::walk) { AppLog.i(it) },
         explorer = explorer,
         lineTimes = lineTimes,
-        platforms = LivePlatforms(OpenOv(http), SystemClock::elapsedRealtime) { Log.i(WatchLink.TAG, it) },
+        platforms = LivePlatforms(OpenOv(http), SystemClock::elapsedRealtime) { AppLog.i(it) },
     )
 
     /** The app is on the screen ([shown], [hidden]). */
@@ -267,7 +266,7 @@ class Navigator(private val context: Context) {
         powerSaving = { powerSaving.stopsGps.value },
         clock = SystemClock::elapsedRealtime,
         log = {
-            Log.i(WatchLink.TAG, it)
+            AppLog.i(it)
             gpsLog.line(it)
         },
     )
@@ -324,12 +323,15 @@ class Navigator(private val context: Context) {
         scope.launch {
             history.journeys.map(Estimate::speeds).flowOn(Dispatchers.Default).distinctUntilChanged().collect {
                 speeds.value = it
-                Log.i(WatchLink.TAG, Estimate.line(it))
+                AppLog.i(Estimate.line(it))
             }
         }
         watch.diagnostic = { gpsLog.line(it) }
         scope.launch {
-            watch.state.map { it.status }.distinctUntilChanged().collect { gpsLog.line("link: $it") }
+            watch.state.map { it.status }.distinctUntilChanged().collect {
+                AppLog.i("link: the watch is $it")
+                gpsLog.line("link: $it")
+            }
         }
         watch.onMessage = { message ->
             if (message is WatchMessage.PhoneGps) {
@@ -356,6 +358,12 @@ class Navigator(private val context: Context) {
             }
         }
         scope.launch { powerSaving.stopsGps.collect { phoneGps.powerSavingChanged() } }
+        scope.launch { settings.values.collect { AppLog.i("settings: $it") } }
+        scope.launch {
+            state.map { Triple(it.phase, it.problem, it.streets) }.distinctUntilChanged().collect { (phase, problem, streets) ->
+                AppLog.i("state: $phase, problem ${problem ?: "none"}, streets $streets, ${powerSaving.battery()}")
+            }
+        }
         refreshTakesOver()
         watch.start()
         scope.launch {
@@ -376,6 +384,9 @@ class Navigator(private val context: Context) {
             }
         }
     }
+
+    /** What the walker chose on the phone, for the log: never what they typed or where it is. */
+    private fun tap(what: String) = AppLog.i("tap: $what")
 
     fun hasLocationPermission() = location.hasPermission()
 
@@ -464,7 +475,7 @@ class Navigator(private val context: Context) {
     /** Logs how many suggestions came from whom and how fast; never the text typed. */
     private fun logSearch(from: String, count: Int, askedMs: Long) {
         val seconds = (SystemClock.elapsedRealtime() - askedMs) / 1000.0
-        Log.i(WatchLink.TAG, "search: %d suggestions %s in %.1f s".format(Locale.ROOT, count, from, seconds))
+        AppLog.i("search: %d suggestions %s in %.1f s".format(Locale.ROOT, count, from, seconds))
     }
 
     /** Saves a favourite; a new Home or Work replaces the old one. */
@@ -483,7 +494,7 @@ class Navigator(private val context: Context) {
         session.cancel()
         plans.clear()
         findStartedMs = SystemClock.elapsedRealtime()
-        Log.i(WatchLink.TAG, if (pickFirst) "find: shared text" else "find: typed text")
+        AppLog.i(if (pickFirst) "find: shared text" else "find: typed text")
         job = scope.launch {
             mutableSearch.value = SearchState(busy = true)
             val input = SharedText.parse(text)
@@ -636,6 +647,7 @@ class Navigator(private val context: Context) {
      * on the old walk's grid when it fits, so the watch keeps its track.
      */
     fun replaceWalk() {
+        tap("replace the walk")
         val held = mutableHeldShare.value ?: return
         mutableHeldShare.value = null
         start(held, origin = session.endForReplacement())
@@ -643,11 +655,15 @@ class Navigator(private val context: Context) {
 
     /** Drops the held share; the walk goes on. */
     fun keepWalk() {
+        tap("keep the walk")
         mutableHeldShare.value = null
     }
 
     /** Plans a walk from here to a place the walker picked. */
-    fun choose(place: Place) = planAgain(place, null)
+    fun choose(place: Place) {
+        tap("a place")
+        planAgain(place, null)
+    }
 
     /**
      * Plans the way to the place on the screen again, from a start the
@@ -655,6 +671,7 @@ class Navigator(private val context: Context) {
      * goes back to the phone's position by itself ([choose]).
      */
     fun startFrom(from: Place?) {
+        tap("another start, here ${from == null}")
         val now = state.value
         val place = now.place ?: return
         if (now.phase !in REPLAN_PHASES || now.isTrack) return
@@ -674,6 +691,7 @@ class Navigator(private val context: Context) {
 
     /** Starts the route on the screen at a point tapped on the map, named as [pick] names one. */
     fun pickStart(point: LatLon) {
+        tap("a start on the map")
         val now = state.value
         val place = now.place ?: return
         if (now.phase !in REPLAN_PHASES || now.isTrack) return
@@ -691,6 +709,7 @@ class Navigator(private val context: Context) {
      * coordinates, so a slow server never holds up the route.
      */
     fun pick(point: LatLon) {
+        tap("a point on the map")
         job?.cancel()
         suggestJob?.cancel()
         session.cancel()
@@ -762,6 +781,7 @@ class Navigator(private val context: Context) {
      * remembered. Trips on the screen are planned again with them.
      */
     fun setTransitOptions(options: TransitOptions) {
+        tap("options, ${options.kinds}, ${options.preference}, wheelchair ${options.wheelchair}, for now ${options.time == null}, arrive by ${options.arriveBy}")
         mutableWhen.value = TransitWhen(options.time, options.arriveBy)
         settings.update { it.copy(transitKinds = options.kinds, transitPreference = options.preference, wheelchair = options.wheelchair) }
         val now = state.value
@@ -774,10 +794,14 @@ class Navigator(private val context: Context) {
         session.chooseTrip(trip)
     }
 
-    fun backToTrips() = session.backToTrips()
+    fun backToTrips() {
+        tap("all trips")
+        session.backToTrips()
+    }
 
     /** Lists earlier trips, or later ones with [later]. */
     fun moreTrips(later: Boolean) {
+        tap("more trips, later $later")
         scope.launch { session.moreTrips(later) }
     }
 
@@ -788,7 +812,7 @@ class Navigator(private val context: Context) {
     private fun logFind(step: String) {
         val began = findStartedMs
         val after = if (began == 0L) "" else " after %.1f s".format(Locale.ROOT, (SystemClock.elapsedRealtime() - began) / 1000.0)
-        Log.i(WatchLink.TAG, "find: $step$after")
+        AppLog.i("find: $step$after")
     }
 
     /** Plans a walk along [track] from the phone's position. */
@@ -814,6 +838,7 @@ class Navigator(private val context: Context) {
      * keeps its own.
      */
     fun setMode(mode: TravelMode) {
+        tap("mode $mode")
         if (settings.values.value.travelMode == mode) return
         settings.update { it.copy(travelMode = mode) }
         val now = state.value
@@ -831,6 +856,7 @@ class Navigator(private val context: Context) {
      * Without a position the route goes as it is.
      */
     fun sendToWatch() {
+        tap("send to watch")
         if (state.value.from == null) {
             sendNow()
             return
@@ -856,6 +882,7 @@ class Navigator(private val context: Context) {
      * trips from here.
      */
     fun sendFromHere(viaStart: Boolean) {
+        tap("send from here, to the start first $viaStart")
         val away = mutableSending.value as? Sending.Away ?: return
         val now = state.value
         val place = now.place ?: return
@@ -874,6 +901,7 @@ class Navigator(private val context: Context) {
 
     /** The walker neither goes to the start nor sends: the plan stays on the screen. */
     fun cancelSending() {
+        tap("do not send")
         sendJob?.cancel()
         mutableSending.value = null
     }
@@ -894,7 +922,7 @@ class Navigator(private val context: Context) {
             context.startForegroundService(Intent(context, NavigationService::class.java))
             serviceRefused = false
         } catch (e: IllegalStateException) {
-            Log.w(WatchLink.TAG, "service: not started, the app is not on the screen")
+            AppLog.w("service: not started, the app is not on the screen")
             serviceRefused()
         }
     }
@@ -936,17 +964,25 @@ class Navigator(private val context: Context) {
     }
 
     fun shown() {
+        AppLog.i("app: on the screen")
         onScreen = true
     }
 
     fun hidden() {
+        AppLog.i("app: off the screen")
         onScreen = false
     }
 
     /** On the way to the start of the planned route: sends that route now. */
-    fun skipStart() = session.startNext()
+    fun skipStart() {
+        tap("skip the start")
+        session.startNext()
+    }
 
-    fun rerouteNow() = session.rerouteNow()
+    fun rerouteNow() {
+        tap("reroute now")
+        session.rerouteNow()
+    }
 
     /**
      * Starts a free ride, or a free walk outside cycle mode, on the watch,
@@ -954,6 +990,7 @@ class Navigator(private val context: Context) {
      * a walk's landmarks (docs/navigation.md, "Free ride").
      */
     fun startFree() {
+        tap("free ride or walk")
         session.startFree(settings.values.value.travelMode)
         keepRunning()
     }
@@ -967,17 +1004,20 @@ class Navigator(private val context: Context) {
 
     /** Plans a saved route again, in its mode, which then stays chosen as after the switch. */
     fun openRoute(route: SavedRoute) {
+        tap("a saved route, ${route.mode}")
         settings.update { it.copy(travelMode = route.mode) }
         open(Shared.Destination(route.to, route.from))
     }
 
     fun stop() {
+        tap("stop")
         mutableHeldShare.value = null
         session.stop()
     }
 
     /** Drops the search, the plan or a finished walk, back to the empty map. */
     fun cancel() {
+        tap("cancel or done")
         job?.cancel()
         suggestJob?.cancel()
         session.cancel()
@@ -1032,6 +1072,7 @@ class Navigator(private val context: Context) {
      * "Home → Work", so its end takes the saved place's name there, if any.
      */
     fun goThere(journey: Journey) {
+        tap("go there, from History")
         val free = journey.destination.name.isBlank()
         val name = if (free) freeNames.placeAt(journey.destination.position).orEmpty() else journey.name
         open(Shared.Destination(journey.destination.copy(name = name)))
@@ -1039,6 +1080,7 @@ class Navigator(private val context: Context) {
 
     /** Plans the way walked again, as a track; during a walk it waits like any share. */
     fun sameWay(journey: Journey) {
+        tap("the same way, from History")
         val points = journey.walked.flatten()
         if (points.size >= 2) open(Shared.File(Track(journey.name, points)))
     }

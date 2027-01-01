@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
-import android.util.Log
 import io.github.jsnjack.wristnav.nav.NavState
 import io.github.jsnjack.wristnav.nav.Phase
 import io.github.jsnjack.wristnav.nav.Units
@@ -33,6 +32,7 @@ class NavigationService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.i("service: started")
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.channel_navigation), NotificationManager.IMPORTANCE_LOW),
@@ -65,7 +65,7 @@ class NavigationService : Service() {
                 navigator.serviceHasLocation = true
                 return
             } catch (e: SecurityException) {
-                Log.w(WatchLink.TAG, "service: without the phone's GPS, the app is not on the screen")
+                AppLog.w("service: without the phone's GPS, the app is not on the screen")
                 startForeground(NOTIFICATION_ID, notification, connected)
                 navigator.serviceRefused()
                 return
@@ -86,6 +86,7 @@ class NavigationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        AppLog.i("service: ended")
         scope.cancel()
         navigator.serviceHasLocation = false
         super.onDestroy()

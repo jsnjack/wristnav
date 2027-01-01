@@ -10,8 +10,7 @@ These five measurements decide whether the ideas below are worth doing. They
 need the real FR255 and phone, so a test walk or ride. Both apps now log
 what each needs (docs/navigation.md, "Measuring a walk"). Use History's
 **Show recording diagnostics** or `make gps-log` for battery, GPS, frames
-and drawing times by page. For the other measurements run `adb logcat -G 16M`
-before the walk, then save `adb logcat -d -s Wristnav` and copy
+and drawing times by page. For the other measurements save `make phone-log` and copy
 `GARMIN/Apps/LOGS/WRISTNAV.TXT` from the watch.
 
 - [ ] **Redraw rate** while walking and riding: the watch's `alive: N fixes,

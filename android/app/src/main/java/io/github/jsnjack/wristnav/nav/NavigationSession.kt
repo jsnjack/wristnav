@@ -39,6 +39,7 @@ import io.github.jsnjack.wristnav.watch.WatchRoute
 import io.github.jsnjack.wristnav.watch.WatchSummary
 import java.time.Instant
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -253,6 +254,8 @@ class NavigationSession(
     /** The latest "here" that came while [hereJob] ran, answered next. */
     private var hereNext: WatchMessage.Here? = null
 
+    private val words = TripLog()
+
     private val phase get() = mutableState.value.phase
     private val mode get() = mutableState.value.mode
 
@@ -335,6 +338,7 @@ class NavigationSession(
             return noTrips(plan, place, from, e)
         }
         log("plan: ${page.trips.size} trips in ${since(began)} s")
+        words.trips(page).forEach { log("plan: $it") }
         if (plan != planCount) return false
         tripStart = start
         tripOptions = options
@@ -390,6 +394,7 @@ class NavigationSession(
         val page = state.trips
         reset()
         val route = TripRoute.of(trip)
+        log("plan: chose trip ${page?.trips?.indexOf(trip)?.plus(1)}, ${words.trip(trip)}")
         log("plan: trip, ${describe(route)}, ${route.rides.size} rides")
         if (!preview(place, route, TravelMode.TRANSIT, tripOrigin, from = state.from)) return false
         mutableState.update { it.copy(trips = page, trip = trip) }
@@ -627,6 +632,8 @@ class NavigationSession(
         waitFor("the walk started")
         log("send: walk started")
         val state = mutableState.value
+        // Only numbers and switches, which decide when the watch alerts.
+        log("send: route $routeId, ${state.mode}, track ${state.isTrack}, chosen start ${state.from != null}, ${config(mode)}")
         val place = state.place
         val route = state.route
         if (place != null && route != null) history.sent(routeId, place, state.mode, route, state.isTrack)
@@ -656,6 +663,9 @@ class NavigationSession(
         if (message is WatchMessage.Hello) helloSinceSend = true
         if (summary != null) {
             log("watch: walk ended, ${summary.routeIds.size} routes, ${summary.track.size} track points")
+            val now = mutableState.value
+            val known = now.route?.takeIf { routeId in summary.routeIds }
+            log("watch: ${words.ended(summary, known, if (known == null) summary.routeIds.size - 1 else now.reroutes)}")
             history.ended(summary) {
                 log("watch: told the watch History has the walk")
                 watch.send(Protocol.got(summary.end))
@@ -706,7 +716,10 @@ class NavigationSession(
             is WatchMessage.Reroute -> if (reroutingId == NONE && follows(message.routeId)) reroute(message)
             is WatchMessage.Options -> if (message.routeId == routeId) offerWays(message)
             is WatchMessage.Take -> if (reroutingId == NONE && follows(message.routeId)) takeWay(message)
-            is WatchMessage.AtStop -> if (message.routeId == routeId) learn(message)
+            is WatchMessage.AtStop -> if (message.routeId == routeId) {
+                logStop(message)
+                learn(message)
+            }
             is WatchMessage.Departures -> if (message.routeId == routeId) {
                 askDepartures(message.ride, message.from, if (message.more) Transitous.MORE_DEPARTURES else Transitous.DEPARTURES)
             }
@@ -716,6 +729,7 @@ class NavigationSession(
                     log("watch: at the start")
                     startNext()
                 } else {
+                    log("watch: arrived, ${since(waitingSince)} s after $waitingFor")
                     streetsJob?.cancel()
                     history.arrived(routeId)
                     mutableState.update { it.copy(phase = Phase.ARRIVED, problem = null) }
@@ -834,7 +848,10 @@ class NavigationSession(
         val currentGrid = grid ?: return
         reroutingId = request.routeId
         waitFor("the reroute request")
-        log("reroute: asked by the watch")
+        mutableState.value.route?.let { route ->
+            val away = Geometry.distanceToLine(currentGrid.toPoint(request.position), route.points.map(currentGrid::toPoint))
+            log("reroute: asked by the watch, ${away.roundToInt()} m from the route, ${"%.0f".format(Locale.ROOT, route.distanceMetres)} m long")
+        }
         try {
             val walk = track
             var trip: Trip? = null
@@ -902,12 +919,14 @@ class NavigationSession(
         offered = trips.filter { trip -> trip.rides.none { it.cancelled } }.sortedBy { it.end }.take(Protocol.MAX_OPTIONS)
             .map { platforms?.applied(it) ?: it }
         log("other ways: ${offered.size} in ${since(began)} s")
+        words.trips(TripPage(offered)).forEach { log("other ways: $it") }
         watch.send(Protocol.optionsMessage(routeId, offered))
     }
 
     /** The walker chose one of the [offered] trips on the watch: it replaces the route. */
     private suspend fun takeWay(message: WatchMessage.Take) {
         val trip = offered.getOrNull(message.index) ?: return
+        log("other ways: chose ${message.index + 1}, ${words.trip(trip)}")
         val currentGrid = grid ?: return
         reroutingId = message.routeId
         waitFor("the way chosen on the watch")
@@ -997,7 +1016,7 @@ class NavigationSession(
             if (id == routeId) asking.remove(index)
         }
         if (found == null || id != routeId || phase != Phase.NAVIGATING) return
-        log("departures: ${found.size} for ride ${index + 1}, ${found.count { it.realTime }} live, in ${since(began)} s")
+        log("departures: ${found.size} for ride ${index + 1}, ${found.count { it.realTime }} live, in ${since(began)} s: ${words.departures(found)}")
         // Those that left long ago make room.
         val known = departures[index].orEmpty().filter { count > Transitous.DEPARTURES || it.start >= from.minusSeconds(EARLY_SECONDS) }
         val rides = platforms?.applied(found) ?: found
@@ -1269,9 +1288,24 @@ class NavigationSession(
     private fun kilobytes(bytes: Int): String = "%.1f".format(Locale.ROOT, bytes / 1024.0)
 
     /** A route for the timing log: who planned it and its size, but no position. */
-    private fun describe(route: WalkRoute): String =
-        "${route.provider ?: "no router"}, ${"%.1f".format(Locale.ROOT, route.distanceMetres / 1000)} km, " +
-            "${route.points.size} points, ${route.turnCount} turns"
+    private fun describe(route: WalkRoute): String {
+        val own = Grid(route.points.first())
+        return words.route(route) { a, b -> route.points.slice(a..b).map(own::toPoint).zipWithNext(Geometry::distance).sum() }
+    }
+
+    /** How the vehicle kept to what the phone expected, which decides whether the lists can be trusted. */
+    private fun logStop(message: WatchMessage.AtStop) {
+        val ride = departures[message.ride]?.firstOrNull { Protocol.key(it.tripId) == message.key }
+        val expected = when {
+            ride == null -> null
+            message.stop < 0 -> ride.start
+            message.stop < ride.stops.size -> ride.stops[message.stop].let { it.arrival ?: it.departure }
+            else -> ride.end
+        }
+        val what = if (message.stop < 0) "got on" else "stop ${message.stop + 1}"
+        val times = if (ride == null) "a vehicle the phone does not know" else if (ride.realTime) "live times" else "timetable"
+        log("ride ${message.ride + 1}: $what, ${words.lateness(Instant.ofEpochSecond(message.at), expected)}, $times")
+    }
 
     private fun finish() {
         reset()
